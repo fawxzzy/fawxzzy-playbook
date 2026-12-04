@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { RepositoryIndex } from '../indexer/repoIndexer.js';
 import type { RepositoryGraph } from '../graph/repoGraph.js';
 import { resolveIndexedModulePath } from '../indexer/modulePath.js';
+import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
 import { queryRisk } from '../query/risk.js';
 
 export const MODULE_CONTEXT_DIR_RELATIVE_PATH = '.playbook/context/modules' as const;
@@ -92,6 +93,46 @@ const computeTransitiveDependents = (moduleName: string, reverseGraph: Map<strin
   }
 
   return toSortedUnique(Array.from(visited));
+};
+
+/**
+ * Files of a module from opt-in `index.moduleRoots`: its indexed folder minus .playbookignore matches,
+ * dot folders, node_modules and nested folders that are other indexed modules.
+ */
+const listIndexedModuleFiles = (projectRoot: string, modulePath: string, otherModulePaths: ReadonlySet<string>): string[] => {
+  const ignoreRules = parsePlaybookIgnore(projectRoot);
+  const moduleRoot = path.join(projectRoot, modulePath);
+  if (!fs.existsSync(moduleRoot) || !fs.statSync(moduleRoot).isDirectory()) {
+    return [];
+  }
+
+  const files: string[] = [];
+  const stack = [moduleRoot];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) {
+      continue;
+    }
+
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const absolutePath = path.join(current, entry.name);
+      const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
+      if (isPlaybookIgnored(relative, ignoreRules)) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith('.') && entry.name !== 'node_modules' && !otherModulePaths.has(relative)) {
+          stack.push(absolutePath);
+        }
+        continue;
+      }
+      if (entry.isFile()) {
+        files.push(relative);
+      }
+    }
+  }
+
+  return toSortedUnique(files);
 };
 
 const listModuleFiles = (projectRoot: string, moduleName: string): string[] => {
@@ -213,6 +254,9 @@ export const buildModuleContextDigests = (
   generatedAt: Date = new Date()
 ): ModuleContextDigest[] => {
   const reverseGraph = buildReverseGraph(index);
+  const indexedModulePaths = index.modules
+    .map((moduleEntry) => moduleEntry.path)
+    .filter((modulePath): modulePath is string => typeof modulePath === 'string' && modulePath.length > 0);
 
   return [...index.modules]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -221,7 +265,13 @@ export const buildModuleContextDigests = (
       const nodeId = `module:${moduleEntry.name}`;
       const outgoingKinds = graph.edges.filter((edge) => edge.from === nodeId).map((edge) => edge.kind);
       const incomingKinds = graph.edges.filter((edge) => edge.to === nodeId).map((edge) => edge.kind);
-      const moduleFiles = listModuleFiles(projectRoot, moduleEntry.name);
+      const moduleFiles = moduleEntry.path
+        ? listIndexedModuleFiles(
+            projectRoot,
+            moduleEntry.path,
+            new Set(indexedModulePaths.filter((candidate) => candidate !== moduleEntry.path))
+          )
+        : listModuleFiles(projectRoot, moduleEntry.name);
 
       return {
         schemaVersion: '1.0',

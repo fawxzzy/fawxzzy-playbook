@@ -26,6 +26,10 @@ If `playbook.config.json` is missing, Playbook loads defaults and emits a warnin
     "detectors": ["string"]
   },
   "plugins": ["string"],
+  "index": {
+    "moduleRoots": ["folder-glob"],
+    "testRoots": ["folder-glob"]
+  },
   "verify": {
     "policy": {
       "rules": ["rule-id"]
@@ -77,6 +81,10 @@ If `playbook.config.json` is missing, Playbook loads defaults and emits a warnin
 ```
 
 Every key is optional: the loader merges your file over the built-in defaults section by section, so an omitted key keeps its default. The default `verify.policy.rules` is `["protected-doc.governance"]`; `verify.local` and `memory.pressurePolicy` default to the values shown in the schema above; `verify.rules.migrationsAppendOnly`, `verify.rules.generatedFilesInSync` and `verify.rules.requireTestRegistration` default to `[]` (each rule is off until you add an entry; see `docs/REFERENCE/verify-rules.md`); the remaining defaults match the minimal example below.
+
+## Index roots
+
+`index.moduleRoots` and `index.testRoots` are opt-in and have no defaults. `index.moduleRoots` lists repo-relative folder globs (for example `"ops/*"`). Each matching folder becomes a module in `.playbook/repo-index.json`, replacing the default `src/*` and workspace module detection. `index.testRoots` lists folders that hold tests and only affects `tests_present`. When both are absent or empty, the index is unchanged. Matching rules, naming, edges and limits are in [index module roots](./index-module-roots.md).
 
 ## Local verification
 

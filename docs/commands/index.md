@@ -15,10 +15,10 @@ Generate deterministic repository intelligence and write it to `.playbook/repo-i
 - framework
 - language
 - architecture
-- top-level `src` modules
+- top-level `src` modules, or the folders listed in opt-in `index.moduleRoots` (see [index module roots](../REFERENCE/index-module-roots.md))
 - dependency graph edges (workspace manifests, root manifest, and source imports)
 - workspace topology for `packages/*` relationships
-- module test presence mapping
+- module test presence mapping (extended by opt-in `index.testRoots`)
 - config surface (eslint, tsconfig, jest, vitest, command inventory)
 - database technology
 - loaded Playbook rule ids
@@ -59,7 +59,7 @@ The index itself, `.playbook/repo-index.json`, has this shape:
   "framework": "...",
   "language": "...",
   "architecture": "...",
-  "modules": [{ "name": "...", "dependencies": ["..."] }],
+  "modules": [{ "name": "...", "path": "... (index.moduleRoots only)", "dependencies": ["..."] }],
   "dependencies": [{ "from": "...", "to": "...", "type": "workspace-manifest | source-import | root-manifest" }],
   "workspace": [{ "name": "...", "path": "...", "role": "...", "dependsOn": [] }],
   "tests": [{ "module": "...", "tests_present": true, "coverage_estimate": "unknown" }],

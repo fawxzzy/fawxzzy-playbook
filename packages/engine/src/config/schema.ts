@@ -43,6 +43,16 @@ export type PlaybookConfig = {
       }>;
     };
   };
+  /**
+   * Opt-in repository-index layout. Absent by default (no default value), so `playbook index` keeps its
+   * src/workspace module detection unless a repository sets it. See docs/REFERENCE/index-module-roots.md.
+   */
+  index?: {
+    /** Repo-relative folder globs; each matched folder becomes a module (replaces src/workspace module detection). */
+    moduleRoots?: string[];
+    /** Repo-relative folder globs for test folders, mapped to modules by folder name or mirrored path. */
+    testRoots?: string[];
+  };
   memory: {
     pressurePolicy: {
       budgetBytes: number;

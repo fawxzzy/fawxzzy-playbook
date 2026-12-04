@@ -8,9 +8,19 @@ import { extractDependencyEdges, type RepositoryDependencyEdge } from './extract
 
 export type { RepositoryDependencyEdge } from './extractDependencies.js';
 import { getDefaultPlaybookIgnoreSuggestions, isPlaybookIgnored, parsePlaybookIgnore } from './playbookIgnore.js';
+import {
+  expandRootGlobs,
+  findOwningRoot,
+  readIndexRootsConfig,
+  resolveConfiguredModuleRoots,
+  type ConfiguredModuleRoot,
+  type IndexRootsConfig
+} from './moduleRoots.js';
 
 export type RepositoryModule = {
   name: string;
+  /** Repo-relative folder of the module. Present only for modules from opt-in `index.moduleRoots`. */
+  path?: string;
   dependencies: string[];
 };
 
@@ -267,10 +277,109 @@ const detectModuleDependenciesFromSrc = (projectRoot: string, moduleRoots: Sourc
   });
 };
 
+const REQUIRE_RE = /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g;
+const SOURCE_FILE_RE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+
+const toRepoRelative = (projectRoot: string, absolutePath: string): string =>
+  path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
+
+/**
+ * Source files owned by one configured module root: the folder's ts/tsx/js/jsx/mjs/cjs files, minus
+ * .playbookignore matches, dot folders, node_modules and any nested folder that is itself a module root.
+ */
+const listConfiguredModuleFiles = (
+  projectRoot: string,
+  moduleRoot: ConfiguredModuleRoot,
+  nestedRootPaths: ReadonlySet<string>,
+  ignoreRules: ReturnType<typeof parsePlaybookIgnore>
+): string[] => {
+  const files: string[] = [];
+  const stack = [path.join(projectRoot, moduleRoot.path)];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) {
+      continue;
+    }
+
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const child = path.join(current, entry.name);
+      const relativeChild = toRepoRelative(projectRoot, child);
+      if (isPlaybookIgnored(relativeChild, ignoreRules)) {
+        continue;
+      }
+
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('.') || entry.name === 'node_modules' || nestedRootPaths.has(relativeChild)) {
+          continue;
+        }
+        stack.push(child);
+        continue;
+      }
+
+      if (entry.isFile() && SOURCE_FILE_RE.test(entry.name)) {
+        files.push(child);
+      }
+    }
+  }
+
+  return files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+};
+
+/**
+ * Modules from opt-in `index.moduleRoots`. Edges come only from relative ES imports and CommonJS
+ * `require` calls in ts/js/mjs/cjs files, resolved to the module root that owns the target path
+ * (longest root wins). Package names, path aliases and non-JS imports (for example Python) are not mapped.
+ */
+const detectConfiguredModules = (projectRoot: string, moduleRootGlobs: readonly string[]): RepositoryModule[] => {
+  const ignoreRules = parsePlaybookIgnore(projectRoot);
+  const roots = resolveConfiguredModuleRoots(projectRoot, moduleRootGlobs);
+  const rootPaths = new Set(roots.map((root) => root.path));
+
+  return roots.map((root) => {
+    const nestedRootPaths = new Set(Array.from(rootPaths).filter((candidate) => candidate.startsWith(`${root.path}/`)));
+    const dependencies = new Set<string>();
+
+    for (const filePath of listConfiguredModuleFiles(projectRoot, root, nestedRootPaths, ignoreRules)) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      const specifiers = [
+        ...Array.from(content.matchAll(IMPORT_RE), (match) => match[1] ?? match[2] ?? match[3]),
+        ...Array.from(content.matchAll(REQUIRE_RE), (match) => match[1])
+      ];
+
+      for (const specifier of specifiers) {
+        if (!specifier || !(specifier === '.' || specifier === '..' || specifier.startsWith('./') || specifier.startsWith('../'))) {
+          continue;
+        }
+
+        const target = toRepoRelative(projectRoot, path.resolve(path.dirname(filePath), specifier));
+        if (target === '..' || target.startsWith('../') || path.isAbsolute(target)) {
+          continue;
+        }
+
+        const owner = findOwningRoot(target, roots);
+        if (owner && owner.name !== root.name) {
+          dependencies.add(owner.name);
+        }
+      }
+    }
+
+    return {
+      name: root.name,
+      path: root.path,
+      dependencies: Array.from(dependencies).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    };
+  });
+};
+
 const detectModules = (
   projectRoot: string,
-  architecture: string
+  architecture: string,
+  rootsConfig: IndexRootsConfig
 ): { modules: RepositoryModule[]; featureModuleNames: ReadonlySet<string> } => {
+  if (rootsConfig.moduleRoots.length > 0) {
+    return { modules: detectConfiguredModules(projectRoot, rootsConfig.moduleRoots), featureModuleNames: new Set<string>() };
+  }
+
   const explicitIgnoreRules = parsePlaybookIgnore(projectRoot)
     .filter((rule) => !rule.negated)
     .map((rule) => rule.pattern);
@@ -482,11 +591,47 @@ const detectTests = (
   projectRoot: string,
   modules: RepositoryModule[],
   workspace: RepositoryWorkspaceNode[],
-  featureModuleNames: ReadonlySet<string>
+  featureModuleNames: ReadonlySet<string>,
+  testRootGlobs: readonly string[] = []
 ): RepositoryTestCoverage[] => {
   const workspacePathByName = new Map(workspace.map((entry) => [entry.name, entry.path]));
+  const testRootDirectories = testRootGlobs.length > 0 ? expandRootGlobs(projectRoot, testRootGlobs) : [];
 
-  const hasModuleTests = (moduleName: string): boolean => {
+  // Opt-in `index.testRoots`: a test folder maps to a module when its folder name equals the module's
+  // folder name, or when it contains the module's folder name or its mirrored repo-relative path.
+  const hasTestRootTests = (modulePath: string): boolean => {
+    const folderName = path.posix.basename(modulePath);
+    return testRootDirectories.some(
+      (testRoot) =>
+        path.posix.basename(testRoot) === folderName ||
+        fs.existsSync(path.join(projectRoot, testRoot, folderName)) ||
+        fs.existsSync(path.join(projectRoot, testRoot, modulePath))
+    );
+  };
+
+  const hasModuleTests = (moduleEntry: RepositoryModule): boolean => {
+    const moduleName = moduleEntry.name;
+    if (moduleEntry.path) {
+      return (
+        [
+          path.join(projectRoot, moduleEntry.path, 'tests'),
+          path.join(projectRoot, moduleEntry.path, 'test'),
+          path.join(projectRoot, moduleEntry.path, '__tests__'),
+          path.join(projectRoot, 'tests', moduleName),
+          path.join(projectRoot, 'test', moduleName)
+        ].some((testPath) => fs.existsSync(testPath)) || hasTestRootTests(moduleEntry.path)
+      );
+    }
+
+    if (testRootDirectories.length > 0) {
+      const modulePath =
+        workspacePathByName.get(moduleName) ??
+        (featureModuleNames.has(moduleName) ? `src/features/${moduleName}` : `src/${moduleName}`);
+      if (hasTestRootTests(modulePath)) {
+        return true;
+      }
+    }
+
     const workspacePath = workspacePathByName.get(moduleName);
     if (workspacePath) {
       return [
@@ -516,7 +661,7 @@ const detectTests = (
 
   return modules.map((moduleEntry) => ({
     module: moduleEntry.name,
-    tests_present: hasModuleTests(moduleEntry.name),
+    tests_present: hasModuleTests(moduleEntry),
     coverage_estimate: 'unknown'
   }));
 };
@@ -563,7 +708,8 @@ const detectConfigs = (projectRoot: string): RepositoryConfigEntry[] => {
 
 export const generateRepositoryIndex = (projectRoot: string): RepositoryIndex => {
   const architecture = detectArchitecture(projectRoot);
-  const { modules, featureModuleNames } = detectModules(projectRoot, architecture);
+  const rootsConfig = readIndexRootsConfig(projectRoot);
+  const { modules, featureModuleNames } = detectModules(projectRoot, architecture, rootsConfig);
   const workspace = detectWorkspace(projectRoot);
   const architectureRoleInference = inferArchitectureRoles(workspace);
 
@@ -575,7 +721,7 @@ export const generateRepositoryIndex = (projectRoot: string): RepositoryIndex =>
     modules,
     dependencies: extractDependencyEdges(projectRoot),
     workspace,
-    tests: detectTests(projectRoot, modules, workspace, featureModuleNames),
+    tests: detectTests(projectRoot, modules, workspace, featureModuleNames, rootsConfig.testRoots),
     configs: detectConfigs(projectRoot),
     database: detectDatabase(projectRoot),
     rules: detectRules(projectRoot),

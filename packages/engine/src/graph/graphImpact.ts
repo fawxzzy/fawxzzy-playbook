@@ -6,6 +6,8 @@ import {
   type RepositoryGraphEdgeKind
 } from './repoGraph.js';
 import { compareCodeUnits } from '../util/compareCodeUnits.js';
+import { resolveIndexedModuleRoots } from '../indexer/modulePath.js';
+import type { RepositoryIndex } from '../indexer/repoIndexer.js';
 
 /**
  * Graph-backed impact: transitive dependents / dependencies of a module over the
@@ -273,19 +275,16 @@ export const computeGraphImpact = (graph: RepositoryGraph, input: string, option
   return result;
 };
 
-/** Best-effort module name to repo-relative directory map from the repository index workspace. */
+/**
+ * Best-effort module name to repo-relative directory map from the repository index: workspace paths,
+ * indexed module paths (`index.moduleRoots`) and modular-monolith `src/features/<name>` folders.
+ */
 export const readModuleRoots = (projectRoot: string): Record<string, string> => {
   try {
     const indexPath = path.join(projectRoot, '.playbook', 'repo-index.json');
     if (!fs.existsSync(indexPath)) return {};
-    const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as { workspace?: Array<{ name?: unknown; path?: unknown }> };
-    const roots: Record<string, string> = {};
-    for (const entry of Array.isArray(parsed.workspace) ? parsed.workspace : []) {
-      if (typeof entry?.name === 'string' && typeof entry?.path === 'string') {
-        roots[entry.name] = entry.path;
-      }
-    }
-    return roots;
+    const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as Partial<Pick<RepositoryIndex, 'architecture' | 'workspace' | 'modules'>>;
+    return resolveIndexedModuleRoots(projectRoot, parsed);
   } catch {
     // Best effort only: file-to-module resolution then falls back to the src/<module> convention.
     return {};
