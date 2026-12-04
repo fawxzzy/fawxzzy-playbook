@@ -18,6 +18,24 @@ const readIndexedModuleEntryPath = (index: IndexForModulePath, moduleName: strin
 };
 
 /**
+ * Names of indexed modules that carry their own `path` (opt-in `index.moduleRoots`). Their folder is the
+ * only root that owns files: the implicit `src/<name>` convention must not also claim files for them.
+ * Empty when `index.moduleRoots` is not configured, so default-mode ownership is unchanged.
+ */
+export const listIndexedPathModules = (index: Partial<Pick<RepositoryIndex, 'modules'>>): Set<string> => {
+  const names = new Set<string>();
+  for (const entry of (Array.isArray(index.modules) ? index.modules : []) as unknown[]) {
+    if (entry && typeof entry === 'object') {
+      const record = entry as { name?: unknown; path?: unknown };
+      if (typeof record.name === 'string' && record.name.length > 0 && typeof record.path === 'string' && record.path.length > 0) {
+        names.add(record.name);
+      }
+    }
+  }
+  return names;
+};
+
+/**
  * Repo-relative folder an indexed module lives in. A module from opt-in `index.moduleRoots` carries its
  * own `path` in the index and that wins. Modular-monolith feature modules live in `src/features/<name>`
  * (a feature also wins over a same-named top-level `src/<name>`, matching the indexer); every other

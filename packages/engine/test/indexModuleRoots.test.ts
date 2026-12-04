@@ -5,11 +5,12 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { generateRepositoryIndex } from '../src/indexer/repoIndexer.js';
 import { expandRootGlobs, normalizeRootGlob, readIndexRootsConfig, resolveConfiguredModuleRoots } from '../src/indexer/moduleRoots.js';
-import { resolveIndexedModulePath, resolveIndexedModuleRoots } from '../src/indexer/modulePath.js';
+import { listIndexedPathModules, resolveIndexedModulePath, resolveIndexedModuleRoots } from '../src/indexer/modulePath.js';
 import { generateRepositoryGraph, REPOSITORY_GRAPH_RELATIVE_PATH } from '../src/graph/repoGraph.js';
-import { readChangedFilesGraphImpact, readGraphImpact } from '../src/graph/graphImpact.js';
+import { readChangedFilesGraphImpact, readGraphImpact, resolveOwningModule } from '../src/graph/graphImpact.js';
 import { buildModuleContextDigests } from '../src/context/moduleContext.js';
 import { resolveDiffAskContext } from '../src/ask/diffContext.js';
+import { analyzePullRequest } from '../src/pr/analyzePr.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -293,5 +294,76 @@ describe('src/features file paths (graph impact, ask --diff-context)', { timeout
     const context = resolveDiffAskContext(repo, { baseRef: 'main' });
     expect(context.affectedModules).toEqual(['memory']);
     expect(context.impact).toEqual([{ module: 'memory', directDependents: ['doctor'], dependents: ['doctor'] }]);
+  });
+});
+
+describe('exclusive module roots (index.moduleRoots modules skip the implicit src/<name> root)', () => {
+  it('does not let src/<name> claim files for a module that carries an indexed path', () => {
+    const names = ['memory', 'doctor'];
+    const roots = { memory: 'ops/memory', doctor: 'ops/doctor' };
+
+    // Default mode (no exclusive set): the historical src/<name> fallback still applies.
+    expect(resolveOwningModule(names, 'src/memory/legacy.ts', roots)).toBe('memory');
+    // moduleRoots mode: only the indexed folder owns files.
+    expect(resolveOwningModule(names, 'src/memory/legacy.ts', roots, new Set(names))).toBeUndefined();
+    expect(resolveOwningModule(names, 'ops/memory/store.cjs', roots, new Set(names))).toBe('memory');
+  });
+
+  it('lists only index entries with their own path, so default-mode indexes yield an empty set', () => {
+    expect(listIndexedPathModules({ modules: [{ name: 'auth', dependencies: [] }] as never })).toEqual(new Set());
+    expect(
+      listIndexedPathModules({
+        modules: [
+          { name: 'memory', dependencies: [], path: 'ops/memory' },
+          { name: 'auth', dependencies: [] }
+        ] as never
+      })
+    ).toEqual(new Set(['memory']));
+  });
+
+  it('leaves src/<name> files unmapped in graph impact and changed-file impact for moduleRoots repositories', () => {
+    const repo = createAtlasShapedRepo('playbook-module-roots-exclusive');
+    write(repo, 'src/memory/legacy.ts', 'export const legacy = 1;\n');
+    writeArtifacts(repo);
+
+    expect(() => readGraphImpact(repo, 'src/memory/legacy.ts')).toThrow(/unknown target/);
+    expect(readGraphImpact(repo, 'ops/memory/store.cjs').target).toMatchObject({ resolvedAs: 'file', module: 'memory' });
+    expect(readChangedFilesGraphImpact(repo, ['src/memory/legacy.ts', 'ops/memory/store.cjs'])).toMatchObject({
+      available: true,
+      totals: { changedModules: 1, unmappedFiles: 1 }
+    });
+  });
+});
+
+// analyze-pr runs real git commands, which take several seconds each on Windows runners.
+describe('analyze-pr module risk findings point at the module file', { timeout: 120_000 }, () => {
+  it('attaches the changed src/features/<name> file to the module risk finding', () => {
+    const repo = createRepo('playbook-module-roots-analyze-pr-features');
+    write(repo, 'tsconfig.json', '{}');
+    write(repo, 'src/features/auth/session.ts', 'export const session = 1;\n');
+    write(repo, 'src/features/billing/index.ts', "import { session } from '../auth/session';\nexport const billing = session;\n");
+    write(repo, 'src/features/reports/index.ts', "import { session } from '../auth/session';\nexport const reports = session;\n");
+    writeArtifacts(repo);
+    commitAll(repo);
+    write(repo, 'src/features/auth/session.ts', 'export const session = 2;\n');
+
+    const analysis = analyzePullRequest(repo, { baseRef: 'main' });
+    const authRisk = analysis.findings.find(
+      (finding) => finding.ruleId === 'playbook.pr.risk.module' && finding.message.includes('"auth"')
+    );
+    expect(authRisk).toMatchObject({ file: 'src/features/auth/session.ts' });
+  });
+
+  it('attaches the changed index.moduleRoots file to the module risk finding', () => {
+    const repo = createAtlasShapedRepo('playbook-module-roots-analyze-pr-roots');
+    writeArtifacts(repo);
+    commitAll(repo);
+    write(repo, 'ops/events/bus.mjs', 'export const publish = () => 2;\n');
+
+    const analysis = analyzePullRequest(repo, { baseRef: 'main' });
+    const eventsRisk = analysis.findings.find(
+      (finding) => finding.ruleId === 'playbook.pr.risk.module' && finding.message.includes('"events"')
+    );
+    expect(eventsRisk).toMatchObject({ file: 'ops/events/bus.mjs' });
   });
 });

@@ -2,7 +2,7 @@ import { getWorkingTreeChangedFiles } from '../git/diff.js';
 import { resolveScmDiffBase } from '../git/context.js';
 import { queryRisk } from '../query/risk.js';
 import { readIndexedRepository, resolveIndexedModuleContext } from '../query/moduleIntelligence.js';
-import { resolveIndexedModulePath } from '../indexer/modulePath.js';
+import { listIndexedPathModules, resolveIndexedModulePath } from '../indexer/modulePath.js';
 import { resolveOwningModule } from '../graph/graphImpact.js';
 import type { RepositoryIndex } from '../indexer/repoIndexer.js';
 
@@ -79,9 +79,10 @@ export const resolveDiffAskContext = (projectRoot: string, options?: { baseRef?:
   // historical `src/<name>` label here, so workspace repositories see no change.
   const moduleNames = index.modules.map((entry) => (typeof entry === 'string' ? entry : entry.name));
   const moduleRoots = resolveDiffModuleRoots(projectRoot, index, moduleNames);
+  const exclusiveRoots = listIndexedPathModules(index);
   const affectedModules = uniqueSorted(
     changedFiles
-      .map((filePath) => resolveOwningModule(moduleNames, filePath, moduleRoots))
+      .map((filePath) => resolveOwningModule(moduleNames, filePath, moduleRoots, exclusiveRoots))
       .filter((moduleName): moduleName is string => typeof moduleName === 'string')
   );
 

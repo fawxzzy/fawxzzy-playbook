@@ -82,8 +82,18 @@ workspace path) is used by:
 - module context digests (`.playbook/context/modules/*.json`): the file count and representative files
   come from the module's folder. Digest file names replace `/` with `__` for path-qualified names.
 
+A file belongs to the module whose folder is the longest prefix of it. A module from `index.moduleRoots`
+is owned only by its own `path`: the implicit `src/<name>` convention does not also claim files for it,
+so `src/memory/x.ts` is not mapped to an `ops/memory` module.
+
 ## Known limits
 
 - Docs and test hints in module digests still search `docs/` and `packages/` by module name.
 - Large trees are scanned once per module for docs and tests; keep heavy generated folders in
   `.playbookignore`.
+- `testRoots` match a test folder to a module by folder name, so two path-qualified modules that share a
+  folder name are both marked tested by one `tests/<name>` folder.
+- Literal (non-wildcard) segments are checked with the file system, which ignores case on Windows and
+  macOS; write segments in the exact on-disk case so results match Linux CI. A segment containing any of
+  `* ? [ ] { } ( ) ! + @` is matched as a glob pattern, so a folder whose name contains those characters (for example `[id]`) cannot
+  be named literally; use a parent wildcard such as `app/*` instead.

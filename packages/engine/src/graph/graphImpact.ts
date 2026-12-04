@@ -6,8 +6,10 @@ import {
   type RepositoryGraphEdgeKind
 } from './repoGraph.js';
 import { compareCodeUnits } from '../util/compareCodeUnits.js';
-import { resolveIndexedModuleRoots } from '../indexer/modulePath.js';
+import { listIndexedPathModules, resolveIndexedModuleRoots } from '../indexer/modulePath.js';
 import type { RepositoryIndex } from '../indexer/repoIndexer.js';
+
+const EMPTY_NAME_SET: ReadonlySet<string> = new Set<string>();
 
 /**
  * Graph-backed impact: transitive dependents / dependencies of a module over the
@@ -49,6 +51,8 @@ export type GraphImpactOptions = {
   limit?: number;
   /** Optional module name to repo-relative directory map (for example from the index workspace) used to resolve file targets. */
   moduleRoots?: Record<string, string>;
+  /** Module names owned only by their `moduleRoots` entry (no implicit `src/<name>` root); see resolveOwningModule. */
+  exclusiveRoots?: ReadonlySet<string>;
 };
 
 export type GraphImpactResult = {
@@ -91,16 +95,20 @@ const normalizeFilePath = (input: string): string =>
 /**
  * The module that owns a repo-relative file: the longest matching root among `src/<module>`
  * and the supplied module roots. Returns undefined when no module root contains the file.
+ * Modules listed in `exclusiveRoots` (opt-in `index.moduleRoots` modules with an indexed `path`)
+ * are owned only by their supplied root; the implicit `src/<module>` convention is skipped for them.
  */
 export const resolveOwningModule = (
   moduleNames: readonly string[],
   filePath: string,
-  moduleRoots: Record<string, string> = {}
+  moduleRoots: Record<string, string> = {},
+  exclusiveRoots: ReadonlySet<string> = EMPTY_NAME_SET
 ): string | undefined => {
   const file = normalizeFilePath(filePath);
   let best: { module: string; root: string } | undefined;
   for (const name of moduleNames) {
-    const roots = [`src/${name}`, moduleRoots[name]]
+    const exclusive = exclusiveRoots.has(name) && typeof moduleRoots[name] === 'string' && moduleRoots[name].length > 0;
+    const roots = (exclusive ? [moduleRoots[name]] : [`src/${name}`, moduleRoots[name]])
       .filter((root): root is string => typeof root === 'string' && root.length > 0)
       .map(normalizeFilePath);
     for (const root of roots) {
@@ -116,7 +124,8 @@ export const resolveOwningModule = (
 export const resolveGraphImpactTarget = (
   graph: RepositoryGraph,
   input: string,
-  moduleRoots: Record<string, string> = {}
+  moduleRoots: Record<string, string> = {},
+  exclusiveRoots: ReadonlySet<string> = EMPTY_NAME_SET
 ): GraphImpactTarget => {
   assertGraphShape(graph);
   const trimmed = input.trim();
@@ -140,7 +149,7 @@ export const resolveGraphImpactTarget = (
   }
 
   const file = normalizeFilePath(trimmed);
-  const owner = resolveOwningModule(moduleNames, file, moduleRoots);
+  const owner = resolveOwningModule(moduleNames, file, moduleRoots, exclusiveRoots);
   if (owner) {
     return { input, resolvedAs: 'file', module: owner, file };
   }
@@ -247,7 +256,7 @@ const validateOptions = (options: GraphImpactOptions): { direction: GraphImpactD
 
 export const computeGraphImpact = (graph: RepositoryGraph, input: string, options: GraphImpactOptions = {}): GraphImpactResult => {
   const { direction, depth, limit } = validateOptions(options);
-  const target = resolveGraphImpactTarget(graph, input, options.moduleRoots);
+  const target = resolveGraphImpactTarget(graph, input, options.moduleRoots, options.exclusiveRoots);
 
   const result: GraphImpactResult = {
     schemaVersion: GRAPH_IMPACT_SCHEMA_VERSION,
@@ -279,21 +288,34 @@ export const computeGraphImpact = (graph: RepositoryGraph, input: string, option
  * Best-effort module name to repo-relative directory map from the repository index: workspace paths,
  * indexed module paths (`index.moduleRoots`) and modular-monolith `src/features/<name>` folders.
  */
-export const readModuleRoots = (projectRoot: string): Record<string, string> => {
+export const readModuleRoots = (projectRoot: string): Record<string, string> => readModuleRootSpec(projectRoot).moduleRoots;
+
+/**
+ * readModuleRoots plus the modules whose indexed `path` is their only root (opt-in `index.moduleRoots`).
+ * Never throws: a missing or unreadable index yields empty maps.
+ */
+export const readModuleRootSpec = (
+  projectRoot: string
+): { moduleRoots: Record<string, string>; exclusiveRoots: ReadonlySet<string> } => {
   try {
     const indexPath = path.join(projectRoot, '.playbook', 'repo-index.json');
-    if (!fs.existsSync(indexPath)) return {};
+    if (!fs.existsSync(indexPath)) return { moduleRoots: {}, exclusiveRoots: EMPTY_NAME_SET };
     const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as Partial<Pick<RepositoryIndex, 'architecture' | 'workspace' | 'modules'>>;
-    return resolveIndexedModuleRoots(projectRoot, parsed);
+    return { moduleRoots: resolveIndexedModuleRoots(projectRoot, parsed), exclusiveRoots: listIndexedPathModules(parsed) };
   } catch {
     // Best effort only: file-to-module resolution then falls back to the src/<module> convention.
-    return {};
+    return { moduleRoots: {}, exclusiveRoots: EMPTY_NAME_SET };
   }
 };
 
 export const readGraphImpact = (projectRoot: string, input: string, options: GraphImpactOptions = {}): GraphImpactReport => {
   const graph = readRepositoryGraph(projectRoot);
-  const result = computeGraphImpact(graph, input, { ...options, moduleRoots: options.moduleRoots ?? readModuleRoots(projectRoot) });
+  const spec = options.moduleRoots ? undefined : readModuleRootSpec(projectRoot);
+  const result = computeGraphImpact(graph, input, {
+    ...options,
+    moduleRoots: options.moduleRoots ?? spec?.moduleRoots,
+    exclusiveRoots: options.exclusiveRoots ?? spec?.exclusiveRoots
+  });
   return {
     ...result,
     graph: { schemaVersion: graph.schemaVersion, generatedAt: graph.generatedAt }
@@ -333,7 +355,7 @@ export type ChangedFilesGraphImpact =
 export const computeChangedFilesGraphImpact = (
   graph: RepositoryGraph,
   changedFiles: readonly string[],
-  options: { moduleRoots?: Record<string, string>; limit?: number } = {}
+  options: { moduleRoots?: Record<string, string>; exclusiveRoots?: ReadonlySet<string>; limit?: number } = {}
 ): ChangedFilesGraphImpact => {
   assertGraphShape(graph, 'playbook analyze-pr');
   const limit = options.limit ?? CHANGED_FILES_GRAPH_IMPACT_LIMIT;
@@ -343,7 +365,7 @@ export const computeChangedFilesGraphImpact = (
   const fileCountByModule = new Map<string, number>();
   let unmappedFiles = 0;
   for (const file of Array.from(new Set(changedFiles))) {
-    const owner = resolveOwningModule(moduleNames, file, options.moduleRoots);
+    const owner = resolveOwningModule(moduleNames, file, options.moduleRoots, options.exclusiveRoots);
     if (!owner) {
       unmappedFiles += 1;
       continue;
@@ -384,7 +406,7 @@ export const computeChangedFilesGraphImpact = (
 export const readChangedFilesGraphImpact = (projectRoot: string, changedFiles: readonly string[]): ChangedFilesGraphImpact => {
   try {
     const graph = readRepositoryGraph(projectRoot);
-    return computeChangedFilesGraphImpact(graph, changedFiles, { moduleRoots: readModuleRoots(projectRoot) });
+    return computeChangedFilesGraphImpact(graph, changedFiles, readModuleRootSpec(projectRoot));
   } catch (error) {
     return { available: false, reason: error instanceof Error ? error.message : String(error) };
   }
