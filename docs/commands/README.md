@@ -158,6 +158,7 @@ Do not hand-edit entries inside the managed markers.
 - AI bootstrap/context: [`ai-context`](ai-context.md), [`ai-contract`](ai-contract.md), [`ai`](ai.md), [`context`](context.md)
 - Runtime manifest note: `context` and `ai-context` consume `.playbook/runtime-manifests.json` as a read-only additive control-plane context surface for integrated subapps.
 - Module digest note: `index` now emits deterministic `.playbook/module-digests.json` from `.playbook/repo-index.json` + `.playbook/repo-graph.json` (+ optional ownership metadata) as the compact architecture context-transfer artifact consumed by `context`, `ai-context`, and module-scoped `ask`/`explain` flows.
+- Module roots note: opt-in `index.moduleRoots` and `index.testRoots` in `playbook.config.json` let `index` find modules and tests outside `src` (for example `ops/*`); `graph impact <file>`, `ask --diff-context`, `analyze-pr` and module digests then use each module's indexed folder. See [index module roots](../REFERENCE/index-module-roots.md).
 - Rule: Compact architecture context should come from deterministic module digests, not repeated broad scans.
 - Pattern: `index/graph -> module digest -> context transfer`.
 - Failure Mode: Without module digests, context surfaces either bloat or keep re-deriving the same architecture state expensively.

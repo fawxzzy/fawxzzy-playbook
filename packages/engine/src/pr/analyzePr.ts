@@ -1,9 +1,10 @@
-import { readChangedFilesGraphImpact, type ChangedFilesGraphImpact } from '../graph/graphImpact.js';
+import { readChangedFilesGraphImpact, resolveOwningModule, type ChangedFilesGraphImpact } from '../graph/graphImpact.js';
 import { queryDocsCoverage } from '../query/docsCoverage.js';
 import { readIndexedRepository, resolveIndexedModuleContext } from '../query/moduleIntelligence.js';
 import { queryModuleOwners } from '../query/moduleOwners.js';
 import { queryRuleOwners } from '../query/ruleOwners.js';
-import { resolveDiffAskContext } from '../ask/diffContext.js';
+import { resolveDiffAskContext, resolveDiffModuleRoots } from '../ask/diffContext.js';
+import { listIndexedPathModules } from '../indexer/modulePath.js';
 import { execFileSync } from 'node:child_process';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
 import { resolveScmDiffBase } from '../git/context.js';
@@ -682,12 +683,17 @@ export const analyzePullRequest = (
   const changedLineMap = resolveChangedLineMap(projectRoot, diffContext.baseRef, changedFiles);
 
   const findings: AnalyzePullRequestResult['findings'] = [];
+  const indexedModuleNames = repositoryIndex.modules.map((entry) => (typeof entry === 'string' ? entry : entry.name));
+  const diffModuleRoots = resolveDiffModuleRoots(projectRoot, repositoryIndex, indexedModuleNames);
+  const diffExclusiveRoots = listIndexedPathModules(repositoryIndex);
   for (const moduleRiskEntry of moduleRisk) {
     if (moduleRiskEntry.level === 'low') {
       continue;
     }
 
-    const moduleFile = changedFiles.find((file) => file.startsWith(`src/${moduleRiskEntry.module}/`));
+    const moduleFile = changedFiles.find(
+      (file) => resolveOwningModule(indexedModuleNames, file, diffModuleRoots, diffExclusiveRoots) === moduleRiskEntry.module
+    );
     const moduleLine = moduleFile ? changedLineMap.get(moduleFile) : undefined;
     findings.push({
       ruleId: 'playbook.pr.risk.module',

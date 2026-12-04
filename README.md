@@ -440,6 +440,8 @@ Use `pnpm playbook query` to read structured architecture metadata directly from
 
 For modular-monolith repositories, Playbook indexes `src/features/*` directories as first-class modules together with every other top-level `src/*` directory except `features` itself (a feature module keeps its name when a top-level directory shares it), and falls back to immediate `src/*` module directories when `src/features/*` is absent.
 
+Repositories that keep code outside `src` (for example `ops/*`, `apps/*` or manifest-less `packages/*` folders) can opt in with `index.moduleRoots` in `playbook.config.json`: each matching folder becomes a module named after the folder, with edges from relative imports and `require` calls in JavaScript/TypeScript files (Python imports are not mapped). `index.testRoots` adds test folders to `tests_present`. Without these keys the index is unchanged. See [index module roots](docs/REFERENCE/index-module-roots.md).
+
 ```bash
 pnpm playbook index
 pnpm playbook query modules
