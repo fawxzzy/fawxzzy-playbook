@@ -126,6 +126,12 @@ export const run = (cmd, args, cwd = process.cwd(), spawnImpl = spawnSync, platf
   };
 };
 
+// The negative "package miss" check passes only when the registry answered not found (E404) or no such version
+// (ETARGET). Any other failure (network down, auth, npm missing) proves nothing about the package and fails the check.
+const PACKAGE_MISS_PATTERN = /\bE404\b|\b404 Not Found\b|\bETARGET\b|No matching version found/i;
+export const isExpectedPackageMiss = (result) =>
+  !result.ok && PACKAGE_MISS_PATTERN.test(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
+
 const createCheck = (name, ok, command, extras = {}) => ({
   name,
   ok,
@@ -262,6 +268,8 @@ const main = async () => {
   const assetPath = options.assetPath ? path.resolve(options.assetPath) : '';
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'playbook-release-fallback-proof-'));
+  // On every exit path, including a thrown error that skips the normal end of main().
+  process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
   const tarPath = assetPath || path.join(tmp, `playbook-cli-${options.version}.tgz`);
 
   const sourceCheck = assetPath
@@ -290,7 +298,7 @@ const main = async () => {
       name: 'consumer package acquisition attempt fails as expected',
       ...(() => {
         const result = run(NPM_COMMAND, ['install', '@fawxzzy/playbook-cli@9999.0.0'], consumerRepo);
-        return { ...result, ok: !result.ok };
+        return { ...result, ok: isExpectedPackageMiss(result) };
       })()
     };
     const fallbackInstall = {
@@ -394,7 +402,6 @@ const main = async () => {
     if (assetPath) process.stdout.write(`Asset path: ${assetPath}\n`);
   }
 
-  rmSync(tmp, { recursive: true, force: true });
   if (!ok) process.exit(1);
 };
 
