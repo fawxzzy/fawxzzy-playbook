@@ -65,20 +65,18 @@ function parseCommitDetails(output: string): {
   };
 }
 
+// Parses `--name-status -z --no-renames` output (status NUL path NUL ...): -z keeps non-ASCII paths unquoted.
 function parseChangedFiles(output: string): NonNullable<RawChangelogChange['files']> | undefined {
-  const files = output
-    .split(/\r?\n/)
-    .map((line) => line.trimEnd())
-    .filter(Boolean)
-    .map((line) => {
-      const [status, ...pathParts] = line.split('\t');
-      const filePath = pathParts.join('\t');
-      return {
-        path: filePath,
-        status: status || undefined
-      };
-    })
-    .filter((file) => file.path.length > 0);
+  const tokens = output.split('\0');
+  const files: NonNullable<RawChangelogChange['files']> = [];
+  for (let index = 0; index + 1 < tokens.length; index += 2) {
+    // Status codes hold no whitespace; trim drops the separator git prints after the empty --format header.
+    const status = tokens[index].trim();
+    const filePath = tokens[index + 1];
+    if (filePath.length > 0) {
+      files.push({ path: filePath, status: status || undefined });
+    }
+  }
 
   return files.length > 0 ? files : undefined;
 }
@@ -121,7 +119,7 @@ export function collectGitChangelogChanges(
     ]);
     const details = parseCommitDetails(detailsOutput);
     const files = parseChangedFiles(
-      runGit(repoRoot, ['show', '--format=', '--name-status', '--first-parent', '--no-renames', commitHash])
+      runGit(repoRoot, ['show', '--format=', '--name-status', '-z', '--first-parent', '--no-renames', commitHash])
     );
 
     return {
