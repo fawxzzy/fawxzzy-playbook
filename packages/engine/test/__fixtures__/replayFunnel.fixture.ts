@@ -61,7 +61,16 @@ export const writeRepositoryOnlyIndex = (root: string, total: number): void =>
     by_event_type: { lane_transition: { count: total, latest_timestamp: '2026-11-01T00:00:00Z' } }
   });
 
-export type KnowledgeCandidateSpec = { id: string; stage: 'candidate' | 'proposed' | 'promoted' | 'compacted' | 'retired'; evidence?: string[]; family?: string };
+// `runs` sets related_runs on its own (improve derives one run id per cited event); it defaults to the event ids.
+// `sourceEvidence` replaces the `event:` refs for non-event evidence (router, route, signal refs).
+export type KnowledgeCandidateSpec = {
+  id: string;
+  stage: 'candidate' | 'proposed' | 'promoted' | 'compacted' | 'retired';
+  evidence?: string[];
+  runs?: string[];
+  sourceEvidence?: string[];
+  family?: string;
+};
 
 /** Writes `.playbook/knowledge-candidates.json` in the shape `improve` writes. */
 export const writeKnowledgeCandidates = (root: string, candidates: KnowledgeCandidateSpec[]): void =>
@@ -73,8 +82,8 @@ export const writeKnowledgeCandidates = (root: string, candidates: KnowledgeCand
     nonAutonomous: true,
     candidates: candidates.map((candidate) => ({
       candidate_id: candidate.id,
-      source_evidence: (candidate.evidence ?? []).map((eventId) => `event:${eventId}`),
-      related_runs: candidate.evidence ?? [],
+      source_evidence: candidate.sourceEvidence ?? (candidate.evidence ?? []).map((eventId) => `event:${eventId}`),
+      related_runs: candidate.runs ?? candidate.evidence ?? [],
       related_artifacts: ['.playbook/improvement-candidates.json'],
       pattern_family: candidate.family ?? 'orchestration',
       confidence_score: 0.64,

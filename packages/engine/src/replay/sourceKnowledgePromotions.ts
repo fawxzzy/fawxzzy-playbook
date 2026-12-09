@@ -21,6 +21,8 @@ type KnowledgeEntry = {
   family: string | null;
   rationale: string | null;
   evidence: string[];
+  /** Event ids cited as `event:<id>` or `memory-event:<id>` in source_evidence: the observations recurrence counts. */
+  sourceEvents: string[];
 };
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -44,7 +46,11 @@ const readEntries = (relativePath: string, payload: unknown): KnowledgeEntry[] =
         sourcePath: relativePath,
         family: asString(entry.pattern_family),
         rationale: asString(entry.promotion_rationale),
-        evidence: [...asStringList(entry.source_evidence), ...asStringList(entry.related_runs)]
+        evidence: [...asStringList(entry.source_evidence), ...asStringList(entry.related_runs)],
+        sourceEvents: asStringList(entry.source_evidence).flatMap((ref) => {
+          const match = /^(?:memory-)?event:(.+)$/.exec(ref);
+          return match ? [match[1]] : [];
+        })
       }];
     });
   }
@@ -52,7 +58,7 @@ const readEntries = (relativePath: string, payload: unknown): KnowledgeEntry[] =
     const entry = asRecord(raw);
     const id = asString(entry?.candidate_id);
     if (!entry || !id) return [];
-    return [{ id, stage: asString(entry.to_stage), sourcePath: relativePath, family: null, rationale: asString(entry.rationale), evidence: [] }];
+    return [{ id, stage: asString(entry.to_stage), sourcePath: relativePath, family: null, rationale: asString(entry.rationale), evidence: [], sourceEvents: [] }];
   });
 };
 
@@ -95,9 +101,12 @@ export const readKnowledgePromotionReplaySource = (projectRoot: string): ReplayS
     const description = describeId(id, family);
     const sourcePath = entries[0].sourcePath;
     const isProposal = PROPOSAL_STAGES.has(evidenceEntry.stage as string);
-    // A proposal counts one recurrence per distinct evidence ref, so improve's repeated evidence reaches the candidate
-    // queue (the replay gate needs two). A compacted item stays one unit: evidence only.
-    const recurrenceRefs = isProposal && evidence.length > 1 ? evidence : [null];
+    // A proposal counts one recurrence per distinct source event it cites, so improve's repeated observations reach
+    // the candidate queue (the replay gate needs two). Related runs (improve derives one per event) and non-event refs
+    // (router, route, signal and synthetic evidence counters) are not separate observations and never add a unit.
+    // A compacted item stays one unit: evidence only.
+    const sourceEvents = [...new Set(entries.flatMap((entry) => entry.sourceEvents))].sort(compareText);
+    const recurrenceRefs = isProposal && sourceEvents.length > 1 ? sourceEvents : [null];
     const title = isProposal
       ? `Knowledge proposed by improve: ${description.replace(/_/g, ' ')}`
       : `Knowledge labelled ${evidenceEntry.stage}: ${description.replace(/_/g, ' ')}`;

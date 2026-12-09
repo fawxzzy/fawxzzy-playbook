@@ -23,7 +23,7 @@ collect  ->  replay  ->  candidates  ->  promote (human only)
 | `temporal-events` | Temporal memory events in `.playbook/memory/events/` listed by `.playbook/memory/index.json` | one event | event fingerprint |
 | `repository-events` | Repository events (`event_type` set) in `.playbook/memory/events/` | one non-success event; successes are ignored | hash of event type + normalized cause + lane or command |
 | `note-lessons` | `docs/playbook-notes/*.md` (top level only) and `docs/PLAYBOOK_NOTES.md` | one `Rule:`, `Pattern:`, `Failure Mode:` or `Decision:` line outside fenced code | the same lesson restated (token Jaccard similarity >= 0.6) |
-| `knowledge-promotions` | `.playbook/knowledge-candidates.json` and `.playbook/knowledge-promotions.json` | one candidate labelled `proposed`, `compacted` or (legacy) `promoted`; a proposal counts once per distinct evidence ref | candidate id, joined to the events it cites |
+| `knowledge-promotions` | `.playbook/knowledge-candidates.json` and `.playbook/knowledge-promotions.json` | one candidate labelled `proposed`, `compacted` or (legacy) `promoted`; a proposal counts once per distinct source event it cites (`event:` / `memory-event:` refs); related runs and other refs never add a recurrence | candidate id, joined to the events it cites |
 | `learn-draft` | `.playbook/knowledge/candidates.json` from `learn draft` | one draft candidate | draft theme |
 
 Note lessons map to candidate kinds: Rule -> `invariant`, Pattern -> `pattern`, Failure Mode -> `failure_mode`, Decision -> `decision`. Lesson text is cut to one line of at most 300 characters with control characters removed. Lines with fewer than three words count as ignored.

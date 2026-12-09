@@ -83,6 +83,50 @@ describe('replay funnel: knowledge promotions source', () => {
     }
   );
 
+  // Recurrence counts distinct source events. It used to count every evidence ref, so one event plus the run improve
+  // derives from it (or a router item's synthetic refs) passed the recurrence >= 2 gate on a single observation.
+  it('leaves a proposal citing one event and its run below the gate', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage: 'proposed', evidence: ['evt-1'], runs: ['run-1'], family: 'routing' }]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 1 });
+    expect(replay.candidates).toEqual([]);
+    expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
+  });
+
+  it('does not count non-event refs or related runs as recurrences', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [
+      {
+        id: 'router_docs_route',
+        stage: 'proposed',
+        sourceEvidence: ['router:docs_route', 'docs_route:evidence:1', 'docs_route:evidence:2'],
+        runs: ['run-1', 'run-2'],
+        family: 'routing'
+      }
+    ]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 1 });
+    expect(replay.candidates).toEqual([]);
+  });
+
+  it('counts each distinct source event of a proposal once', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [
+      { id: 'improvement_routing_docs_route', stage: 'proposed', evidence: ['evt-1', 'evt-2'], runs: ['run-1'], family: 'routing' }
+    ]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 2 });
+    expect(replay.candidates).toHaveLength(1);
+    expect(replay.candidates[0].eventCount).toBe(2);
+  });
+
   it('keeps a compacted improve item as evidence only below the gate', () => {
     const root = makeReplayRepo();
     writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage: 'compacted', evidence: ['run-a', 'run-b', 'run-c'] }]);
