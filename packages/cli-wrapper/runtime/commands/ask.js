@@ -2,6 +2,7 @@ import { answerRepositoryQuestion, formatPromotedMemoryReadback } from '@zachari
 import { loadAskRepoContext } from '../ai/repoContext.js';
 import { getResponseModeInstruction, parseResponseMode } from '../ai/responseModes.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 const REPO_INDEX_PATH = '.playbook/repo-index.json';
 const AI_CONTRACT_PATH = '.playbook/ai-contract.json';
 const MODULE_DIGESTS_PATH = '.playbook/module-digests.json';
@@ -204,9 +205,10 @@ export const runAsk = async (cwd, commandArgs, options) => {
             context: resultContext
         };
         if (options.format === 'json') {
-            console.log(JSON.stringify(result, null, 2));
+            emitJsonOutput({ cwd, command: 'ask', payload: result, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'ask', payload: result, outFile: options.outFile });
         if (!options.quiet) {
             console.log(result.answer);
             if (mode === 'normal') {
@@ -224,11 +226,16 @@ export const runAsk = async (cwd, commandArgs, options) => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (options.format === 'json') {
-            console.log(JSON.stringify({
+            emitJsonOutput({
+                cwd,
                 command: 'ask',
-                question: questionArg,
-                error: message
-            }, null, 2));
+                payload: {
+                    command: 'ask',
+                    question: questionArg,
+                    error: message
+                },
+                outFile: options.outFile
+            });
         }
         else {
             console.error(message);

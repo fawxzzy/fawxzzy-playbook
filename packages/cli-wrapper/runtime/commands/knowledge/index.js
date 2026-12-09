@@ -12,6 +12,7 @@ import { printKnowledgeHelp, printKnowledgePortabilityHelp } from './shared.js';
 import { runKnowledgeStale } from './stale.js';
 import { runKnowledgeSupersession } from './supersession.js';
 import { runKnowledgeTimeline } from './timeline.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 const renderPortabilityText = (payload) => {
     const portability = payload.portability;
     if (!portability || portability.length === 0) {
@@ -240,7 +241,7 @@ const renderText = (subcommand, payload) => {
     return `Found ${knowledge?.length ?? 0} knowledge records.`;
 };
 export const runKnowledge = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         if (subcommand === 'portability') {
             printKnowledgePortabilityHelp();

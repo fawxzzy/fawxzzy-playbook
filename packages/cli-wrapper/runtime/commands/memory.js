@@ -4,6 +4,7 @@ import path from 'node:path';
 import { buildMemoryStatus, expandMemoryProvenance, loadCandidateKnowledgeById, lookupMemoryCandidateKnowledge, lookupMemoryEventTimeline, lookupPromotedMemoryKnowledge, promoteMemoryCandidate, pruneMemoryKnowledge, replayMemoryToCandidates, retirePromotedKnowledge, supersedePromotedKnowledge, resolvePatternKnowledgeStore } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 const memoryEngine = playbookEngine;
 const printMemoryHelp = () => {
     console.log(`Usage: playbook memory <subcommand> [options]
@@ -89,40 +90,16 @@ const parseOrderOption = (raw) => {
     }
     throw new Error(`playbook memory: invalid --order value \"${raw}\"; expected asc or desc`);
 };
-const resolveSubcommandArgument = (args) => {
-    const positional = args.filter((arg) => !arg.startsWith('-'));
-    if (positional.length < 2) {
-        return null;
-    }
-    return positional[1] ?? null;
-};
-const resolvePositionalsWithoutOptionValues = (args, valueOptions) => {
-    const positional = [];
-    for (let index = 0; index < args.length; index += 1) {
-        const arg = args[index];
-        if (valueOptions.includes(arg)) {
-            index += 1;
-            continue;
-        }
-        if (!arg.startsWith('-')) {
-            positional.push(arg);
-        }
-    }
-    return positional;
-};
-const resolvePressureNestedSubcommand = (args) => {
-    const pressureIndex = args.findIndex((arg) => arg === 'pressure');
-    if (pressureIndex < 0) {
-        return null;
-    }
-    const nested = args[pressureIndex + 1];
-    if (!nested || nested.startsWith('-')) {
-        return null;
-    }
-    return nested;
-};
+// memory options whose next argument is a value: never the subcommand or an id (`memory retire --reason "dup" <id>`).
+const MEMORY_VALUE_OPTIONS = [
+    '--action', '--band', '--bucket', '--by', '--class', '--decision', '--event-type', '--fingerprint', '--from-candidate', '--kind',
+    '--limit', '--module', '--order', '--reason', '--related-artifact', '--rule', '--run-id', '--source', '--state', '--subject', '--subsystem', '--view'
+];
+const memoryPositionals = (args) => positionalArgs(args, MEMORY_VALUE_OPTIONS);
+/** The argument after the subcommand (`memory show <id>`, `memory pressure followups`), skipping option values. */
+const resolveSubcommandArgument = (args) => memoryPositionals(args)[1] ?? null;
 const parseSubcommand = (args) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = memoryPositionals(args)[0];
     if (!subcommand) {
         return null;
     }
@@ -221,7 +198,7 @@ const formatStatusSummary = (status) => [
     `Repository events: ${status.events.repository.total} (${formatCounts(status.events.repository.byType)})${status.events.repository.unreadable > 0 ? `, ${status.events.repository.unreadable} unreadable` : ''}`,
     `Temporal events: ${status.events.temporal}`,
     `Note lessons: ${status.noteLessons.lessons} in ${status.noteLessons.files} note files (${status.noteLessons.ignored} ignored)`,
-    `Replay candidates: ${status.candidates.present ? `${status.candidates.total} (${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
+    `Replay candidates: ${status.candidates.present ? `${status.candidates.open} open, ${status.candidates.promoted} already promoted (${status.candidates.total} queued: ${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
     `Promoted knowledge: ${status.knowledge.total} (${formatCounts(status.knowledge.byKind)})`,
     `Last replay: ${status.lastReplay.at ?? 'never'}`
 ].join('\n');
@@ -244,7 +221,7 @@ const emitMemoryError = (options, subcommand, error) => {
     }
 };
 export const runMemory = async (cwd, args, options) => {
-    const requestedSubcommand = args.find((arg) => !arg.startsWith('-'));
+    const requestedSubcommand = memoryPositionals(args)[0];
     const subcommand = parseSubcommand(args);
     if (!requestedSubcommand || args.includes('--help') || args.includes('-h')) {
         printMemoryHelp();
@@ -540,7 +517,7 @@ export const runMemory = async (cwd, args, options) => {
             return ExitCode.Success;
         }
         if (subcommand === 'pressure') {
-            const pressureSubcommand = resolvePressureNestedSubcommand(args);
+            const pressureSubcommand = resolveSubcommandArgument(args);
             if (pressureSubcommand && pressureSubcommand !== 'followups') {
                 throw new Error('playbook memory pressure: unsupported nested subcommand. Use followups or omit nested subcommand.');
             }
@@ -816,8 +793,7 @@ export const runMemory = async (cwd, args, options) => {
             return ExitCode.Success;
         }
         if (subcommand === 'supersede') {
-            const positional = resolvePositionalsWithoutOptionValues(args, ['--by']);
-            const supersededId = positional[1];
+            const supersededId = resolveSubcommandArgument(args);
             if (!supersededId) {
                 throw new Error('playbook memory supersede: missing required <knowledge-id> argument');
             }

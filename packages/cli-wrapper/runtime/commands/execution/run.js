@@ -5,6 +5,7 @@ import { buildFleetAdoptionWorkQueue, buildFleetCodexExecutionPlan, evaluateRunt
 import { ExitCode } from '../../lib/cliContract.js';
 import { emitCommandFailure, printCommandHelp } from '../../lib/commandSurface.js';
 import { createCommandQualityTracker } from '../../lib/commandQuality.js';
+import { SUBPROCESS_MAX_BUFFER } from '../../lib/processRunner.js';
 import { loadFleet, persistExecutionControlLoop } from './receiptIngest.js';
 const WORKSET_PLAN_PATH = '.playbook/workset-plan.json';
 const EXECUTION_STATE_PATH = '.playbook/execution-state.json';
@@ -73,7 +74,8 @@ const invokeWorkerAdapter = (command, payload, cwd) => {
         cwd,
         shell: true,
         input: JSON.stringify(payload),
-        encoding: 'utf8'
+        encoding: 'utf8',
+        maxBuffer: SUBPROCESS_MAX_BUFFER
     });
     if (result.error) {
         throw new Error(`worker adapter failed for prompt "${payload.prompt_id}": ${result.error.message}`);

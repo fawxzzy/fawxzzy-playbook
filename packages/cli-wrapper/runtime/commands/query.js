@@ -1,6 +1,7 @@
 import { queryDependencies, queryImpact, queryRisk, queryDocsCoverage, queryRepositoryIndex, queryRuleOwners, queryModuleOwners, queryTestHotspots, queryPatterns, queryPatternReviewQueue, queryPromotedPatterns, listOrchestrationExecutionRuns, readOrchestrationExecutionRun, readSession, writeControlPlaneState, SUPPORTED_QUERY_FIELDS } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 import { describePromotedMemoryReadback, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 const toTimeMs = (value) => {
@@ -89,10 +90,9 @@ const buildContinuitySnapshot = (cwd, runs) => {
     };
 };
 // Options whose next argument is a value, not a positional (query field or module).
-const VALUE_OPTIONS = new Set(['--out', '--format', '--id']);
-const positionalArgs = (args) => args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
-const firstPositionalArg = (args) => positionalArgs(args)[0];
-const secondPositionalArg = (args) => positionalArgs(args)[1];
+const QUERY_VALUE_OPTIONS = ['--id'];
+const firstPositionalArg = (args) => positionalArgs(args, QUERY_VALUE_OPTIONS)[0];
+const secondPositionalArg = (args) => positionalArgs(args, QUERY_VALUE_OPTIONS)[1];
 const printText = (field, result, architectureRoleInference) => {
     const heading = field.charAt(0).toUpperCase() + field.slice(1);
     console.log(heading);

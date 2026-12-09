@@ -1,6 +1,6 @@
 import { CLI_SCHEMA_COMMANDS, getCliSchema, getCliSchemas, isCliSchemaCommand } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-const firstPositionalArg = (args) => args.find((arg) => !arg.startsWith('-'));
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 const printUsage = () => {
     console.error('Usage: playbook schema [rules|explain|index|graph|verify|plan|context|ai-context|ai-contract|ai-propose|doctor|analyze-pr|query|knowledge|docs|contracts|ignore|learn|test-triage|test-fix-plan|test-autofix|remediation-status] [--json]');
 };

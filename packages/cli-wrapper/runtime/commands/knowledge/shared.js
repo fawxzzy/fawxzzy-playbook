@@ -1,3 +1,4 @@
+import { positionalArgs } from '../../lib/positionalArgs.js';
 const knowledgeTypes = ['evidence', 'candidate', 'promoted', 'superseded'];
 const knowledgeStatuses = ['observed', 'active', 'stale', 'retired', 'superseded'];
 const knowledgeLifecycles = ['observed', 'candidate', 'active', 'stale', 'retired', 'superseded', 'demoted'];
@@ -133,8 +134,14 @@ export const parseLifecycleOption = (raw) => {
     }
     throw new Error(`playbook knowledge: invalid --lifecycle value "${raw}"`);
 };
+// Knowledge options whose next argument is a value, so the value is never read as the <id> positional.
+const KNOWLEDGE_VALUE_OPTIONS = [
+    '--action', '--days', '--decision', '--due', '--from', '--kind', '--lifecycle', '--limit', '--module', '--order',
+    '--reason-code', '--receipt-id', '--reviewed-by', '--rule', '--status', '--surface', '--text', '--trigger',
+    '--trigger-source', '--type'
+];
 export const resolveSubcommandArgument = (args) => {
-    const positional = args.filter((arg) => !arg.startsWith('-'));
+    const positional = positionalArgs(args, KNOWLEDGE_VALUE_OPTIONS);
     if (positional.length < 2) {
         return null;
     }

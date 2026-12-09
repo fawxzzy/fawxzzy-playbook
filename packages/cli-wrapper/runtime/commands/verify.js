@@ -4,7 +4,7 @@ import * as engine from '@zachariahredfield/playbook-engine';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
-import { loadVerifyRules } from '../lib/loadVerifyRules.js';
+import { loadRuleListing, loadVerifyRules } from '../lib/loadVerifyRules.js';
 import { createCommandQualityTracker } from '../lib/commandQuality.js';
 const VERIFY_PHASE_RULES = { preflight: ['release.version-governance'] };
 const resolveFailureGuidance = (verifyRules, failure) => {
@@ -159,6 +159,24 @@ const validateVerifyOptions = (options) => {
     }
 };
 export const collectVerifyReport = async (cwd, options = {}) => engine.verifyRepo(cwd, options);
+// A typo'd policy id used to be accepted and never gate anything. Valid ids: every registered verify rule
+// (engine core, CLI guidance, plugins) plus the policy ids that guidance rules declare.
+const assertKnownPolicyRuleIds = async (cwd, configuredRules, verifyRules) => {
+    // A non-array list is reported by the engine as config.invalid.
+    if (!Array.isArray(configuredRules) || configuredRules.length === 0) {
+        return;
+    }
+    const validIds = new Set((await loadRuleListing(cwd)).map((rule) => rule.id));
+    for (const rule of verifyRules) {
+        if (rule.policy?.id)
+            validIds.add(rule.policy.id);
+    }
+    const unknownIds = [...new Set(configuredRules.filter((id) => typeof id === 'string' && !validIds.has(id)))];
+    if (unknownIds.length > 0) {
+        const sortedValid = [...validIds].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+        throw new Error(`playbook verify: unknown rule id(s) in verify.policy.rules: ${unknownIds.join(', ')}. Valid rule ids: ${sortedValid.join(', ')}.`);
+    }
+};
 const resolveRunId = (cwd, requestedRunId) => {
     if (requestedRunId) {
         return requestedRunId;
@@ -200,6 +218,9 @@ export const runVerify = async (cwd, options) => {
     const tracker = createCommandQualityTracker(cwd, 'verify');
     const verifyRules = await loadVerifyRules(cwd);
     const { config } = await Promise.resolve(engine.loadConfig(cwd));
+    if (options.policy) {
+        await assertKnownPolicyRuleIds(cwd, config.verify.policy.rules, verifyRules);
+    }
     const verificationMode = options.localOnly ? 'local-only' : options.local ? 'combined' : 'governance-only';
     const governanceRequested = !options.localOnly;
     const report = governanceRequested

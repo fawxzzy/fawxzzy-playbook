@@ -34,10 +34,11 @@ const stripGlobalPatternFlags = (commandArgs) => {
     const sanitized = [];
     for (let index = 0; index < commandArgs.length; index += 1) {
         const value = commandArgs[index];
-        if (value === '--json' || value === '--text' || value === '--quiet') {
+        if (value === '--json' || value === '--text' || value === '--quiet' || value === '--ci' || value === '--explain') {
             continue;
         }
-        if (value === '--out') {
+        // Global value options: `patterns verta --format json` is the lookup, not an unsupported subcommand.
+        if (value === '--out' || value === '--format') {
             index += 1;
             continue;
         }

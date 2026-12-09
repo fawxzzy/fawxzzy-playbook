@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ExitCode } from '../../lib/cliContract.js';
 import { runApply } from '../apply.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 const DEFAULT_OUT = '.playbook/release-plan.json';
 const printReleaseHelp = () => {
     console.log(`Usage: playbook release <subcommand> [options]
@@ -36,7 +37,7 @@ const renderReleaseDriftGuidance = (payload, plannedVersions) => {
     console.log(`  git commit -m "chore(release): apply release plan ${plannedVersionLabel}"`);
 };
 export const runRelease = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printReleaseHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;

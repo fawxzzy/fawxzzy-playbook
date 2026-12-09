@@ -3,6 +3,7 @@ import path from 'node:path';
 import { clearSession, cleanupSessionSnapshots, formatMergeReportMarkdown, importChatTextSnapshot, listOrchestrationExecutionRuns, pinSessionArtifact, readSession, resumeSession, mergeSessionSnapshots, validateSessionSnapshot } from '@zachariahredfield/playbook-engine';
 import { resolveSessionMergeInputs } from './sessionMergeInputs.js';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg, positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 const requireOption = (value, flag) => {
     if (!value) {
@@ -32,8 +33,8 @@ const toTimeMs = (value) => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 export const runSession = async (cwd, args, options) => {
-    const subcommand = args[0];
-    const rest = args.slice(1);
+    const subcommand = firstPositionalArg(args);
+    const rest = withoutFirstPositional(args);
     if (!subcommand) {
         emitResult({
             format: options.format,
@@ -130,7 +131,8 @@ export const runSession = async (cwd, args, options) => {
         return ExitCode.Success;
     }
     if (subcommand === 'pin') {
-        const artifact = rest[0] && !rest[0]?.startsWith('--') ? rest[0] : parseOption(rest, '--artifact');
+        // The artifact positional skips option values (`pin --kind plan <artifact>`).
+        const artifact = positionalArgs(rest, ['--artifact', '--kind'])[0] ?? parseOption(rest, '--artifact');
         const kind = parseOption(rest, '--kind');
         if (!artifact) {
             throw new Error('playbook session pin requires <artifact> or --artifact <path>.');

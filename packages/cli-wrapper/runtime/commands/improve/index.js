@@ -4,6 +4,7 @@ import { ExitCode } from '../../lib/cliContract.js';
 import { emitCommandFailure, printCommandHelp } from '../../lib/commandSurface.js';
 import { createCommandQualityTracker } from '../../lib/commandQuality.js';
 import { renderBriefOutput } from '../../lib/briefOutput.js';
+import { positionalArgs } from '../../lib/positionalArgs.js';
 const printImproveHelp = () => {
     printCommandHelp({
         usage: 'playbook improve [opportunities|commands|apply-safe|approve <proposal_id>] [options]',
@@ -221,6 +222,12 @@ export const runImproveApplySafe = async (cwd, options) => {
         warningsCount: artifact.pending_conversation.length + artifact.pending_governance.length
     });
     return ExitCode.Success;
+};
+/** The proposal id after `approve`, skipping option values (`improve approve --format json <id>`). */
+export const parseImproveApproveProposalId = (commandArgs) => {
+    const positionals = positionalArgs(commandArgs);
+    const approveIndex = positionals.indexOf('approve');
+    return approveIndex >= 0 ? positionals[approveIndex + 1] : undefined;
 };
 export const runImproveApprove = async (cwd, proposalId, options) => {
     if (options.help) {

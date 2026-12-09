@@ -1,8 +1,7 @@
 import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-// Options whose next argument is a value, not part of the explain target.
-const VALUE_OPTIONS = new Set(['--out', '--format']);
-const positionalArgs = (args) => args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 const toExplainTarget = (args) => {
     const positional = positionalArgs(args);
     if (positional.length === 0) {
@@ -412,9 +411,10 @@ export const runExplain = async (cwd, commandArgs, options) => {
             output.explanation.memory = memory;
         }
         if (options.format === 'json') {
-            console.log(JSON.stringify(output, null, 2));
+            emitJsonOutput({ cwd, command: 'explain', payload: output, outFile: options.outFile });
             return explanation.type === 'unknown' ? ExitCode.Failure : ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'explain', payload: output, outFile: options.outFile });
         if (!options.quiet) {
             printText(target, explanation);
             if (memory) {
@@ -427,11 +427,16 @@ export const runExplain = async (cwd, commandArgs, options) => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (options.format === 'json') {
-            console.log(JSON.stringify({
+            emitJsonOutput({
+                cwd,
                 command: 'explain',
-                target,
-                error: message
-            }, null, 2));
+                payload: {
+                    command: 'explain',
+                    target,
+                    error: message
+                },
+                outFile: options.outFile
+            });
         }
         else {
             console.error(message);

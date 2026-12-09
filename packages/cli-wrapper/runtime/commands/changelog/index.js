@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildChangelogEntries, classifyChangelogChanges, collectGitChangelogChanges, loadChangelogConfig, mergeChangelogConfig, planChangelogAppend, renderJsonChangelog, renderMarkdownChangelog, validateChangelogConfig, validateChangelogGeneration } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
 const printHelp = () => {
     console.log(`Usage: playbook changelog <generate|validate|append> [options]
 
@@ -344,7 +345,7 @@ const runAppend = (cwd, shared, args, _options, resolvedConfig) => {
 };
 export const runChangelog = async (cwd, args, options) => {
     const help = parseFlag(args, '--help') || parseFlag(args, '-h');
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || help) {
         printHelp();
         return subcommand || help ? ExitCode.Success : ExitCode.Failure;
@@ -354,8 +355,8 @@ export const runChangelog = async (cwd, args, options) => {
         subcommand !== 'append') {
         return emitCommandError(options, subcommand, 'playbook changelog: unsupported subcommand. Use "generate", "validate", or "append".');
     }
-    const subcommandIndex = args.indexOf(subcommand);
-    const subcommandArgs = subcommandIndex >= 0 ? args.slice(subcommandIndex + 1) : [];
+    // Options may come before or after the subcommand (`changelog --out x.md generate`); only the subcommand itself is removed.
+    const subcommandArgs = withoutFirstPositional(args);
     const shared = parseSharedOptions(subcommandArgs, options.format);
     if (typeof shared === 'string') {
         return emitCommandError(options, subcommand, shared);

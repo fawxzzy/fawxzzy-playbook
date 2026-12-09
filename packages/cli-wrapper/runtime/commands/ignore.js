@@ -1,5 +1,6 @@
 import { applySafePlaybookIgnoreRecommendations, suggestPlaybookIgnore } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 const hasFlag = (args, flag) => args.includes(flag);
 const printUsage = () => {
     console.log('Usage: playbook ignore <suggest|apply> [--json]');
@@ -31,7 +32,7 @@ const printApplyText = (result) => {
     }
 };
 export const runIgnore = async (cwd, commandArgs, options) => {
-    const subcommand = commandArgs.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(commandArgs);
     if (!subcommand || subcommand === 'help') {
         if (!options.quiet) {
             printUsage();

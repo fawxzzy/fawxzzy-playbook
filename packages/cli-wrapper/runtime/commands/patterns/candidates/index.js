@@ -1,6 +1,7 @@
 import { bucketCompactionCandidates, extractCompactionCandidates, readPatternCards, recordImprovementCandidate, safeRecordRepositoryEvent, toExistingPatternTargets } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../../../lib/jsonArtifact.js';
 import { ExitCode } from '../../../lib/cliContract.js';
+import { positionalArgs } from '../../../lib/positionalArgs.js';
 import { runPatternsCandidatesCrossRepo } from '../candidatesCrossRepo.js';
 import { runPatternsCandidatesGeneralized } from '../candidatesGeneralized.js';
 import { runPatternsCandidatesPortability } from '../candidatesPortability.js';
@@ -85,7 +86,9 @@ const printLinks = (links) => {
     }
 };
 export const runPatternsCandidates = (cwd, commandArgs, options) => {
-    const action = commandArgs[0] ?? 'list';
+    // Positionals skip option values: `patterns candidates --json` lists, `candidates --format json show <id>` shows.
+    const positionals = positionalArgs(commandArgs);
+    const action = positionals[0] ?? 'list';
     const { candidates, links } = loadCandidateContext(cwd);
     if (action === 'list') {
         safeRecordRepositoryEvent(() => {
@@ -108,7 +111,7 @@ export const runPatternsCandidates = (cwd, commandArgs, options) => {
         return ExitCode.Success;
     }
     if (action === 'show') {
-        const id = commandArgs[1];
+        const id = positionals[1];
         if (!id) {
             return emitError(cwd, options, 'playbook patterns candidates show: requires <id>.');
         }

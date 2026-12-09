@@ -3,6 +3,7 @@ import path from 'node:path';
 import { computeCrossRepoPatternLearning, readCrossRepoPatternsArtifact, writeCrossRepoPatternsArtifact } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
+import { positionalArgs } from '../../lib/positionalArgs.js';
 const readOptionValue = (args, optionName) => {
     const index = args.indexOf(optionName);
     return index >= 0 ? args[index + 1] ?? null : null;
@@ -131,8 +132,10 @@ export const runPatternsGeneralized = (cwd, options) => {
     return ExitCode.Success;
 };
 export const runPatternsRepoDelta = (cwd, commandArgs, options) => {
-    const leftRepo = readOptionValue(commandArgs, '--left') ?? commandArgs[1];
-    const rightRepo = readOptionValue(commandArgs, '--right') ?? commandArgs[2];
+    // Positional fallback (`repo-delta <left> <right>`) skips option values such as `--format json`.
+    const positionals = positionalArgs(commandArgs, ['--left', '--right']);
+    const leftRepo = readOptionValue(commandArgs, '--left') ?? positionals[1];
+    const rightRepo = readOptionValue(commandArgs, '--right') ?? positionals[2];
     if (!leftRepo || !rightRepo)
         throw new Error('playbook patterns repo-delta: requires --left <repoId> --right <repoId>.');
     const artifact = readCrossRepoPatternsArtifact(cwd);
