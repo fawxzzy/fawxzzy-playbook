@@ -735,7 +735,21 @@ describe('queryRepositoryIndex', () => {
     });
   });
 
+  it('skips node_modules and .playbookignore matches when collecting docs coverage sources', () => {
+    const repo = createRepo('playbook-repo-query-docs-coverage-ignores');
+    writeRepoIndex(repo, { schemaVersion: '1.0', modules: [{ name: 'workouts', dependencies: [] }], rules: [] });
+    fs.mkdirSync(path.join(repo, 'docs', 'modules'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'docs', 'generated'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'docs', 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'docs/generated/\n');
+    fs.writeFileSync(path.join(repo, 'docs', 'modules', 'workouts.md'), '# Workouts\n');
+    fs.writeFileSync(path.join(repo, 'docs', 'generated', 'workouts-api.md'), '# Workouts API\n');
+    fs.writeFileSync(path.join(repo, 'docs', 'node_modules', 'pkg', 'workouts.md'), '# Workouts\n');
 
+    expect(queryDocsCoverage(repo, 'workouts').modules).toEqual([
+      { module: 'workouts', documented: true, sources: ['docs/modules/workouts.md'] }
+    ]);
+  });
 
   it('returns deterministic test hotspot findings for broad retrieval patterns', () => {
     const repo = createRepo('playbook-repo-query-test-hotspots');

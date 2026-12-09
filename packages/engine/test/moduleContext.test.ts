@@ -161,6 +161,30 @@ describe('module context digest', () => {
     ]);
   });
 
+  it('skips node_modules and .playbookignore matches when collecting doc and test hints', () => {
+    const repo = createRepo('playbook-module-context-hint-ignores');
+    const writeFile = (relativePath: string, content: string): void => {
+      const absolutePath = path.join(repo, ...relativePath.split('/'));
+      fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+      fs.writeFileSync(absolutePath, content);
+    };
+    writeFile('.playbook/repo-index.json', JSON.stringify(sampleIndex, null, 2));
+    writeFile('.playbookignore', 'docs/generated/\npackages/core/fixtures/\n');
+    writeFile('docs/auth.md', '# auth\n');
+    writeFile('docs/generated/auth-api.md', '# auth api\n');
+    writeFile('docs/node_modules/pkg/auth.md', '# auth\n');
+    writeFile('packages/core/test/auth.test.ts', "it('auth', () => {});\n");
+    writeFile('packages/core/fixtures/auth.test.ts', "it('auth', () => {});\n");
+    writeFile('packages/core/node_modules/dep/auth.test.ts', "it('auth', () => {});\n");
+
+    const graph = generateRepositoryGraph(sampleIndex, new Date('2026-01-01T00:00:00.000Z'));
+    const authDigest = buildModuleContextDigests(repo, sampleIndex, graph, new Date('2026-01-01T00:00:00.000Z'))[0];
+
+    expect(authDigest.module.name).toBe('auth');
+    expect(authDigest.docs).toEqual(['docs/auth.md']);
+    expect(authDigest.tests).toEqual(['packages/core/test/auth.test.ts']);
+  });
+
   it('writes and reads module digest artifacts', () => {
     const repo = createRepo('playbook-module-context-write');
     fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
