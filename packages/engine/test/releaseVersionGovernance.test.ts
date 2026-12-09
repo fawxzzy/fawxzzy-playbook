@@ -80,6 +80,25 @@ describe('verifyReleaseGovernance', () => {
     expect(failures.map((failure) => failure.id)).toContain('release.requiredVersionBump.missing');
   }, GIT_FIXTURE_TEST_TIMEOUT_MS);
 
+  it('does not count a CRLF-only rewrite of the changelog as a managed changelog update', () => {
+    const { repoRoot, baseSha } = createRepo();
+    write(path.join(repoRoot, 'packages', 'contracts', 'src', 'new-contract.schema.json'), '{"type":"object"}\n');
+    run(repoRoot, 'add', 'packages/contracts/src/new-contract.schema.json');
+    writeJson(path.join(repoRoot, 'packages', 'alpha', 'package.json'), { name: '@scope/alpha', version: '1.3.0' });
+    writeJson(path.join(repoRoot, 'packages', 'beta', 'package.json'), { name: '@scope/beta', version: '1.3.0' });
+    const changelogPath = path.join(repoRoot, 'docs', 'CHANGELOG.md');
+    write(changelogPath, fs.readFileSync(changelogPath, 'utf8').replace(/\n/g, '\r\n'));
+
+    const failures = verifyReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha });
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        id: 'release.contractExpansion.releasePlan.required',
+        evidence: expect.stringContaining('package_updates_present=true; changelog_updated=false')
+      })
+    ]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
   it('does not fail for docs-only changes', () => {
     const { repoRoot, baseSha } = createRepo();
     const releaseDocPath = path.join(repoRoot, 'docs', 'commands', 'release.md');

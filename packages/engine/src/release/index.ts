@@ -687,6 +687,8 @@ const detectVersionBump = (previousVersion: string | null, currentVersion: strin
   return 'none';
 };
 
+const normalizeEol = (value: string): string => value.replace(/\r\n/gu, '\n');
+
 const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean => {
   const current = readFileText(repoRoot, CHANGELOG_PATH);
   if (!current) {
@@ -694,13 +696,12 @@ const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean =
   }
   try {
     const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return previous !== current;
+    // The blob is LF while a core.autocrlf working copy is CRLF: compare content, not line endings.
+    return normalizeEol(previous) !== normalizeEol(current);
   } catch {
     return true;
   }
 };
-
-const normalizeEol = (value: string): string => value.replace(/\r\n/gu, '\n');
 
 const extractManagedChangelogBlock = (content: string): string | null => {
   const startIndex = content.indexOf(CHANGELOG_START_MARKER);
