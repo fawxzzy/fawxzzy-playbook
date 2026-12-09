@@ -21,16 +21,62 @@ const runChild = (cwd: string, command: string, args: string[]): number => {
 // --quiet is kept: git commit has it with the same meaning.
 const PLAYBOOK_GLOBAL_FLAGS = new Set(['--json', '--ci', '--explain']);
 const PLAYBOOK_GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
-// git commit options whose next argument is a value: copied as-is so a message like `-m "--json"` survives.
-const GIT_VALUE_OPTIONS = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '--author', '--date', '-t', '--template', '--cleanup', '--fixup', '--squash', '--trailer']);
+// git commit long options that take a required value (`--opt value` or `--opt=value`).
+const GIT_LONG_VALUE_OPTIONS = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--author', '--date', '--template', '--cleanup', '--fixup', '--squash', '--trailer', '--pathspec-from-file']);
+// git commit short options with a required value: the rest of the cluster (`-m"x"`, `-am--json`) or else the next argument.
+const GIT_SHORT_VALUE_LETTERS = new Set(['m', 'F', 'C', 'c', 't']);
+// Short options whose value is optional and only ever attached (`-uno`, `-Skeyid`): the rest of the cluster is that value.
+const GIT_SHORT_ATTACHED_ONLY_LETTERS = new Set(['u', 'S']);
+
+/** What git does with one `git commit` argument; `null` means a plain option or positional that Playbook may read. */
+type GitArgRole = 'value-option' | 'value' | 'separator' | 'pathspec' | null;
+
+/**
+ * Classify the commit arguments the way git's option parser reads them, so a message such as `-am "--json"`,
+ * `-m--json`, `--message=--help` or anything after `--` is never taken for a Playbook flag.
+ */
+const classifyGitCommitArgs = (commitArgs: readonly string[]): GitArgRole[] => {
+  const roles: GitArgRole[] = commitArgs.map(() => null);
+  for (let index = 0; index < commitArgs.length; index += 1) {
+    const arg = commitArgs[index];
+    if (arg === '--') {
+      roles[index] = 'separator';
+      for (let rest = index + 1; rest < commitArgs.length; rest += 1) roles[rest] = 'pathspec';
+      break;
+    }
+    if (arg.startsWith('--')) {
+      const name = arg.includes('=') ? arg.slice(0, arg.indexOf('=')) : arg;
+      if (!GIT_LONG_VALUE_OPTIONS.has(name)) continue;
+      roles[index] = 'value-option';
+      if (name === arg && index + 1 < commitArgs.length) {
+        roles[index + 1] = 'value';
+        index += 1;
+      }
+      continue;
+    }
+    if (!arg.startsWith('-') || arg.length < 2) continue;
+    for (let position = 1; position < arg.length; position += 1) {
+      const letter = arg[position];
+      if (GIT_SHORT_ATTACHED_ONLY_LETTERS.has(letter)) break;
+      if (!GIT_SHORT_VALUE_LETTERS.has(letter)) continue;
+      roles[index] = 'value-option';
+      if (position === arg.length - 1 && index + 1 < commitArgs.length) {
+        roles[index + 1] = 'value';
+        index += 1;
+      }
+      break;
+    }
+  }
+  return roles;
+};
 
 export const toGitCommitArgs = (commitArgs: string[]): string[] => {
+  const roles = classifyGitCommitArgs(commitArgs);
   const gitArgs: string[] = [];
   for (let index = 0; index < commitArgs.length; index += 1) {
     const arg = commitArgs[index];
-    if (GIT_VALUE_OPTIONS.has(arg)) {
-      gitArgs.push(arg, ...commitArgs.slice(index + 1, index + 2));
-      index += 1;
+    if (roles[index] !== null) {
+      gitArgs.push(arg);
     } else if (PLAYBOOK_GLOBAL_VALUE_OPTIONS.has(arg)) {
       index += 1;
     } else if (/^(--format|--out)=/.test(arg)) {
@@ -42,17 +88,10 @@ export const toGitCommitArgs = (commitArgs: string[]): string[] => {
   return gitArgs;
 };
 
-/** The commit arguments without git option values, so `-m "--help"` or `-m "--json"` is not read as a Playbook flag. */
+/** The commit arguments without git option values or pathspecs, so `-am "--help"` or `-- --json` is not read as a Playbook flag. */
 export const withoutGitOptionValues = (commitArgs: string[]): string[] => {
-  const kept: string[] = [];
-  for (let index = 0; index < commitArgs.length; index += 1) {
-    if (GIT_VALUE_OPTIONS.has(commitArgs[index])) {
-      index += 1;
-    } else {
-      kept.push(commitArgs[index]);
-    }
-  }
-  return kept;
+  const roles = classifyGitCommitArgs(commitArgs);
+  return commitArgs.filter((_, index) => roles[index] === null);
 };
 
 export const runCommit = async (cwd: string, commitArgs: string[], options: CommitOptions): Promise<number> => {

@@ -49,7 +49,10 @@ const globalOutArgs = (): string[] => {
   const index = before.indexOf('--out');
   return index >= 0 ? before.slice(index, index + 2) : [];
 };
-const commandArgs = commandIndex >= 0 ? [...args.slice(commandIndex + 1), ...globalOutArgs()] : [];
+// Not for a pass-through command: appended after its `--`, the global --out would reach git as a pathspec.
+const commandArgs = commandIndex >= 0
+  ? [...args.slice(commandIndex + 1), ...(PASS_THROUGH_COMMANDS.has(command) ? [] : globalOutArgs())]
+  : [];
 const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandArgs, '--repo') : undefined;
 
 const isReportOnlyCommand = (): boolean => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';

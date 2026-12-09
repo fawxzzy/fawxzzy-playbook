@@ -170,6 +170,32 @@ describe('cli global flags', () => {
     expect(jsonResult.stdout.trim().startsWith('{')).toBe(false);
   });
 
+  // Only a standalone `-m` was recognised: `-am "--json"` turned on JSON mode and git lost its message.
+  it.each([
+    [['commit', '-am', '--json'], '--json'],
+    [['commit', '-m--json'], '--json'],
+    [['commit', '--message=--help'], '--help'],
+    [['commit', '-qm', '--ci'], '--ci'],
+    [['commit', '-m', 'pathspec run', '--', 'feature.txt'], 'pathspec run']
+  ])('hands %j to git unchanged and reads no Playbook flag from it', { timeout: 60000 }, (cliArgs, subject) => {
+    const repo = createTempRepo('playbook-commit-cluster-');
+    git(repo, ['init', '-q']);
+    git(repo, ['config', 'user.email', 'bot@example.com']);
+    git(repo, ['config', 'user.name', 'Playbook Bot']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'chore: initial']);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'y\n', 'utf8');
+
+    const result = runCli(repo, cliArgs);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain('Usage: playbook commit');
+    expect(result.stdout.trim().startsWith('{')).toBe(false);
+    expect(git(repo, ['log', '-1', '--format=%s'])).toBe(subject);
+  });
+
   // These commands read args[0] as the subcommand, so a global option between the command and the subcommand
   // (`story --format json list`) was taken as the subcommand.
   it('reads the subcommand after a global option given after the command (story, interop, promote)', { timeout: 60000 }, () => {
