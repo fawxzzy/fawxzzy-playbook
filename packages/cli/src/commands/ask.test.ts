@@ -97,6 +97,23 @@ describe('runAsk', () => {
   });
 
 
+  it('does not read --format or --out values into the question', async () => {
+    const repo = createRepo('playbook-cli-ask-option-values');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runAsk(repo, ['--format', 'json', 'what', 'architecture', '--out', 'ask.json', 'is', 'used?'], {
+      format: 'json',
+      quiet: false
+    });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.question).toBe('what architecture is used?');
+
+    logSpy.mockRestore();
+  });
+
   it('supports module-scoped ask context via --module', async () => {
     const repo = createRepo('playbook-cli-ask-module');
     writeRepoIndex(repo);

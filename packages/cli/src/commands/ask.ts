@@ -191,7 +191,7 @@ const parseAskInput = (args: string[]): ParsedAskInput => {
       return { help: true };
     }
 
-    if (arg === '--mode' || arg === '--module' || arg === '--base') {
+    if (arg === '--mode' || arg === '--module' || arg === '--base' || arg === '--format' || arg === '--out') {
       index += 1;
       continue;
     }

@@ -172,6 +172,18 @@ describe('runGraph impact', () => {
     ]);
   });
 
+  it('does not read --format or --out values as the subcommand or the target', async () => {
+    const repo = createRepo('playbook-cli-graph-impact-option-values');
+    writeGraph(repo);
+
+    const { exitCode, lines } = await run(repo, ['--format', 'json', 'impact', '--out', 'impact.json', 'auth']);
+    const payload = JSON.parse(lines.join('\n'));
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(payload.subcommand).toBe('impact');
+    expect(payload.target).toMatchObject({ input: 'auth', module: 'auth' });
+  });
+
   it('honors --depth, --direction and --limit (separate and = forms) and resolves file targets', async () => {
     const repo = createRepo('playbook-cli-graph-impact-flags');
     writeGraph(repo);
@@ -397,6 +409,24 @@ describe('runGraph boundaries and risks', () => {
     const limited = JSON.parse((await run(repo, ['risks', '--limit=1'])).lines.join('\n'));
     expect(limited.modules).toHaveLength(1);
     expect(limited.truncated).toBe(true);
+  });
+
+  it('does not read --format or --out values as unexpected report arguments', async () => {
+    const repo = createRepo('playbook-cli-graph-reports-option-values');
+    writeGraph(repo);
+
+    const risks = await run(repo, ['risks', '--format', 'json', '--limit', '1']);
+    expect(risks.exitCode).toBe(ExitCode.Success);
+    expect(JSON.parse(risks.lines.join('\n'))).toMatchObject({ subcommand: 'risks', truncated: true });
+
+    const boundaries = await run(repo, ['--format', 'json', 'boundaries', '--out', 'b.json']);
+    expect(boundaries.exitCode).toBe(ExitCode.Success);
+    expect(JSON.parse(boundaries.lines.join('\n')).subcommand).toBe('boundaries');
+
+    writeIndex(repo, []);
+    const build = await run(repo, ['build', '--format', 'json']);
+    expect(build.exitCode).toBe(ExitCode.Success);
+    expect(JSON.parse(build.lines.join('\n'))).toMatchObject({ subcommand: 'build', artifact: '.playbook/arch-graph.v2.json' });
   });
 
   it('both subcommands fail closed with a nonzero exit on a missing or invalid graph and on bad arguments', async () => {

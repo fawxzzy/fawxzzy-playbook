@@ -204,6 +204,21 @@ describe('runExplain', () => {
     logSpy.mockRestore();
   });
 
+  it('does not read the --format value as the explain target', async () => {
+    const repo = createRepo('playbook-cli-explain-format-value');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runExplain(repo, ['--format', 'json', 'workouts'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.target).toBe('workouts');
+    expect(payload.type).toBe('module');
+
+    logSpy.mockRestore();
+  });
+
   it('renders architecture explanation in text mode', async () => {
     const repo = createRepo('playbook-cli-explain-architecture-text');
     writeRepoIndex(repo);
