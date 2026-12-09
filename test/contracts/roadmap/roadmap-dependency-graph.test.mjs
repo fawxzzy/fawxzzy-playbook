@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // (unique IDs, no dangling edges, no cycles, sequencing lists point at real features), not that
 // every dependency has shipped.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const roadmap = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/roadmap/ROADMAP.json'), 'utf8').replace(/^﻿/, ''));
+const roadmap = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/roadmap/ROADMAP.json'), 'utf8').replace(/^\uFEFF/, ''));
 const features = roadmap.features;
 const byId = new Map(features.map((feature) => [feature.feature_id, feature]));
 
