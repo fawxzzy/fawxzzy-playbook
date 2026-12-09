@@ -20,7 +20,7 @@ import type {
   ChangelogValidationDiagnosticSeverity
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
-import { firstPositionalArg } from '../../lib/positionalArgs.js';
+import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
 
 type ChangelogCommandOptions = {
   format: 'text' | 'json';
@@ -545,8 +545,8 @@ export const runChangelog = async (
     );
   }
 
-  const subcommandIndex = args.indexOf(subcommand);
-  const subcommandArgs = subcommandIndex >= 0 ? args.slice(subcommandIndex + 1) : [];
+  // Options may come before or after the subcommand (`changelog --out x.md generate`); only the subcommand itself is removed.
+  const subcommandArgs = withoutFirstPositional(args);
   const shared = parseSharedOptions(subcommandArgs, options.format);
   if (typeof shared === 'string') {
     return emitCommandError(options, subcommand, shared);
