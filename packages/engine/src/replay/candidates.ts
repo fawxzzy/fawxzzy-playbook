@@ -13,6 +13,8 @@ import type {
 import { buildSessionReplayEvidence } from '../memory/index.js';
 import type { SessionReplayEvidence } from '../memory/types.js';
 import { decideAdmission, readCurrentMemoryPressureBand, toAdmissionKey } from '../memory/admission.js';
+import { readKnowledgePromotionReplaySource } from './sourceKnowledgePromotions.js';
+import { readLearnDraftReplaySource } from './sourceLearnDraft.js';
 import { readNoteLessonReplaySource, summarizeNoteLessonGroup } from './sourceNoteLessons.js';
 import { readRepositoryEventReplaySource, summarizeRepositoryEventGroup } from './sourceRepositoryEvents.js';
 import { MEMORY_INDEX_RELATIVE_PATH, readTemporalReplaySource } from './sourceTemporal.js';
@@ -48,7 +50,9 @@ export type ReplayCandidatesArtifact = MemoryReplayResult & {
 const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [
   readNoteLessonReplaySource,
   readTemporalReplaySource,
-  readRepositoryEventReplaySource
+  readRepositoryEventReplaySource,
+  readKnowledgePromotionReplaySource,
+  readLearnDraftReplaySource
 ];
 
 /** Group summaries for sources whose units carry no summary text of their own. */
@@ -174,16 +178,12 @@ const writeArtifact = (projectRoot: string, relativePath: string, payload: unkno
   fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 };
 
-const buildSourcesBlock = (reads: ReplaySourceRead[]): MemoryReplaySourcesBlock => {
-  const block = {} as MemoryReplaySourcesBlock;
-  for (const source of REPLAY_SOURCE_ORDER) {
+const buildSourcesBlock = (reads: ReplaySourceRead[]): MemoryReplaySourcesBlock =>
+  Object.fromEntries(REPLAY_SOURCE_ORDER.map((source) => {
     const read = reads.find((entry) => entry.source === source);
-    block[source] = read
-      ? read.report
-      : { paths: [], status: 'missing', filesRead: 0, unitsFound: 0, unitsIgnored: 0, skipped: [{ path: '-', reason: 'source reader not available' }] };
-  }
-  return block;
-};
+    if (!read) throw new Error(`playbook memory replay: no reader registered for source ${source}`);
+    return [source, read.report];
+  })) as MemoryReplaySourcesBlock;
 
 const countEvents = (reads: ReplaySourceRead[], sources: MemoryReplaySourceId[]): number =>
   reads.filter((read) => sources.includes(read.source)).reduce((total, read) => total + read.report.unitsFound + read.report.unitsIgnored, 0);
