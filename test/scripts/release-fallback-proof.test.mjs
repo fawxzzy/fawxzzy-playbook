@@ -11,7 +11,7 @@ import {
   resolveCommand,
   run,
   ensureConsumerPackageBaseline
-} from '../scripts/release-fallback-proof.mjs';
+} from '../../scripts/release-fallback-proof.mjs';
 
 const withTempRepo = (fn) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'release-fallback-proof-test-'));
