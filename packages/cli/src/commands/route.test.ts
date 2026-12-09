@@ -18,7 +18,7 @@ const buildStoryRouteTask = vi.fn();
 const toStoryPlanningReference = vi.fn();
 const deriveStoryTransitionPreview = vi.fn();
 const validateStoriesArtifact = vi.fn(() => []);
-const buildStoryPatternContext = vi.fn(() => ({ patterns: [] }));
+const buildStoryPatternContext = vi.fn((): { patterns: unknown[] } => ({ patterns: [] }));
 
 vi.mock("@zachariahredfield/playbook-engine", async (importOriginal) => {
   const actual =

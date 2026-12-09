@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../../lib/cliContract.js';
 import { runRelease } from './index.js';
 
-const applySpy = vi.fn(async () => ExitCode.Success);
+const applySpy = vi.fn(async (..._args: unknown[]) => ExitCode.Success);
 const buildReleasePlanSpy = vi.fn();
 const assessReleaseSyncSpy = vi.fn();
 const summarizePlannedReleaseVersionsSpy = vi.fn();

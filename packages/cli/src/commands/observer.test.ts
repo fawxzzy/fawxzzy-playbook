@@ -1913,7 +1913,6 @@ describe("observer pattern context surfaces", () => {
       );
       const planPayload = (await planResponse.json()) as {
         plan_detail: {
-          lifecycle_warnings?: string[];
           pattern_context: { patterns: Array<{ pattern_id: string }> };
           lifecycle_warnings: string[];
         };

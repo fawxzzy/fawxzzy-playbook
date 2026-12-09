@@ -18,6 +18,7 @@ declare module "@zachariahredfield/playbook-core" {
   export type TestAutofixArtifact = any;
   export type TestAutofixApplySummary = any;
   export type TestAutofixExcludedFindingSummary = any;
+  export type TestAutofixRemediationHistoryArtifact = any;
   export type TestAutofixFinalStatus = any;
   export type TestAutofixVerificationCommandResult = any;
   export type TestAutofixVerificationSummary = any;
@@ -634,6 +635,8 @@ declare module "@zachariahredfield/playbook-engine" {
   export const validateArtifacts: (...args: any[]) => any;
 
   export const buildTestTriageArtifact: (...args: any[]) => any;
+  export const mergeRemediationHistoryArtifacts: (...args: any[]) => any;
+  export const readArtifactJson: (...args: any[]) => any;
   export const renderTestTriageMarkdown: (...args: any[]) => string;
   export const renderTestTriageText: (...args: any[]) => string;
   export type TestTriageArtifact = any;
