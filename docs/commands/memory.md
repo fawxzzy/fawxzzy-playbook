@@ -31,7 +31,7 @@ Summary views:
 
 ### `memory replay`
 
-Replay collected evidence into review candidates and write `.playbook/memory/replay-candidates.json` and `.playbook/memory/candidates.json`. Reads five sources (temporal events, non-success repository events, note lessons, knowledge candidates labelled promoted/compacted, and the `learn draft` file) and keeps a cluster only when it recurred at least twice or joins two sources, capped at 50. The output `sources` block lists each source as `read`, `missing` or `unreadable` with every skipped file and its reason. Replay never writes knowledge. See [memory loop](../REFERENCE/memory-loop.md).
+Replay collected evidence into review candidates and write `.playbook/memory/replay-candidates.json` and `.playbook/memory/candidates.json`. Reads five sources (temporal events, non-success repository events, note lessons, knowledge candidates labelled proposed/compacted (or the legacy promoted label), and the `learn draft` file) and keeps a cluster only when it recurred at least twice or joins two sources, capped at 50. Clusters of repository events with no cause beyond their outcome (for example `outcome:partial`) are excluded and counted in `threshold.excludedCauselessClusters`. The `admission` block reports the memory-pressure band and whether the queue was written (it is left unchanged when admission is not `admit`). The output `sources` block lists each source as `read`, `missing` or `unreadable` with every skipped file and its reason. Replay never writes knowledge. See [memory loop](../REFERENCE/memory-loop.md).
 
 ### `memory status`
 
@@ -59,6 +59,7 @@ Additive filter:
 - `--source replay|interop-followup`
 - `--kind <kind>`: filter by candidate kind (`decision|pattern|failure_mode|invariant|open_question`).
 - `--include-stale`: include stale candidates in the listing.
+- `--include-promoted`: include candidates a human already promoted. By default the listing shows open candidates only, and JSON adds `excludedPromoted` (the number hidden) when it is above zero.
 
 Replay output remains candidate-only and is derived from memory evidence in `.playbook/memory/index.json` plus append-only event records under `.playbook/memory/events/*.json`; it does not read opaque raw logs directly.
 

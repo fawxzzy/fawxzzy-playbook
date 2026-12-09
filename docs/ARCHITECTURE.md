@@ -740,5 +740,5 @@ Playbook now includes a deterministic, recommendation-first doctrine pipeline th
 
 - Artifact: `.playbook/knowledge-candidates.json`
 - Artifact: `.playbook/knowledge-promotions.json`
-- Lifecycle stages: `candidate -> compacted -> promoted -> retired`
+- Lifecycle stages written by the pipeline: `candidate -> compacted -> proposed` (`proposed` replaced the automated `promoted` label; promotion itself is human only, through `playbook memory promote`, into `.playbook/memory/knowledge/*.json`)
 - Governance behavior: governance-tier promotion remains gated and never mutates doctrine autonomously.

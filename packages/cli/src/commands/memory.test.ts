@@ -130,6 +130,29 @@ describe('runMemory', () => {
     logSpy.mockRestore();
   });
 
+  it('lists only open candidates by default and shows promoted ones with --include-promoted', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-memory-candidates-promoted-'));
+    lookupMemoryCandidateKnowledge.mockImplementation((_root: string, options: { excludePromoted?: boolean }) =>
+      options?.excludePromoted
+        ? [{ candidateId: 'cand-open', title: 'Open' }]
+        : [{ candidateId: 'cand-open', title: 'Open' }, { candidateId: 'cand-promoted', title: 'Promoted' }]
+    );
+
+    expect(await runMemory(repoRoot, ['candidates'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    const open = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(open.candidates.map((entry: { candidateId: string }) => entry.candidateId)).toEqual(['cand-open']);
+    expect(open.excludedPromoted).toBe(1);
+
+    expect(await runMemory(repoRoot, ['candidates', '--include-promoted'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    const all = JSON.parse(String(logSpy.mock.calls[1]?.[0]));
+    expect(all.candidates.map((entry: { candidateId: string }) => entry.candidateId)).toEqual(['cand-open', 'cand-promoted']);
+    expect(all).not.toHaveProperty('excludedPromoted');
+    lookupMemoryCandidateKnowledge.mockReset();
+    logSpy.mockRestore();
+  });
+
   it('supports memory candidates source filtering for interop-derived candidates', async () => {
     const { runMemory } = await import('./memory.js');
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);

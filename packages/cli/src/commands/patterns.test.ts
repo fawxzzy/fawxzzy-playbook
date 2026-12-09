@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { queryPromotedPatterns } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { runPatterns } from './patterns.js';
 
@@ -938,9 +939,79 @@ describe('runPatterns', () => {
     const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(payload.action).toBe('promote');
     expect(payload.reviewRecord.decision.decision).toBe('approve');
-    expect(fs.existsSync(path.join(repo, '.playbook', 'patterns-promoted.json'))).toBe(true);
+    // One promoted store: approval lands only in .playbook/memory/knowledge/patterns.json; the legacy file is no longer written.
+    expect(fs.existsSync(path.join(repo, '.playbook', 'patterns-promoted.json'))).toBe(false);
+    expect(fs.existsSync(path.join(repo, '.playbook', 'memory', 'knowledge', 'patterns.json'))).toBe(true);
     const approvals = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'pattern-review-decisions.json'), 'utf8'));
     expect(approvals.decisions.map((entry: { decision: { decision: string } }) => entry.decision.decision)).toEqual(['approve']);
+
+    // The promoted-patterns view (query promoted-patterns, runtime memory, convergence) is derived from the canonical store.
+    const view = queryPromotedPatterns(repo);
+    expect(view.deprecation).toBeUndefined();
+    expect(view.promotedPatterns).toHaveLength(1);
+    expect(view.promotedPatterns[0]).toMatchObject({
+      id: 'MODULE_TEST_ABSENCE',
+      sourceCandidateId: 'candidate-module_test_absence',
+      canonicalPatternName: 'module test absence',
+      reviewRecord: { decision: { decision: 'approve' } }
+    });
+
+    logSpy.mockRestore();
+  });
+
+  it('reads a legacy patterns-promoted.json as a fallback with a deprecation note and re-lands it on a rerun approval', async () => {
+    const repo = createRepo('playbook-cli-patterns-legacy-promoted');
+    writePatternReviewQueue(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    const decided = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'pattern-review-decisions.json'), 'utf8'));
+    // Simulate a repo promoted by v0.79.0 or earlier: legacy file present, canonical entry missing.
+    fs.rmSync(path.join(repo, '.playbook', 'memory'), { recursive: true, force: true });
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'patterns-promoted.json'),
+      JSON.stringify({
+        schemaVersion: '1.0',
+        kind: 'playbook-promoted-patterns',
+        promotedPatterns: [{
+          id: 'MODULE_TEST_ABSENCE',
+          sourceCandidateId: 'candidate-module_test_absence',
+          canonicalPatternName: 'module test absence',
+          whyItExists: 'why',
+          examples: ['module lacks tests'],
+          confidence: 0.9,
+          reusableEngineeringMeaning: 'meaning',
+          promotedAt: decided.decisions[0].decision.decidedAt,
+          reviewRecord: decided.decisions[0]
+        }]
+      })
+    );
+
+    const legacyView = queryPromotedPatterns(repo);
+    expect(legacyView.promotedPatterns.map((entry) => entry.id)).toEqual(['MODULE_TEST_ABSENCE']);
+    expect(legacyView.deprecation).toContain('.playbook/patterns-promoted.json');
+
+    const rerun = await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    expect(rerun).toBe(ExitCode.Success);
+    expect(JSON.parse(String(logSpy.mock.calls[1]?.[0])).canonicalKnowledge.artifactPath).toBe('.playbook/memory/knowledge/patterns.json');
+
+    logSpy.mockRestore();
+  });
+
+  it('returns an empty list with a clear message when the promoted pattern store is missing', async () => {
+    const repo = createRepo('playbook-cli-patterns-list-missing');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload).toMatchObject({ command: 'patterns', action: 'list', patterns: [] });
+    expect(payload.message).toContain('.playbook/memory/knowledge/patterns.json');
+
+    logSpy.mockClear();
+    const textExit = await runPatterns(repo, ['list'], { format: 'text', quiet: false });
+    expect(textExit).toBe(ExitCode.Success);
+    expect(logSpy.mock.calls.map((call) => String(call[0])).join('\n')).toContain('No promoted patterns yet');
 
     logSpy.mockRestore();
   });

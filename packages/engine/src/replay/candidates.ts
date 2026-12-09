@@ -189,6 +189,13 @@ const countEvents = (reads: ReplaySourceRead[], sources: MemoryReplaySourceId[])
   reads.filter((read) => sources.includes(read.source)).reduce((total, read) => total + read.report.unitsFound + read.report.unitsIgnored, 0);
 
 /**
+ * A cluster made only of execution outcomes with no failed check carries no cause (`outcome:partial`,
+ * `outcome:failure`): it says something went wrong, not what. It never becomes a candidate.
+ */
+const isCauselessCluster = (cluster: ReplayCluster): boolean =>
+  cluster.units.every((unit) => unit.source === 'repository-events' && unit.failureShape.startsWith('outcome:'));
+
+/**
  * Single replay funnel: every evidence source -> deterministic clusters -> recurrence/multi-source gate
  * -> salience-ranked, capped candidates. Read-only over its inputs; promotion stays human-only.
  */
@@ -196,7 +203,9 @@ export const buildReplayCandidatesArtifact = (projectRoot: string): ReplayCandid
   const reads = SOURCE_READERS.map((reader) => reader(projectRoot));
   const units = reads.flatMap((read) => read.units);
   const clusters = clusterReplayUnits(units);
-  const passing = clusters.filter(passesReplayGate);
+  const gated = clusters.filter(passesReplayGate);
+  const causeless = gated.filter(isCauselessCluster);
+  const passing = gated.filter((cluster) => !isCauselessCluster(cluster));
   const below = clusters.filter((cluster) => !passesReplayGate(cluster));
   const priorCandidates = readPriorCandidates(projectRoot);
   const ranked = sortCandidates(passing.map((cluster) => toCandidate(cluster, priorCandidates)));
@@ -230,25 +239,56 @@ export const buildReplayCandidatesArtifact = (projectRoot: string): ReplayCandid
       maxCandidates: MAX_REPLAY_CANDIDATES,
       belowThresholdClusters: below.length,
       belowThresholdUnits: below.reduce((total, cluster) => total + cluster.units.length, 0),
-      overCapClusters: Math.max(0, ranked.length - candidates.length)
+      overCapClusters: Math.max(0, ranked.length - candidates.length),
+      excludedCauselessClusters: causeless.length,
+      excludedCauselessUnits: causeless.reduce((total, cluster) => total + cluster.units.length, 0)
     },
     candidates,
     replayEvidence: replayEvidence as SessionReplayEvidenceArtifact
   };
 };
 
+const withoutAdmission = (value: unknown): string => {
+  if (!value || typeof value !== 'object') return '';
+  return JSON.stringify(Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => key !== 'admission')));
+};
+
+/** 1 when the stored queue already holds exactly this replay result (ignoring the admission block), else 0. */
+const countIdenticalStoredQueue = (projectRoot: string, artifact: ReplayCandidatesArtifact): number => {
+  const storedPath = path.join(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH);
+  if (!fs.existsSync(storedPath)) return 0;
+  try {
+    return withoutAdmission(JSON.parse(fs.readFileSync(storedPath, 'utf8'))) === withoutAdmission(artifact) ? 1 : 0;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Builds the replay result, asks memory-pressure admission whether to rewrite the queue, and acts on the answer:
+ * only 'admit' writes. A replay with candidates is high signal (always admitted); an empty replay is low signal, so
+ * it is deduped/rolled up when the stored queue is identical (warm/pressure band) and skipped in the critical band.
+ */
 export const replayMemoryToCandidates = (projectRoot: string): ReplayCandidatesArtifact => {
-  const artifact = buildReplayCandidatesArtifact(projectRoot);
-  decideAdmission({
+  const built = buildReplayCandidatesArtifact(projectRoot);
+  const hasCandidates = built.candidates.length > 0;
+  const decision = decideAdmission({
     band: readCurrentMemoryPressureBand(projectRoot),
     isCanonical: false,
-    isReviewCritical: true,
-    isHighSignal: true,
-    isLowSignal: false,
-    duplicateCount: 0,
-    admissionKey: toAdmissionKey({ channel: 'replay-candidates', kind: artifact.kind, payload: { totalEvents: artifact.totalEvents, candidates: artifact.candidates.length } })
+    isReviewCritical: false,
+    isHighSignal: hasCandidates,
+    isLowSignal: !hasCandidates,
+    duplicateCount: countIdenticalStoredQueue(projectRoot, built),
+    admissionKey: toAdmissionKey({ channel: 'replay-candidates', kind: built.kind, payload: { totalEvents: built.totalEvents, candidates: built.candidates.length } })
   });
-  writeArtifact(projectRoot, REPLAY_CANDIDATES_RELATIVE_PATH, artifact);
-  writeArtifact(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH, artifact);
+  const written = decision.action === 'admit';
+  const artifact: ReplayCandidatesArtifact = {
+    ...built,
+    admission: { band: decision.band, action: decision.action, reason: decision.reason, written }
+  };
+  if (written) {
+    writeArtifact(projectRoot, REPLAY_CANDIDATES_RELATIVE_PATH, artifact);
+    writeArtifact(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH, artifact);
+  }
   return artifact;
 };

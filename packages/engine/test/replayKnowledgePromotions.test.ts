@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { lookupMemoryCandidateKnowledge } from '../src/memory/inspection.js';
 import { replayMemoryToCandidates } from '../src/memory/replay.js';
 import {
   blockedLane,
@@ -58,6 +61,34 @@ describe('replay funnel: knowledge promotions source', () => {
       unitsFound: 1,
       skipped: [{ path: '.playbook/knowledge-promotions.json', reason: expect.stringMatching(/^invalid JSON: /) }]
     });
+    expect(replay.candidates).toEqual([]);
+    expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
+  });
+
+  it.each(['proposed', 'promoted'] as const)(
+    'queues an improve item labelled %s with repeated evidence as a candidate proposal, never as promoted knowledge',
+    (stage) => {
+      const root = makeReplayRepo();
+      writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage, evidence: ['run-a', 'run-b', 'run-c'], family: 'routing' }]);
+
+      const replay = replayMemoryToCandidates(root);
+
+      expect(replay.candidates).toHaveLength(1);
+      const [candidate] = replay.candidates;
+      expect(candidate.title).toBe('Knowledge proposed by improve: docs route');
+      expect(candidate.summary).toContain('needs a human "playbook memory promote"');
+      expect(candidate.summary).not.toMatch(/labelled promoted/);
+      expect(lookupMemoryCandidateKnowledge(root, { includeStale: true }).map((entry) => entry.candidateId)).toEqual([candidate.candidateId]);
+      expect(fs.existsSync(path.join(root, '.playbook', 'memory', 'knowledge'))).toBe(false);
+    }
+  );
+
+  it('keeps a compacted improve item as evidence only below the gate', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage: 'compacted', evidence: ['run-a', 'run-b', 'run-c'] }]);
+
+    const replay = replayMemoryToCandidates(root);
+
     expect(replay.candidates).toEqual([]);
     expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
   });

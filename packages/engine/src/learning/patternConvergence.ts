@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPromotedPatternsWithSources } from '../compaction/promotedPatternsView.js';
 
 export const PATTERN_CONVERGENCE_RELATIVE_PATH = '.playbook/pattern-convergence.json' as const;
 const PATTERN_CANDIDATES_RELATIVE_PATH = '.playbook/pattern-candidates.json' as const;
 const PATTERN_PROMOTED_RELATIVE_PATH = '.playbook/patterns-promoted.json' as const;
+const PATTERN_KNOWLEDGE_RELATIVE_PATH = '.playbook/memory/knowledge/patterns.json' as const;
 const DEFAULT_GENERATED_AT = '1970-01-01T00:00:00.000Z';
 
 const readJson = <T>(targetPath: string): T => JSON.parse(fs.readFileSync(targetPath, 'utf8')) as T;
@@ -63,7 +65,9 @@ export type PatternConvergenceArtifact = {
   kind: 'pattern-convergence';
   generatedAt: string;
   proposalOnly: true;
-  sourceArtifacts: Array<typeof PATTERN_CANDIDATES_RELATIVE_PATH | typeof PATTERN_PROMOTED_RELATIVE_PATH>;
+  sourceArtifacts: Array<
+    typeof PATTERN_CANDIDATES_RELATIVE_PATH | typeof PATTERN_KNOWLEDGE_RELATIVE_PATH | typeof PATTERN_PROMOTED_RELATIVE_PATH
+  >;
   clusters: PatternConvergenceCluster[];
 };
 
@@ -143,14 +147,19 @@ const readCandidatesArtifact = (cwd: string): PatternCandidatesArtifact | null =
   return artifact;
 };
 
-const readPromotedArtifact = (cwd: string): PromotedPatternsArtifact | null => {
-  const targetPath = path.join(cwd, PATTERN_PROMOTED_RELATIVE_PATH);
-  if (!fs.existsSync(targetPath)) return null;
-  const artifact = readJson<PromotedPatternsArtifact>(targetPath);
-  if (artifact.kind !== 'playbook-promoted-patterns') {
-    throw new Error(`playbook pattern convergence: invalid artifact kind at ${PATTERN_PROMOTED_RELATIVE_PATH}. Expected "playbook-promoted-patterns".`);
+// Promoted patterns come from the canonical store (.playbook/memory/knowledge/patterns.json); a legacy
+// .playbook/patterns-promoted.json is a read-only fallback for entries not in the canonical store yet.
+const readPromotedArtifact = (cwd: string): { artifact: PromotedPatternsArtifact; canonical: number; legacy: number } | null => {
+  const legacyPath = path.join(cwd, PATTERN_PROMOTED_RELATIVE_PATH);
+  if (fs.existsSync(legacyPath)) {
+    const legacy = readJson<PromotedPatternsArtifact>(legacyPath);
+    if (legacy.kind !== 'playbook-promoted-patterns') {
+      throw new Error(`playbook pattern convergence: invalid artifact kind at ${PATTERN_PROMOTED_RELATIVE_PATH}. Expected "playbook-promoted-patterns".`);
+    }
   }
-  return artifact;
+  const { artifact, sources } = readPromotedPatternsWithSources(cwd);
+  if (sources.canonical === 0 && sources.legacy === 0) return null;
+  return { artifact, canonical: sources.canonical, legacy: sources.legacy };
 };
 
 const buildSharedAbstraction = (cluster: { intent: string; constraint: string; resolution: string }): string =>
@@ -186,14 +195,15 @@ export const buildPatternConvergenceArtifact = (cwd: string): PatternConvergence
 
   const sourceArtifacts: PatternConvergenceArtifact['sourceArtifacts'] = [];
   if (candidates) sourceArtifacts.push(PATTERN_CANDIDATES_RELATIVE_PATH);
-  if (promoted) sourceArtifacts.push(PATTERN_PROMOTED_RELATIVE_PATH);
+  if (promoted && promoted.canonical > 0) sourceArtifacts.push(PATTERN_KNOWLEDGE_RELATIVE_PATH);
+  if (promoted && promoted.legacy > 0) sourceArtifacts.push(PATTERN_PROMOTED_RELATIVE_PATH);
 
   const generatedAtCandidates = candidates?.generatedAt ?? DEFAULT_GENERATED_AT;
   const generatedAt = generatedAtCandidates > DEFAULT_GENERATED_AT ? generatedAtCandidates : DEFAULT_GENERATED_AT;
 
   const normalizedPatterns: NormalizedPattern[] = [
     ...(candidates?.candidates.map(normalizeCandidate) ?? []),
-    ...(promoted?.promotedPatterns.map(normalizePromoted) ?? [])
+    ...(promoted?.artifact.promotedPatterns.map(normalizePromoted) ?? [])
   ].sort(compareMembers);
 
   const grouped = new Map<string, NormalizedPattern[]>();

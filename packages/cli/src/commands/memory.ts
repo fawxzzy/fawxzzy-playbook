@@ -113,6 +113,7 @@ Options:
   --subject <value>            Query filter for normalized subject
   --related-artifact <path>    Query filter for normalized related artifact path
   --view <name>                Query summary view (recent-routes|lane-transitions|worker-assignments|artifact-improvements)
+  --include-promoted           Include candidates a human already promoted in memory candidates
   --include-stale              Include stale candidates in memory candidates
   --source <name>              Filter candidates by source (replay|interop-followup)
   --include-superseded         Include superseded knowledge in memory knowledge
@@ -297,7 +298,8 @@ type MemoryReplayView = {
   totalEvents: number;
   clustersEvaluated: number;
   sources?: Record<string, MemoryReplaySourceView>;
-  threshold?: { minRecurrence: number; belowThresholdClusters: number; belowThresholdUnits: number; overCapClusters: number };
+  threshold?: { minRecurrence: number; belowThresholdClusters: number; belowThresholdUnits: number; overCapClusters: number; excludedCauselessClusters?: number; excludedCauselessUnits?: number };
+  admission?: { band: string; action: string; reason: string; written: boolean };
   candidates: Array<{ candidateId: string; kind: string; title: string; salienceScore: number; sources?: string[]; lastSeenAt?: string }>;
 } & Record<string, unknown>;
 type MemoryStatusView = {
@@ -319,7 +321,11 @@ const formatReplaySummary = (artifact: MemoryReplayView): string => {
   const threshold = artifact.threshold;
   const lines = [
     `Replayed memory into ${artifact.candidates.length} candidates (${MEMORY_CANDIDATES_PATH}).` +
-      (threshold ? ` ${threshold.belowThresholdClusters} clusters (${threshold.belowThresholdUnits} items) stayed below the recurrence gate of ${threshold.minRecurrence}; ${threshold.overCapClusters} over the cap.` : ''),
+      (threshold ? ` ${threshold.belowThresholdClusters} clusters (${threshold.belowThresholdUnits} items) stayed below the recurrence gate of ${threshold.minRecurrence}; ${threshold.overCapClusters} over the cap.` : '') +
+      (threshold?.excludedCauselessClusters ? ` ${threshold.excludedCauselessClusters} clusters (${threshold.excludedCauselessUnits ?? 0} items) excluded: outcome with no cause.` : ''),
+    ...(artifact.admission && !artifact.admission.written
+      ? [`Memory pressure ${artifact.admission.band}: admission ${artifact.admission.action} (${artifact.admission.reason}); the stored queue was left unchanged.`]
+      : []),
     ...(stale > 0 ? [`${stale} candidates were last seen over ${STALE_CANDIDATE_DAYS} days ago; memory candidates shows them with --include-stale.`] : []),
     'Sources:',
     ...Object.entries(artifact.sources ?? {}).flatMap(([source, report]) => [
@@ -496,10 +502,15 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
     if (subcommand === 'candidates') {
       const sourceFilter = parseMemoryCandidateSourceOption(readOptionValue(args, '--source'));
       const interopMetadataById = readInteropDerivedCandidateMetadata(cwd);
-      const candidates = lookupMemoryCandidateKnowledge(cwd, {
+      const includePromoted = args.includes('--include-promoted');
+      const lookupOptions = {
         kind: (readOptionValue(args, '--kind') as 'decision' | 'pattern' | 'failure_mode' | 'invariant' | 'open_question' | null) ?? undefined,
         includeStale: args.includes('--include-stale')
-      })
+      };
+      // The review queue lists open candidates only: one a human already promoted is decided (--include-promoted shows it).
+      const listed = lookupMemoryCandidateKnowledge(cwd, { ...lookupOptions, excludePromoted: !includePromoted });
+      const excludedPromoted = includePromoted ? 0 : lookupMemoryCandidateKnowledge(cwd, lookupOptions).length - listed.length;
+      const candidates = listed
         .map((candidate) => {
           const interop = interopMetadataById.get(candidate.candidateId);
           return {
@@ -530,10 +541,17 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
         schemaVersion: '1.0',
         command: 'memory-candidates',
         ...(sourceFilter ? { filters: { source: sourceFilter } } : {}),
+        ...(excludedPromoted > 0 ? { excludedPromoted } : {}),
         candidates
       };
 
-      emitMemoryResult(cwd, options, 'memory candidates', payload, `Found ${payload.candidates.length} memory candidates.`);
+      emitMemoryResult(
+        cwd,
+        options,
+        'memory candidates',
+        payload,
+        `Found ${payload.candidates.length} memory candidates.${excludedPromoted > 0 ? ` ${excludedPromoted} already promoted (shown with --include-promoted).` : ''}`
+      );
       return ExitCode.Success;
     }
 

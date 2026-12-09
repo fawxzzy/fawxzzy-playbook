@@ -215,6 +215,98 @@ describe('runtime memory bridge', () => {
     expect(second.dryRunEvidence).toHaveLength(1);
   });
 
+  it('reads knowledge hits from the canonical promoted store and the memory candidate queue, without repeating promoted candidates', () => {
+    const root = setupRuntimeMemoryBridgeRepo();
+    // Same staleness rule as `playbook memory candidates`: keep the fixture candidates fresh.
+    const candidatesPath = path.join(root, '.playbook/memory/candidates.json');
+    const queue = JSON.parse(fs.readFileSync(candidatesPath, 'utf8'));
+    queue.candidates[0].lastSeenAt = new Date().toISOString();
+    // cand-1 was promoted as knowledge-1 (sourceCandidateIds); cand-2 is still open for review.
+    queue.candidates.push({ ...queue.candidates[0], candidateId: 'cand-2', summary: 'open candidate summary', salienceScore: 0.4 });
+    writeJson(candidatesPath, queue);
+
+    const envelope = readRuntimeMemoryEnvelope(root, { limit: 5 });
+
+    expect(envelope.knowledgeHits).toEqual([
+      { id: 'knowledge-1', source: 'promoted-knowledge', summary: 'promoted summary' },
+      { id: 'cand-2', source: 'memory-candidate', summary: 'open candidate summary', confidence: 0.4 }
+    ]);
+    expect(envelope.memorySources.find((source) => source.kind === 'promoted-knowledge')).toEqual({
+      kind: 'promoted-knowledge',
+      artifact: '.playbook/memory/knowledge',
+      available: true,
+      records: 1
+    });
+    expect(envelope.memorySources.find((source) => source.kind === 'memory-candidates')).toEqual({
+      kind: 'memory-candidates',
+      artifact: '.playbook/memory/candidates.json',
+      available: true,
+      records: 1
+    });
+    // Legacy stores are not listed when they are absent.
+    expect(envelope.memorySources.some((source) => source.kind === 'promoted-patterns' || source.kind === 'knowledge-candidates')).toBe(false);
+  });
+
+  it('skips retired and superseded promoted entries', () => {
+    const root = setupRuntimeMemoryBridgeRepo();
+    const knowledgePath = path.join(root, '.playbook/memory/knowledge/patterns.json');
+    const artifact = JSON.parse(fs.readFileSync(knowledgePath, 'utf8'));
+    artifact.entries[0].status = 'retired';
+    writeJson(knowledgePath, artifact);
+
+    const envelope = readRuntimeMemoryEnvelope(root, { limit: 5 });
+    expect(envelope.knowledgeHits.some((hit) => hit.source === 'promoted-knowledge')).toBe(false);
+    expect(envelope.memorySources.find((source) => source.kind === 'promoted-knowledge')).toMatchObject({ available: false, records: 0 });
+  });
+
+  it('reads legacy stores only as a fallback and marks them with a one-line deprecation note', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-runtime-memory-legacy-'));
+    writeJson(path.join(root, '.playbook/patterns-promoted.json'), {
+      schemaVersion: '1.0',
+      kind: 'playbook-promoted-patterns',
+      promotedPatterns: [{
+        id: 'LEGACY_PATTERN',
+        sourceCandidateId: 'candidate-legacy_pattern',
+        canonicalPatternName: 'legacy pattern',
+        whyItExists: 'legacy why',
+        examples: [],
+        confidence: 0.8,
+        reusableEngineeringMeaning: 'legacy meaning',
+        promotedAt: '2026-01-01T00:00:00.000Z',
+        reviewRecord: {}
+      }]
+    });
+    writeJson(path.join(root, '.playbook/knowledge/candidates.json'), {
+      candidates: [{ candidateId: 'draft-1', theme: 'draft theme', evidence: [{ path: 'src/a.ts' }] }]
+    });
+
+    const envelope = readRuntimeMemoryEnvelope(root, { limit: 5 });
+
+    expect(envelope.knowledgeHits.map((hit) => [hit.id, hit.source])).toEqual([
+      ['LEGACY_PATTERN', 'promoted-pattern'],
+      ['draft-1', 'knowledge-candidate']
+    ]);
+    const legacyPromoted = envelope.memorySources.find((source) => source.kind === 'promoted-patterns');
+    const legacyDraft = envelope.memorySources.find((source) => source.kind === 'knowledge-candidates');
+    expect(legacyPromoted).toMatchObject({ artifact: '.playbook/patterns-promoted.json', records: 1 });
+    expect(legacyPromoted?.deprecation).toMatch(/^Deprecated: .*\.playbook\/memory\/knowledge/);
+    expect(legacyPromoted?.deprecation).not.toContain('\n');
+    expect(legacyDraft).toMatchObject({ artifact: '.playbook/knowledge/candidates.json', records: 1 });
+    expect(legacyDraft?.deprecation).toMatch(/^Deprecated: .*memory replay/);
+
+    // Once the canonical queue exists the learn draft is no longer read directly (replay folds it in).
+    writeJson(path.join(root, '.playbook/memory/candidates.json'), { schemaVersion: '1.0', command: 'memory-replay', candidates: [] });
+    const afterReplay = readRuntimeMemoryEnvelope(root, { limit: 5 });
+    expect(afterReplay.knowledgeHits.some((hit) => hit.source === 'knowledge-candidate')).toBe(false);
+  });
+
+  it('does not throw on an unreadable learn draft', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-runtime-memory-bad-draft-'));
+    fs.mkdirSync(path.join(root, '.playbook/knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.playbook/knowledge/candidates.json'), '{not json', 'utf8');
+    expect(() => readRuntimeMemoryEnvelope(root, { limit: 5 })).not.toThrow();
+  });
+
   it('keeps bridge reads additive without auto-promotion side effects', () => {
     const root = setupRuntimeMemoryBridgeRepo();
     const before = fs.readFileSync(path.join(root, '.playbook/memory/knowledge/patterns.json'), 'utf8');

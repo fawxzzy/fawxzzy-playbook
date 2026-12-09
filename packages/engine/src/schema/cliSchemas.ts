@@ -1,5 +1,30 @@
 const JSON_SCHEMA_DRAFT = 'https://json-schema.org/draft/2020-12/schema' as const;
 
+/** `memory` block of `ask|explain|query --with-memory` (engine `describePromotedMemoryReadback`). */
+const PROMOTED_MEMORY_READBACK_SCHEMA: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['requested', 'available', 'store', 'promotedEntries', 'byKind', 'reason'],
+  properties: {
+    requested: { const: true },
+    available: { type: 'boolean' },
+    store: { const: '.playbook/memory/knowledge' },
+    promotedEntries: { type: 'integer', minimum: 0 },
+    byKind: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['decision', 'pattern', 'failure_mode', 'invariant'],
+      properties: {
+        decision: { type: 'integer', minimum: 0 },
+        pattern: { type: 'integer', minimum: 0 },
+        failure_mode: { type: 'integer', minimum: 0 },
+        invariant: { type: 'integer', minimum: 0 }
+      }
+    },
+    reason: { type: ['string', 'null'] }
+  }
+};
+
 export type CliSchemaCommand =
   | 'rules'
   | 'explain'
@@ -2215,7 +2240,10 @@ const cliSchemas: Record<CliSchemaCommand, JsonSchema> = {
         properties: {
           command: { const: 'query' },
           field: { type: 'string' },
-          result: {}
+          result: {},
+          // `query architecture` adds these two (repoQuery).
+          architectureRoleInference: { type: 'object' },
+          graphNeighborhood: { type: 'object' }
         }
       },
       {
@@ -2412,6 +2440,45 @@ const cliSchemas: Record<CliSchemaCommand, JsonSchema> = {
           field: { type: 'string' },
           error: { type: 'string' },
           supportedFields: { type: 'array', items: { type: 'string' } }
+        }
+      },
+      {
+        // `query <field> --with-memory`: runtime memory read-back (repoQuery) plus the promoted-store readback (`memory`).
+        type: 'object',
+        additionalProperties: false,
+        required: ['command', 'field', 'result', 'memoryKnowledge'],
+        properties: {
+          command: { const: 'query' },
+          field: { type: 'string' },
+          result: {},
+          architectureRoleInference: { type: 'object' },
+          graphNeighborhood: { type: 'object' },
+          memorySummary: { type: 'string' },
+          memorySources: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
+          knowledgeHits: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
+          doctrineHits: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
+          recentRelevantEvents: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
+          memoryKnowledge: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['source', 'candidateId', 'kind', 'title', 'summary', 'module', 'ruleId', 'failureShape', 'provenance'],
+              properties: {
+                source: { enum: ['promoted', 'candidate'] },
+                knowledgeId: { type: 'string' },
+                candidateId: { type: 'string' },
+                kind: { type: 'string' },
+                title: { type: 'string' },
+                summary: { type: 'string' },
+                module: { type: 'string' },
+                ruleId: { type: 'string' },
+                failureShape: { type: 'string' },
+                provenance: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } }
+              }
+            }
+          },
+          memory: PROMOTED_MEMORY_READBACK_SCHEMA
         }
       }
     ]

@@ -158,8 +158,17 @@ export const buildChangeLevelOverrideMemoryEvent = (input: {
 
 export const writeMemoryRuntimeEvent = (repoRoot: string, event: MemoryEvent): string => {
   const eventPath = memoryArtifactPaths.runtimeEvents;
-  const existingCount = fs.existsSync(path.join(repoRoot, eventPath))
-    ? fs.readdirSync(path.join(repoRoot, eventPath)).filter((entry) => entry.endsWith('.json')).length
+  // Real duplicates only: stored runtime events with the same fingerprint (counting every file deduped distinct events).
+  const eventsDir = path.join(repoRoot, eventPath);
+  const existingCount = fs.existsSync(eventsDir)
+    ? fs.readdirSync(eventsDir).filter((entry) => {
+        if (!entry.endsWith('.json')) return false;
+        try {
+          return (JSON.parse(fs.readFileSync(path.join(eventsDir, entry), 'utf8')) as { eventFingerprint?: { value?: unknown } }).eventFingerprint?.value === event.eventFingerprint.value;
+        } catch {
+          return false;
+        }
+      }).length
     : 0;
   const decision = decideAdmission({
     band: readCurrentMemoryPressureBand(repoRoot),

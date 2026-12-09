@@ -45,6 +45,8 @@ Written by `improve` and `improve apply-safe`:
 - `.playbook/command-improvements.json`
 - `.playbook/knowledge-candidates.json`
 - `.playbook/knowledge-promotions.json`
+
+`improve` never promotes knowledge. A knowledge candidate that clears the automated threshold is labelled `proposed` (v0.79.0 and earlier wrote `promoted` for the same thing); `memory replay` turns those proposals into entries in the `memory candidates` queue, and only a person running `playbook memory promote <candidate-id>` writes the promoted store `.playbook/memory/knowledge/*.json`.
 - `.playbook/learning-clusters.json`
 
 Also written by one subcommand each:

@@ -121,6 +121,8 @@ export type MemoryCandidateLookupOptions = {
   kind?: MemoryReplayCandidate['kind'];
   includeStale?: boolean;
   staleDays?: number;
+  /** Drop candidates a human already promoted (any promoted entry, including superseded or retired, links them). */
+  excludePromoted?: boolean;
 };
 
 const readCandidatesArtifact = (projectRoot: string): MemoryReplayResult | null =>
@@ -152,7 +154,10 @@ export const lookupMemoryCandidateKnowledge = (
     return [];
   }
 
-  const filtered = artifact.candidates.filter((candidate) => (options.kind ? candidate.kind === options.kind : true));
+  const promotedCandidateIds = options.excludePromoted ? readPromotedCandidateIds(projectRoot) : new Set<string>();
+  const filtered = artifact.candidates.filter(
+    (candidate) => (options.kind ? candidate.kind === options.kind : true) && !promotedCandidateIds.has(candidate.candidateId)
+  );
   return filterStaleCandidates(filtered, options);
 };
 
@@ -163,6 +168,19 @@ export type MemoryKnowledgeLookupOptions = {
 
 const readKnowledgeArtifact = (projectRoot: string, kind: MemoryKnowledgeKind): MemoryKnowledgeArtifact | null =>
   readJsonIfExists<MemoryKnowledgeArtifact>(path.join(projectRoot, KNOWLEDGE_PATHS[kind]));
+
+/** Candidate ids a human already decided by promoting them: candidateId plus sourceCandidateIds of every promoted entry. */
+function readPromotedCandidateIds(projectRoot: string): Set<string> {
+  const ids = new Set<string>();
+  for (const kind of ['decision', 'pattern', 'failure_mode', 'invariant'] as const) {
+    const entries = readKnowledgeArtifact(projectRoot, kind)?.entries;
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (typeof entry?.candidateId === 'string') ids.add(entry.candidateId);
+      for (const id of Array.isArray(entry?.sourceCandidateIds) ? entry.sourceCandidateIds : []) ids.add(id);
+    }
+  }
+  return ids;
+}
 
 export const filterSupersededKnowledge = (
   entries: MemoryKnowledgeEntry[],

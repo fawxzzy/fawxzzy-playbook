@@ -59,10 +59,47 @@ describe('generateDoctrinePromotionArtifacts', () => {
     expect(candidate).toBeDefined();
     expect(candidate?.source_evidence.length).toBeGreaterThan(0);
     expect(candidate?.related_artifacts).toContain('.playbook/improvement-candidates.json');
-    expect(candidate?.lifecycle_stage).toBe('promoted');
+    expect(candidate?.lifecycle_stage).toBe('proposed');
+    expect(candidate?.promotion_rationale).toContain('awaiting human promotion');
   });
 
-  it('supports compacted-to-promoted transition when evidence and confidence are sufficient', () => {
+  it('never labels anything promoted on its own: the strongest automated stage is proposed', () => {
+    const repo = createRepo();
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'improvement-approvals.json'),
+      JSON.stringify({ schemaVersion: '1.0', kind: 'improvement-governance-approvals', updatedAt: '2026-01-01T00:00:00.000Z', approvals: [{ proposal_id: 'improvement_governance_route', approvedAt: '2026-01-01T00:00:00.000Z' }] })
+    );
+    const artifacts = generateDoctrinePromotionArtifacts({
+      repoRoot: repo,
+      improvementCandidates: [
+        makeImprovementCandidate(),
+        makeImprovementCandidate({ candidate_id: 'governance_route', gating_tier: 'GOVERNANCE', improvement_tier: 'governance' })
+      ],
+      routerRecommendations: baseRouterRecommendations(),
+      compactedLearning: undefined
+    });
+
+    const stages = [
+      ...artifacts.candidatesArtifact.candidates.map((entry) => entry.lifecycle_stage as string),
+      ...artifacts.promotionsArtifact.transitions.flatMap((entry) => [entry.from_stage as string, entry.to_stage as string])
+    ];
+    expect(stages).not.toContain('promoted');
+    expect(stages).toContain('proposed');
+    const text = JSON.stringify(artifacts);
+    expect(text).not.toMatch(/Promotion threshold met with|promotion approved/i);
+  });
+
+  it('retires a previously proposed item with from_stage proposed', () => {
+    const repo = createRepo();
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'knowledge-candidates.json'),
+      JSON.stringify({ schemaVersion: '1.0', kind: 'knowledge-candidates', generatedAt: '2026-01-01T00:00:00.000Z', proposalOnly: true, nonAutonomous: true, candidates: [{ candidate_id: 'old_proposal', source_evidence: ['run:1'], related_runs: [], related_artifacts: [], pattern_family: 'routing', confidence_score: 0.9, lifecycle_stage: 'proposed', promotion_rationale: 'x', retirement_rationale: null, gating_tier: 'CONVERSATIONAL' }] })
+    );
+    const artifacts = generateDoctrinePromotionArtifacts({ repoRoot: repo, improvementCandidates: [], routerRecommendations: baseRouterRecommendations(), compactedLearning: undefined });
+    expect(artifacts.promotionsArtifact.transitions.find((entry) => entry.candidate_id === 'old_proposal')).toMatchObject({ from_stage: 'proposed', to_stage: 'retired' });
+  });
+
+  it('supports a candidate-to-proposed transition when evidence and confidence are sufficient', () => {
     const repo = createRepo();
     const artifacts = generateDoctrinePromotionArtifacts({
       repoRoot: repo,
@@ -84,10 +121,10 @@ describe('generateDoctrinePromotionArtifacts', () => {
 
     const transition = artifacts.promotionsArtifact.transitions.find((entry) => entry.candidate_id === 'improvement_routing_docs');
     expect(transition?.from_stage).toBe('candidate');
-    expect(transition?.to_stage).toBe('promoted');
+    expect(transition?.to_stage).toBe('proposed');
   });
 
-  it('rejects promotion with insufficient evidence by keeping lifecycle below promoted', () => {
+  it('keeps lifecycle below proposed with insufficient evidence', () => {
     const repo = createRepo();
     const artifacts = generateDoctrinePromotionArtifacts({
       repoRoot: repo,
@@ -105,6 +142,7 @@ describe('generateDoctrinePromotionArtifacts', () => {
     });
 
     const transition = artifacts.promotionsArtifact.transitions.find((entry) => entry.candidate_id === 'improvement_weak_signal');
+    expect(transition?.to_stage).not.toBe('proposed');
     expect(transition?.to_stage).not.toBe('promoted');
   });
 
@@ -145,7 +183,7 @@ describe('generateDoctrinePromotionArtifacts', () => {
     expect(artifacts.candidatesArtifact.candidates.some((entry) => entry.candidate_id === 'legacy_promoted' && entry.lifecycle_stage === 'retired')).toBe(true);
   });
 
-  it('keeps governance-gated promotions compacted without approval and promotes with approval', () => {
+  it('keeps governance-gated proposals compacted without approval and proposes (never promotes) with approval', () => {
     const repo = createRepo();
     const governanceCandidate = makeImprovementCandidate({
       candidate_id: 'governance_route',
@@ -181,6 +219,6 @@ describe('generateDoctrinePromotionArtifacts', () => {
     });
 
     const approvedTransition = approved.promotionsArtifact.transitions.find((entry) => entry.candidate_id === 'improvement_governance_route');
-    expect(approvedTransition?.to_stage).toBe('promoted');
+    expect(approvedTransition?.to_stage).toBe('proposed');
   });
 });

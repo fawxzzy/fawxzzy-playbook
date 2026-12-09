@@ -4,6 +4,7 @@ import path from 'node:path';
 import { writeDeterministicJsonAtomic } from '../learning/io.js';
 import { decideAdmission, isLowSignalMemoryInput, readCurrentMemoryPressureBand, toAdmissionKey, writeAdmissionRollup } from './admission.js';
 import { TEMPORAL_INDEX_KEYS, pickIndexKeys, readSharedIndexRecord } from './sharedIndex.js';
+import { TEMPORAL_MEMORY_INDEX_KIND } from './types.js';
 
 const MEMORY_ROOT = ['.playbook', 'memory'] as const;
 const EVENTS_DIR = [...MEMORY_ROOT, 'events'] as const;
@@ -304,12 +305,36 @@ const repositoryEventOutcomeStatus = (event: RepositoryEventInput): string => {
   return 'success';
 };
 
+/** Content identity of a repository event: everything except the write-time fields (id, schema version, timestamp). */
+const repositoryEventContentKey = (event: Record<string, unknown>): string => {
+  const content = Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'event_id' && key !== 'schemaVersion' && key !== 'timestamp'));
+  return hash(content);
+};
+
+/**
+ * Number of stored events of the same type with the same content. Admission dedupes on this, so it must count
+ * real duplicates: counting every same-type file dropped the second distinct low-signal event of a type.
+ */
+const countDuplicateRepositoryEvents = (eventsDir: string, event: RepositoryEventInput): number => {
+  if (!fs.existsSync(eventsDir)) return 0;
+  const key = repositoryEventContentKey(event as Record<string, unknown>);
+  let count = 0;
+  for (const entry of fs.readdirSync(eventsDir)) {
+    if (!entry.includes(`-${event.event_type}-`) || !entry.endsWith('.json')) continue;
+    try {
+      const stored = JSON.parse(fs.readFileSync(path.join(eventsDir, entry), 'utf8')) as Record<string, unknown>;
+      if (repositoryEventContentKey(stored) === key) count += 1;
+    } catch {
+      continue;
+    }
+  }
+  return count;
+};
+
 const appendEvent = (repoRoot: string, event: RepositoryEventInput): RepositoryEvent => {
   const timestamp = ensureTimestamp(event.timestamp);
   const eventsDir = path.join(repoRoot, ...EVENTS_DIR);
-  const duplicateCount = fs.existsSync(eventsDir)
-    ? fs.readdirSync(eventsDir).filter((entry) => entry.includes(`-${event.event_type}-`) && entry.endsWith('.json')).length
-    : 0;
+  const duplicateCount = countDuplicateRepositoryEvents(eventsDir, event);
   const lowSignal = isLowSignalMemoryInput({
     riskLevel: 'low',
     outcomeStatus: repositoryEventOutcomeStatus(event),
@@ -377,7 +402,10 @@ const updateIndex = (repoRoot: string, event: RepositoryEvent): void => {
 
   const indexPath = path.join(repoRoot, ...INDEX_PATH);
   const temporalKeys = pickIndexKeys(readSharedIndexRecord(indexPath), TEMPORAL_INDEX_KEYS);
-  writeDeterministicJson(indexPath, { ...temporalKeys, ...index });
+  // Seed the temporal keys the memory-index contract requires (kind, events[]) when no temporal event exists yet,
+  // so a repository-event-only index still matches the contract; stored temporal keys always win.
+  const temporalDefaults = { kind: TEMPORAL_MEMORY_INDEX_KIND, events: [], byModule: {}, byRule: {}, byFingerprint: {} };
+  writeDeterministicJson(indexPath, { ...temporalDefaults, ...temporalKeys, ...index });
 };
 
 export const recordRouteDecision = (

@@ -95,7 +95,7 @@
     },
     {
       "name": "ask",
-      "example": "playbook ask \"where should a new feature live?\" --repo-context --json"
+      "example": "playbook ask \"where should a new feature live?\" --repo-context --with-memory --json"
     },
     {
       "name": "query",
