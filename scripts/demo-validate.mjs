@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.mjs';
 import {
   assertLocalCliBuild,
   cloneDemoRepository,
@@ -221,6 +220,6 @@ const main = () => {
   console.log('Demo validation passed');
 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main();
 }

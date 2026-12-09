@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.mjs';
 
 const warn = (message) => {
   console.warn(`sync-pr-metadata: warning: ${message}`);
@@ -68,7 +68,7 @@ const main = () => {
 };
 
 // Run only when executed directly, so tests can import parsePrNumberArg without touching GitHub.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main();
   process.exit(0);
 }

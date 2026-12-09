@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { withTempDir, promoteStagedFile } from './staged-artifact-workflow.mjs';
 import { createSpawnPlan } from './windows-spawn.mjs';
+import { isMainModule } from './is-main-module.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -144,7 +145,7 @@ const main = async () => {
   });
 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

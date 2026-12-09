@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.mjs';
 
 const ROADMAP_PATH = 'docs/roadmap/ROADMAP.json';
 const ATLAS_ROADMAP_PATH = 'repos/playbook/docs/roadmap/ROADMAP.json';
@@ -243,8 +243,7 @@ export function runProjectBoardOwnerExport(argv, repoRoot = process.cwd()) {
   }
 }
 
-const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
-if (invokedPath === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   try {
     runProjectBoardOwnerExport(process.argv.slice(2));
   } catch (error) {

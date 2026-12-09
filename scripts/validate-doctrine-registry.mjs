@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainModule } from "./is-main-module.mjs";
 
 const stableId = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const kinds = new Set(["rule", "pattern", "failure-mode", "decision"]);
@@ -105,7 +106,7 @@ export function validateFile(filePath) {
 }
 
 const scriptPath = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === scriptPath) {
+if (isMainModule(import.meta.url)) {
   const registryPath = process.argv[2] ?? path.resolve(path.dirname(scriptPath), "../docs/doctrine/atlas-engineering-doctrine-registry.v1.json");
   const errors = validateFile(registryPath);
   if (errors.length > 0) {

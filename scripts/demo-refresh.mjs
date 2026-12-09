@@ -13,6 +13,7 @@ import {
 } from './demo-repo-utils.mjs';
 import { applyPlaybookDemoManagedDocsCompatibility } from './demo-managed-docs-compat.mjs';
 import { writeCommandTruthContract } from './managed-docs-lib.mjs';
+import { isMainModule } from './is-main-module.mjs';
 
 const DEFAULT_REPO_URL = 'https://github.com/fawxzzy/playbook-demo.git';
 const DEFAULT_BASE_BRANCH = 'main';
@@ -494,7 +495,7 @@ const main = async () => {
   console.log(`PR ${prStatus} for branch ${branch}.`);
 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
