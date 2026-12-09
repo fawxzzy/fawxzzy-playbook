@@ -87,4 +87,26 @@ describe('diagram generation', () => {
     expect(model.workspaces.map((workspace) => workspace.name)).toEqual(['@scope/a', '@scope/b']);
     expect(model.edges).toEqual([{ from: '@scope/a', to: '@scope/b' }]);
   });
+
+  it('expands nested, recursive and partial-segment workspace globs', () => {
+    const repo = createRepo('playbook-diagram-workspace-globs');
+    writeJson(path.join(repo, 'package.json'), { workspaces: ['apps/*/*', 'packages/**', 'plugins/plugin-*'] });
+    writeJson(path.join(repo, 'apps/web/site/package.json'), { name: 'site' });
+    writeJson(path.join(repo, 'apps/web/package.json'), { name: 'web-shell' });
+    writeJson(path.join(repo, 'packages/core/package.json'), { name: 'core' });
+    writeJson(path.join(repo, 'packages/tools/lint/package.json'), { name: 'lint' });
+    writeJson(path.join(repo, 'packages/core/node_modules/dep/package.json'), { name: 'dep' });
+    writeJson(path.join(repo, 'packages/core/dist/package.json'), { name: 'core-dist' });
+    writeJson(path.join(repo, 'plugins/plugin-a/package.json'), { name: 'plugin-a' });
+    writeJson(path.join(repo, 'plugins/other/package.json'), { name: 'other' });
+
+    const model = scanWorkspaceDeps(repo);
+
+    expect(model.workspaces).toEqual([
+      { name: 'core', path: 'packages/core' },
+      { name: 'lint', path: 'packages/tools/lint' },
+      { name: 'plugin-a', path: 'plugins/plugin-a' },
+      { name: 'site', path: 'apps/web/site' }
+    ]);
+  });
 });
