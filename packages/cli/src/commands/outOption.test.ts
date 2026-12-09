@@ -1,0 +1,60 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+// `--out <file>` used to be accepted and silently ignored by deps, explain, ask and graph.
+const cliEntrypoint = path.resolve(process.cwd(), 'dist', 'main.js');
+const runCli = (cwd: string, args: string[]) =>
+  spawnSync(process.execPath, [cliEntrypoint, ...args], { cwd, encoding: 'utf8', timeout: 60000 });
+
+type Envelope = { artifact: string; checksum: string; data: Record<string, unknown> };
+
+describe('--out on deps, explain, ask and graph', () => {
+  let repo = '';
+
+  beforeAll(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-out-option-'));
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'out-option-fixture', version: '0.0.0' }), 'utf8');
+    fs.mkdirSync(path.join(repo, 'src', 'auth'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'src', 'workouts'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'auth', 'index.ts'), 'export const auth = true;\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'src', 'workouts', 'index.ts'), "import { auth } from '../auth/index';\nexport const w = auth;\n", 'utf8');
+    const index = runCli(repo, ['index', '--json']);
+    expect(index.status, index.stderr).toBe(0);
+  }, 60000);
+
+  afterAll(() => {
+    if (repo) fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['deps', ['deps', '--json']],
+    ['explain', ['explain', 'workouts', '--json']],
+    ['ask', ['ask', 'where is auth', '--json']],
+    ['graph', ['graph', '--json']],
+    ['graph risks', ['graph', 'risks', '--json']]
+  ])('%s --json --out writes the printed JSON document as an artifact', { timeout: 60000 }, (name, cliArgs) => {
+    const outFile = path.join(repo, 'out', `${name.replace(' ', '-')}.json`);
+
+    const result = runCli(repo, [...cliArgs, '--out', outFile]);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.existsSync(outFile), `${name} did not write ${outFile}`).toBe(true);
+    const envelope = JSON.parse(fs.readFileSync(outFile, 'utf8')) as Envelope;
+    expect(envelope.artifact).toBe('playbook.artifact');
+    expect(envelope.data).toEqual(JSON.parse(result.stdout));
+  });
+
+  it('writes the JSON artifact in text mode too and still prints text', { timeout: 60000 }, () => {
+    const outFile = path.join(repo, 'out', 'deps-text.json');
+
+    const result = runCli(repo, ['deps', '--out', outFile]);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('Dependencies');
+    const envelope = JSON.parse(fs.readFileSync(outFile, 'utf8')) as Envelope;
+    expect(Array.isArray(envelope.data.dependencies)).toBe(true);
+  });
+});

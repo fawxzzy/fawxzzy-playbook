@@ -14,6 +14,7 @@ Print module dependency relationships from `.playbook/repo-index.json`.
 - `pnpm playbook deps` prints all indexed modules and their direct dependencies.
 - `pnpm playbook deps <module>` prints direct dependencies for one module.
 - Returns a deterministic error when the requested module does not exist.
+- `--out <file>` writes the same JSON document (wrapped in the standard artifact envelope) to `<file>`, in text and JSON mode; with `--json` it is also printed.
 
 ## JSON contract
 

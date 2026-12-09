@@ -467,7 +467,11 @@ const commandRunners: Record<
   },
   explain: async ({ cwd, commandArgs, format, quiet }) => {
     const { runExplain } = await import("./explain.js");
-    return runExplain(cwd, commandArgs, { format, quiet });
+    return runExplain(cwd, commandArgs, {
+      format,
+      quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   context: async ({ cwd, format, quiet }) => {
     const { runContext } = await import("./context.js");
@@ -647,13 +651,19 @@ const commandRunners: Record<
   },
   graph: async ({ cwd, commandArgs, format, quiet }) => {
     const { runGraph } = await import("./graph.js");
-    return runGraph(cwd, { format, quiet, args: commandArgs });
+    return runGraph(cwd, {
+      format,
+      quiet,
+      args: commandArgs,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   ask: async ({ cwd, commandArgs, format, quiet }) => {
     const { runAsk } = await import("./ask.js");
     return runAsk(cwd, commandArgs, {
       format,
       quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
       mode: parseOptionValue(commandArgs, "--mode"),
       repoContext: parseFlag(commandArgs, "--repo-context"),
       module: parseOptionValue(commandArgs, "--module"),
@@ -672,7 +682,11 @@ const commandRunners: Record<
   },
   deps: async ({ cwd, commandArgs, format, quiet }) => {
     const { runDeps } = await import("./deps.js");
-    return runDeps(cwd, commandArgs, { format, quiet });
+    return runDeps(cwd, commandArgs, {
+      format,
+      quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   route: async ({ cwd, commandArgs, format, quiet }) => {
     const { runRoute } = await import("./route.js");

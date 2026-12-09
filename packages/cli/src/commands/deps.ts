@@ -1,9 +1,11 @@
 import { queryDependencies, type RepositoryModule } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 
 type DepsOptions = {
   format: 'text' | 'json';
   quiet: boolean;
+  outFile?: string;
 };
 
 // Options whose next argument is a value, not the module positional.
@@ -32,9 +34,11 @@ export const runDeps = async (cwd: string, commandArgs: string[], options: DepsO
     const payload = queryDependencies(cwd, moduleArg);
 
     if (options.format === 'json') {
-      console.log(JSON.stringify(payload, null, 2));
+      emitJsonOutput({ cwd, command: 'deps', payload, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'deps', payload, outFile: options.outFile });
 
     if (!options.quiet) {
       if (payload.module) {
@@ -52,18 +56,17 @@ export const runDeps = async (cwd: string, commandArgs: string[], options: DepsO
     const message = error instanceof Error ? error.message : String(error);
 
     if (options.format === 'json') {
-      console.log(
-        JSON.stringify(
-          {
-            schemaVersion: '1.0',
-            command: 'deps',
-            module: moduleArg ?? null,
-            error: message
-          },
-          null,
-          2
-        )
-      );
+      emitJsonOutput({
+        cwd,
+        command: 'deps',
+        payload: {
+          schemaVersion: '1.0',
+          command: 'deps',
+          module: moduleArg ?? null,
+          error: message
+        },
+        outFile: options.outFile
+      });
     } else {
       console.error(message);
     }
