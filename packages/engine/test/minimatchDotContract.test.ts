@@ -17,13 +17,17 @@ describe('minimatch dot contract', () => {
 
   it('expandRootGlobs ({ dot: false }) skips dot directories for wildcard segments but keeps literal ones', () => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'minimatch-dot-'));
-    for (const dir of ['packages/alpha', 'packages/.hidden', '.config/tools']) {
-      fs.mkdirSync(path.join(repo, ...dir.split('/')), { recursive: true });
-    }
+    try {
+      for (const dir of ['packages/alpha', 'packages/.hidden', '.config/tools']) {
+        fs.mkdirSync(path.join(repo, ...dir.split('/')), { recursive: true });
+      }
 
-    expect(expandRootGlobs(repo, ['packages/*'], [])).toEqual(['packages/alpha']);
-    expect(expandRootGlobs(repo, ['*/tools'], [])).toEqual([]);
-    expect(expandRootGlobs(repo, ['.config/*'], [])).toEqual(['.config/tools']);
+      expect(expandRootGlobs(repo, ['packages/*'], [])).toEqual(['packages/alpha']);
+      expect(expandRootGlobs(repo, ['*/tools'], [])).toEqual([]);
+      expect(expandRootGlobs(repo, ['.config/*'], [])).toEqual(['.config/tools']);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   it('changelog classifier ({ dot: true }) applies path rules to dot directories', () => {
