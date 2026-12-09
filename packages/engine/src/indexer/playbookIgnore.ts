@@ -482,7 +482,8 @@ export const suggestPlaybookIgnore = (repoRoot: string): PlaybookIgnoreSuggestRe
 const renderManagedIgnoreBlock = (entries: string[]): string =>
   [...MANAGED_IGNORE_HEADER, ...entries, PLAYBOOK_IGNORE_MANAGED_END].join('\n');
 
-export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): PlaybookIgnoreApplyResult => {
+// `dryRun` computes the same result without writing .playbookignore or the runtime outcome artifacts.
+export const applySafePlaybookIgnoreRecommendations = (repoRoot: string, options: { dryRun?: boolean } = {}): PlaybookIgnoreApplyResult => {
   const suggestionResult = suggestPlaybookIgnore(repoRoot);
   const recommendationArtifact = requireIgnoreRecommendationArtifact(repoRoot);
   const ignorePath = path.join(repoRoot, '.playbookignore');
@@ -521,7 +522,7 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
       : (userContent.length > 0 ? `${userContent}\n\n${managedBlock}\n` : `${managedBlock}\n`);
 
   const changed = nextContent !== currentContent.replace(/\r\n/g, '\n');
-  if (changed) {
+  if (changed && !options.dryRun) {
     fs.writeFileSync(ignorePath, nextContent, 'utf8');
   }
   const outcome: PlaybookIgnoreApplyOutcomeArtifact = {
@@ -541,11 +542,13 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
     deferred_count: reviewFirstEntries.length,
     deferred_paths: reviewFirstEntries
   };
-  const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
-  writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
-  const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
-  writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
-  writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  if (!options.dryRun) {
+    const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
+    writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
+    const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
+    writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
+    writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  }
 
   return {
     schemaVersion: '1.0',

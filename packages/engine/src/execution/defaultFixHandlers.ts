@@ -189,30 +189,24 @@ const fixNotesEmpty: FixHandler = async ({ repoRoot, dryRun }) => {
   };
 };
 
+// A dry run computes the same change as a real run (without writing), so it reports skipped when nothing would change.
 const fixPb012PlaybookIgnore: FixHandler = async ({ repoRoot, dryRun }) => {
-  if (dryRun) {
-    return {
-      status: 'applied',
-      filesChanged: ['.playbookignore'],
-      summary: 'Would apply safe-default ranked ignore recommendations to .playbookignore.'
-    };
-  }
-
+  const verb = dryRun ? 'Would apply' : 'Applied';
   try {
-    const result = applySafePlaybookIgnoreRecommendations(repoRoot);
+    const result = applySafePlaybookIgnoreRecommendations(repoRoot, { dryRun });
 
     return result.changed
-      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: 'Applied safe-default ranked ignore recommendations to .playbookignore.' }
+      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: `${verb} safe-default ranked ignore recommendations to .playbookignore.` }
       : skippedResult('.playbookignore already matched safe-default ranked ignore recommendations.');
   } catch {
     const targetPath = path.join(repoRoot, '.playbookignore');
     const fallbackEntries = getDefaultPlaybookIgnoreSuggestions().filter((entry) =>
       ['.git', '.next/cache', 'node_modules', 'playwright-report'].includes(entry)
     );
-    const changed = await upsertLineEntries(targetPath, fallbackEntries, false);
+    const changed = await upsertLineEntries(targetPath, fallbackEntries, dryRun);
 
     return changed
-      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: 'Applied fallback safe-default .playbookignore entries because ranked recommendations were unavailable.' }
+      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: `${verb} fallback safe-default .playbookignore entries because ranked recommendations were unavailable.` }
       : skippedResult('.playbookignore already contained fallback safe-default entries.');
   }
 };

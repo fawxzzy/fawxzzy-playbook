@@ -138,6 +138,19 @@ describe('playbook ignore workflow', () => {
     expect(secondContent).toBe(firstContent);
   });
 
+  it('dry run reports the same change without writing .playbookignore or runtime artifacts', () => {
+    const repo = createRepo();
+    writeRecommendations(repo);
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'coverage/\nnode_modules/\n', 'utf8');
+
+    const preview = applySafePlaybookIgnoreRecommendations(repo, { dryRun: true });
+
+    expect(preview.changed).toBe(true);
+    expect(preview.applied_entries).toEqual(['.git/']);
+    expect(fs.readFileSync(path.join(repo, '.playbookignore'), 'utf8')).toBe('coverage/\nnode_modules/\n');
+    expect(fs.existsSync(path.join(repo, '.playbook', 'runtime', 'current', 'ignore-apply.json'))).toBe(false);
+  });
+
   it('normalizes legacy nested-repo recommendation paths during suggest', () => {
     const repo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-ignore-nested-')), 'nat1-games');
     fs.mkdirSync(path.join(repo, '.playbook', 'runtime', 'current'), { recursive: true });
