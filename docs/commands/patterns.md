@@ -12,7 +12,7 @@ Lifecycle note:
 
 ### `patterns list`
 
-List all repo-local promoted pattern nodes from `.playbook/memory/knowledge/patterns.json`. Use the scope-first storage contract below to distinguish repo-local memory from global reusable pattern memory.
+List all repo-local promoted pattern nodes from `.playbook/memory/knowledge/patterns.json`. Entries that exist only in a legacy `.playbook/patterns-promoted.json` (v0.79.0 and earlier) and not in the canonical store in any status are listed separately as `legacyPromotedPatterns`, with a `deprecation` note. With neither store, the command prints "No promoted patterns yet" and exits 0. Use the scope-first storage contract below to distinguish repo-local memory from global reusable pattern memory.
 
 ### `patterns show <id>`
 

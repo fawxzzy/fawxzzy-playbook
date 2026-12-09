@@ -1047,6 +1047,49 @@ describe('runPatterns', () => {
     logSpy.mockRestore();
   });
 
+  // `patterns list` read only the canonical store, so a repo promoted by v0.79.0 (legacy file only) printed "No promoted patterns yet".
+  it('lists legacy-only promoted patterns through the fallback view with the deprecation note', async () => {
+    const repo = createRepo('playbook-cli-patterns-list-legacy-only');
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'patterns-promoted.json'),
+      JSON.stringify({
+        schemaVersion: '1.0',
+        kind: 'playbook-promoted-patterns',
+        promotedPatterns: [{
+          id: 'LEGACY_ONLY',
+          sourceCandidateId: 'candidate-legacy_only',
+          canonicalPatternName: 'legacy only',
+          whyItExists: 'why',
+          examples: [],
+          confidence: 0.8,
+          reusableEngineeringMeaning: 'meaning',
+          promotedAt: '2026-01-01T00:00:00.000Z',
+          reviewRecord: { candidateId: 'candidate-legacy_only' }
+        }]
+      })
+    );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload).toMatchObject({ command: 'patterns', action: 'list', patterns: [] });
+    expect(payload.legacyPromotedPatterns.map((entry: { id: string }) => entry.id)).toEqual(['LEGACY_ONLY']);
+    expect(payload.deprecation).toContain('.playbook/patterns-promoted.json');
+
+    logSpy.mockClear();
+    const textExit = await runPatterns(repo, ['list'], { format: 'text', quiet: false });
+    expect(textExit).toBe(ExitCode.Success);
+    const text = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(text).toContain('LEGACY_ONLY');
+    expect(text).toContain('Deprecated: .playbook/patterns-promoted.json');
+    expect(text).not.toContain('No promoted patterns yet');
+
+    logSpy.mockRestore();
+  });
+
   it('lists an approved pattern from the canonical knowledge store after promote', async () => {
     const repo = createRepo('playbook-cli-patterns-promote-list');
     writePatternReviewQueue(repo);

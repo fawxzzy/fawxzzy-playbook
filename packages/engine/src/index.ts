@@ -264,6 +264,7 @@ export {
   PATTERN_KNOWLEDGE_GRAPH_RELATIVE_PATH
 } from './query/patternKnowledgeGraph.js';
 export { queryPatternReviewQueue, queryPromotedPatterns } from './query/patternPromotion.js';
+export { readPromotedPatternsWithSources } from './compaction/promotedPatternsView.js';
 export type { RepositoryQueryField, RepositoryQueryResult } from './query/repoQuery.js';
 export type {
   PatternKnowledgeLayer,

@@ -1,4 +1,4 @@
-import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, scorePatternGraph } from '@zachariahredfield/playbook-engine';
+import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, readPromotedPatternsWithSources, scorePatternGraph } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
 import { positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
@@ -238,32 +238,53 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
       return runPatternsVerta(cwd, subcommandArgs, options);
     }
 
-    if (subcommand === 'list' && !patternKnowledgeStoreExists(cwd)) {
-      // A repo with nothing promoted yet is a normal state, not an error.
-      const message = `No promoted patterns yet: ${PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH} does not exist. A human promotes with "playbook memory promote <candidate-id>" or "playbook patterns promote --id <id> --decision approve".`;
-      if (options.format === 'json') {
-        emitJsonOutput({ cwd, command: 'patterns', payload: { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: [], message }, outFile: options.outFile });
-      } else if (!options.quiet) {
-        console.log(message);
-      }
-      return ExitCode.Success;
-    }
-
-    const graph = readPatternKnowledgeGraph(cwd);
-
     if (subcommand === 'list') {
-      const payload = { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: graph.nodes };
+      // Legacy .playbook/patterns-promoted.json entries not in the canonical store (in any status), through the same
+      // fallback view `query promoted-patterns`, convergence and ask use.
+      const promotedView = readPromotedPatternsWithSources(cwd) as {
+        artifact: { deprecation?: string };
+        legacyPatterns: Array<{ id: string; canonicalPatternName: string }>;
+      };
+      const legacyPatterns = promotedView.legacyPatterns;
+      const legacyFields = legacyPatterns.length > 0 ? { legacyPromotedPatterns: legacyPatterns, deprecation: promotedView.artifact.deprecation } : {};
+      const printLegacy = (): void => {
+        if (legacyPatterns.length === 0) return;
+        console.log('Legacy promoted patterns (.playbook/patterns-promoted.json, read as a fallback)');
+        for (const pattern of legacyPatterns) console.log(`${pattern.id} (${pattern.canonicalPatternName})`);
+        console.log(promotedView.artifact.deprecation);
+      };
+
+      if (!patternKnowledgeStoreExists(cwd)) {
+        // A repo with nothing promoted yet is a normal state, not an error.
+        const message = `No promoted patterns yet: ${PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH} does not exist. A human promotes with "playbook memory promote <candidate-id>" or "playbook patterns promote --id <id> --decision approve".`;
+        if (options.format === 'json') {
+          const payload = legacyPatterns.length > 0
+            ? { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: [], ...legacyFields }
+            : { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: [], message };
+          emitJsonOutput({ cwd, command: 'patterns', payload, outFile: options.outFile });
+        } else if (!options.quiet) {
+          if (legacyPatterns.length > 0) printLegacy();
+          else console.log(message);
+        }
+        return ExitCode.Success;
+      }
+
+      const listGraph = readPatternKnowledgeGraph(cwd);
+      const payload = { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: listGraph.nodes, ...legacyFields };
       if (options.format === 'json') {
         emitJsonOutput({ cwd, command: 'patterns', payload, outFile: options.outFile });
       } else {
         console.log('Pattern Knowledge Graph Nodes');
         console.log('─────────────────────────────');
-        for (const pattern of graph.nodes) {
+        for (const pattern of listGraph.nodes) {
           console.log(`${pattern.knowledgeId} (${pattern.status})`);
         }
+        printLegacy();
       }
       return ExitCode.Success;
     }
+
+    const graph = readPatternKnowledgeGraph(cwd);
 
     if (subcommand === 'show') {
       const id = positionals[1];
