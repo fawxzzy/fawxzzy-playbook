@@ -159,10 +159,8 @@ const buildMemoryKnowledge = (projectRoot: string, resolvedField: RepositoryQuer
     }))
     .filter((entry) => tokens.length === 0 || entry.relevance > 0);
 
-  const promotedCandidateIds = new Set(promoted.map((entry) => entry.candidateId));
-
-  const candidates = lookupMemoryCandidateKnowledge(projectRoot)
-    .filter((entry) => !promotedCandidateIds.has(entry.candidateId))
+  // A promoted candidate is decided (by candidateId or sourceCandidateIds, even when its entry is off-topic): never a candidate again.
+  const candidates = lookupMemoryCandidateKnowledge(projectRoot, { excludePromoted: true })
     .map((entry) => ({
       source: 'candidate' as const,
       candidateId: entry.candidateId,

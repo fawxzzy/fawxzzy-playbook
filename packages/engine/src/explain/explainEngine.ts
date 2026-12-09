@@ -515,7 +515,8 @@ const resolveMemoryKnowledge = (projectRoot: string, target: string | undefined)
       provenance: expandMemoryProvenance(projectRoot, entry.provenance)
     }));
 
-  const candidates = rankCandidateKnowledge(lookupMemoryCandidateKnowledge(projectRoot), target)
+  // A promoted candidate shows only under promoted knowledge, never again as a candidate.
+  const candidates = rankCandidateKnowledge(lookupMemoryCandidateKnowledge(projectRoot, { excludePromoted: true }), target)
     .slice(0, 3)
     .map((entry) => ({
       candidateId: entry.candidateId,
