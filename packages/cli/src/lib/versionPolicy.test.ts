@@ -33,6 +33,12 @@ describe('detectPublishableNodePnpmPackages pnpm-workspace.yaml parsing', () => 
     expect(detectPublishableNodePnpmPackages(root).map((pkg) => pkg.name)).toEqual(['a']);
   });
 
+  it('reads a block list written at column 0 (valid YAML) and stops at the next key', () => {
+    const root = makeRepo("packages:\n- 'packages/*'\n- '!packages/legacy'\n\nonlyBuiltDependencies:\n- tools/cli\n");
+
+    expect(detectPublishableNodePnpmPackages(root).map((pkg) => pkg.name)).toEqual(['a']);
+  });
+
   it('reads an inline packages list', () => {
     const root = makeRepo("packages: ['packages/a', \"tools/*\"]\n");
 

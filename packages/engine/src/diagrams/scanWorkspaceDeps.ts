@@ -71,7 +71,8 @@ export const parsePnpmWorkspacePackages = (content: string): string[] => {
   const patterns: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (line.trim().length === 0 || line.trim().startsWith('#')) continue;
-    if (!/^\s/.test(line)) break;
+    // YAML allows the list items at the same column as `packages:`; any other column-0 line is the next key.
+    if (!/^\s/.test(line) && !/^-(\s|$)/.test(line)) break;
     const item = /^\s*-\s+(.*)$/.exec(line);
     if (!item) continue;
     const value = readYamlScalar(item[1]);
