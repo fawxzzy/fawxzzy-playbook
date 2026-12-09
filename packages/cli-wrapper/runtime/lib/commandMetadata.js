@@ -691,7 +691,7 @@ export const commandMetadata = [
     },
     {
         name: "memory",
-        description: "Inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion",
+        description: "Replay, inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion",
         category: "Utility",
         role: "utility",
         lifecycle: "utility",

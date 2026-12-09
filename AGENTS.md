@@ -276,7 +276,7 @@ Do not hand-edit entries inside the managed markers.
   - Example: `pnpm playbook receipt ingest execution-results.json --json`
 - `learn`: Draft deterministic knowledge candidates from local diff and repository intelligence
   - Example: `pnpm playbook learn draft --json --out .playbook/knowledge/candidates.json`
-- `memory`: Inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion
+- `memory`: Replay, inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion
   - Example: `pnpm playbook memory events --json`
 - `improve`: Generate deterministic improvement candidates from memory events and learning-state signals
   - Example: `pnpm playbook improve --json`

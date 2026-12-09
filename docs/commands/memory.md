@@ -29,6 +29,14 @@ Summary views:
 - `--view worker-assignments --run-id <id>`
 - `--view artifact-improvements --related-artifact <path>`
 
+### `memory replay`
+
+Replay collected evidence into review candidates and write `.playbook/memory/replay-candidates.json` and `.playbook/memory/candidates.json`. Reads five sources (temporal events, non-success repository events, note lessons, knowledge candidates labelled promoted/compacted, and the `learn draft` file) and keeps a cluster only when it recurred at least twice or joins two sources, capped at 50. The output `sources` block lists each source as `read`, `missing` or `unreadable` with every skipped file and its reason. Replay never writes knowledge. See [memory loop](../REFERENCE/memory-loop.md).
+
+### `memory status`
+
+Read-only summary: repository events by type, temporal events, note lessons found, candidates by kind and source, promoted knowledge by kind and status, and the time of the last replay. JSON shape: `packages/contracts/src/memory-status.schema.json`.
+
 ### `memory candidates`
 
 List replay candidates from `.playbook/memory/replay-candidates.json` (compat-written to `.playbook/memory/candidates.json`) for operator review.
@@ -291,6 +299,8 @@ Governance framing:
 pnpm playbook memory events --json
 pnpm playbook memory query --event-type lane_transition --run-id run-123 --json
 pnpm playbook memory query --view recent-routes --limit 5 --json
+pnpm playbook memory replay --json
+pnpm playbook memory status --json
 pnpm playbook memory candidates --json
 pnpm playbook memory candidates --source interop-followup --json
 pnpm playbook memory knowledge --json

@@ -915,6 +915,7 @@ describe('runMemory', () => {
     buildMemoryStatus.mockReturnValue({
       schemaVersion: '1.0',
       kind: 'playbook-memory-status',
+      command: 'memory-status',
       events: { repository: { total: 3, byType: { execution_outcome: 1, lane_transition: 2 }, unreadable: 1 }, temporal: 0 },
       noteLessons: { files: 2, lessons: 5, ignored: 1 },
       candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },

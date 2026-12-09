@@ -489,8 +489,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
 
     if (subcommand === 'status') {
       const status = buildMemoryStatus(cwd) as MemoryStatusView;
-      const payload = { ...status, command: 'memory-status' };
-      emitMemoryResult(cwd, options, 'memory status', payload, formatStatusSummary(status));
+      emitMemoryResult(cwd, options, 'memory status', status, formatStatusSummary(status));
       return ExitCode.Success;
     }
 

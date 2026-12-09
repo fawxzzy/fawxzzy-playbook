@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import { buildMemoryStatus } from '../src/memory/status.js';
 import { replayMemoryToCandidates } from '../src/memory/replay.js';
 import {
@@ -14,6 +15,45 @@ import {
   writeTemporalStore
 } from './__fixtures__/replayFunnel.fixture.js';
 
+type SchemaNode = Record<string, unknown>;
+
+const statusSchema = JSON.parse(
+  fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts/src/memory-status.schema.json'), 'utf8')
+) as SchemaNode;
+
+const SUPPORTED_KEYWORDS = new Set(['$schema', '$id', 'title', 'description', '$defs', '$ref', 'type', 'additionalProperties', 'required', 'properties', 'const', 'minimum']);
+
+const typeOf = (value: unknown): string => {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  if (Number.isInteger(value)) return 'integer';
+  return typeof value;
+};
+
+/** Minimal validator for the keywords memory-status.schema.json uses; unknown keywords fail loudly instead of passing silently. */
+const schemaErrors = (value: unknown, node: SchemaNode, at = '$'): string[] => {
+  const unsupported = Object.keys(node).filter((key) => !SUPPORTED_KEYWORDS.has(key));
+  if (unsupported.length > 0) return [`${at}: unsupported schema keywords ${unsupported.join(', ')}`];
+  if (typeof node.$ref === 'string') {
+    const target = (statusSchema.$defs as Record<string, SchemaNode>)[node.$ref.replace('#/$defs/', '')];
+    return target ? schemaErrors(value, target, at) : [`${at}: unresolved ${node.$ref}`];
+  }
+  if ('const' in node) return value === node.const ? [] : [`${at}: expected ${JSON.stringify(node.const)}`];
+  const types = node.type === undefined ? [] : ([] as unknown[]).concat(node.type);
+  if (types.length > 0 && !types.includes(typeOf(value))) return [`${at}: expected ${types.join('|')}, got ${typeOf(value)}`];
+  if (typeof node.minimum === 'number' && typeof value === 'number' && value < node.minimum) return [`${at}: below minimum`];
+  if (typeOf(value) !== 'object') return [];
+  const record = value as Record<string, unknown>;
+  const properties = (node.properties ?? {}) as Record<string, SchemaNode>;
+  const missing = ((node.required ?? []) as string[]).filter((key) => !(key in record)).map((key) => `${at}.${key}: missing`);
+  const extra = Object.keys(record).flatMap((key) => {
+    if (properties[key]) return schemaErrors(record[key], properties[key], `${at}.${key}`);
+    if (node.additionalProperties === false) return [`${at}.${key}: not allowed`];
+    return typeof node.additionalProperties === 'object' ? schemaErrors(record[key], node.additionalProperties as SchemaNode, `${at}.${key}`) : [];
+  });
+  return [...missing, ...extra];
+};
+
 describe('memory status', () => {
   it('reports an empty repository without throwing', () => {
     const root = makeReplayRepo();
@@ -21,6 +61,7 @@ describe('memory status', () => {
     expect(buildMemoryStatus(root)).toEqual({
       schemaVersion: '1.0',
       kind: 'playbook-memory-status',
+      command: 'memory-status',
       events: { repository: { total: 0, byType: {}, unreadable: 0 }, temporal: 0 },
       noteLessons: { files: 0, lessons: 0, ignored: 0 },
       candidates: { path: '.playbook/memory/candidates.json', present: false, total: 0, byKind: {}, bySource: {} },
@@ -63,5 +104,17 @@ describe('memory status', () => {
     });
     expect(status.knowledge).toEqual({ total: 2, byKind: { invariant: 2 }, byStatus: { active: 1, retired: 1 } });
     expect(status.lastReplay).toEqual({ path: '.playbook/memory/replay-candidates.json', at: replayAt });
+    expect(schemaErrors(status, statusSchema)).toEqual([]);
+  });
+
+  it('the empty status also conforms to the published memory-status schema, and the checker rejects drift', () => {
+    const status = buildMemoryStatus(makeReplayRepo());
+
+    expect(schemaErrors(status, statusSchema)).toEqual([]);
+    expect(schemaErrors({ ...status, extra: 1, noteLessons: { files: -1, lessons: 0 } }, statusSchema)).toEqual([
+      '$.noteLessons.ignored: missing',
+      '$.noteLessons.files: below minimum',
+      '$.extra: not allowed'
+    ]);
   });
 });

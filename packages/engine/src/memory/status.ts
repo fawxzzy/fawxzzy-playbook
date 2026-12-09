@@ -10,6 +10,7 @@ import { lookupPromotedMemoryKnowledge } from './inspection.js';
 export type MemoryStatus = {
   schemaVersion: '1.0';
   kind: 'playbook-memory-status';
+  command: 'memory-status';
   events: {
     repository: { total: number; byType: Record<string, number>; unreadable: number };
     temporal: number;
@@ -79,6 +80,7 @@ export const buildMemoryStatus = (projectRoot: string): MemoryStatus => {
   return {
     schemaVersion: '1.0',
     kind: 'playbook-memory-status',
+    command: 'memory-status',
     events: {
       repository: readRepositoryEventCounts(projectRoot),
       temporal: readTemporalReplaySource(projectRoot).report.unitsFound

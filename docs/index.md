@@ -35,7 +35,7 @@ Playbook is not a general-purpose chat assistant. It is a contract-first runtime
 ### Reference
 
 - [Command docs](./commands/README.md): one page per command, live status and truth
-- [CLI reference](./REFERENCE/cli.md), [Config reference](./REFERENCE/config.md), [Exit codes](./REFERENCE/exit-codes.md), [Verify rules](./REFERENCE/verify-rules.md), [Index module roots](./REFERENCE/index-module-roots.md)
+- [CLI reference](./REFERENCE/cli.md), [Config reference](./REFERENCE/config.md), [Exit codes](./REFERENCE/exit-codes.md), [Verify rules](./REFERENCE/verify-rules.md), [Index module roots](./REFERENCE/index-module-roots.md), [Memory loop](./REFERENCE/memory-loop.md)
 - [Contracts](./contracts/README.md): schemas and artifact contracts, including [command-truth.json](./contracts/command-truth.json)
 - [Concepts](./concepts/what-is-playbook.md): [governance model](./concepts/governance-model.md), [policy model](./concepts/policy-model.md), [knowledge pipeline](./concepts/knowledge-pipeline.md), [plugins and adapters](./concepts/plugins-and-adapters.md), [conversation graphs](./concepts/conversation-graphs.md), [docs merge](./concepts/docs-merge.md)
 
