@@ -59,6 +59,22 @@ test('exec-runner passes cmd metacharacters through a .cmd shim intact', { skip:
   });
 });
 
+test('exec-runner names the requested command, not the escaped cmd line, when a shim fails', { skip: !IS_WINDOWS }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook spawn fail '));
+  const shim = path.join(dir, 'fail.cmd');
+  fs.writeFileSync(shim, '@echo boom 1>&2\r\n@exit /b 3\r\n');
+  try {
+    assert.throws(() => execRunnerRun(shim, ['install', 'a b']), (error) => {
+      assert.equal(error.message.split('\n')[0], `Command failed: ${shim} install a b`);
+      assert.match(error.message, /boom/);
+      assert.equal(error.status, 3);
+      return true;
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('release-fallback-proof run passes cmd metacharacters through npm-style cmd routing intact', { skip: !IS_WINDOWS }, () => {
   withEchoShim((dir) => {
     // createSpawnInvocation only routes npm/npx through cmd; point a fake npm.cmd at the echo script.

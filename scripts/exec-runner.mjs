@@ -34,7 +34,15 @@ const runExecFileSync = (command, args, options = {}) => {
   if (shouldUseCmd(command)) {
     // createSpawnPlan quotes and ^-escapes each argument for cmd, so spaces, &, |, % and ^ reach the program intact.
     const plan = createSpawnPlan(command, args, { comspec: COMSPEC });
-    return execFileSync(plan.file, plan.args, { ...options, ...plan.options });
+    try {
+      return execFileSync(plan.file, plan.args, { ...options, ...plan.options });
+    } catch (error) {
+      // The error's first line would show the escaped cmd.exe line; name the command that was asked for instead.
+      if (error instanceof Error) {
+        error.message = error.message.replace(/^Command failed: .*/, `Command failed: ${[command, ...args].join(' ')}`);
+      }
+      throw error;
+    }
   }
 
   return execFileSync(command, args, options);
