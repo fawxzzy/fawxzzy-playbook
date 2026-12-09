@@ -35,7 +35,7 @@ describe('doctor memory diagnostics', () => {
       {
         code: 'memory-artifacts-missing',
         severity: 'warning',
-        message: 'Missing required memory artifacts: .playbook/memory/index.json, .playbook/memory/candidates.json',
+        message: 'Missing required memory artifacts: .playbook/memory/index.json',
         recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
       }
     ]);
@@ -166,6 +166,31 @@ describe('doctor memory diagnostics', () => {
       severity: 'warning',
       message: 'Malformed memory artifacts detected: .playbook/memory/candidates.json',
       recommendation: 'Repair malformed JSON memory artifacts to restore deterministic replay and lifecycle diagnostics.'
+    });
+  });
+
+  it('does not require memory/candidates.json when memory replay has never run', { timeout: TEST_TIMEOUT_MS }, () => {
+    const repo = createRepo('playbook-doctor-memory-no-replay');
+    writeJson(repo, '.playbook/memory/index.json', { schemaVersion: '1.0', events: [] });
+
+    const report = generateRepositoryHealth(repo);
+
+    expect(report.memoryDiagnostics.findings.map((entry) => entry.code)).not.toContain('memory-artifacts-missing');
+    expect(report.memoryDiagnostics.suggestions.map((entry) => entry.id)).not.toContain('PB015');
+  });
+
+  it('requires memory/candidates.json once memory replay has written replay-candidates.json', { timeout: TEST_TIMEOUT_MS }, () => {
+    const repo = createRepo('playbook-doctor-memory-replay-ran');
+    writeJson(repo, '.playbook/memory/index.json', { schemaVersion: '1.0', events: [] });
+    writeJson(repo, '.playbook/memory/replay-candidates.json', { schemaVersion: '1.0', candidates: [] });
+
+    const report = generateRepositoryHealth(repo);
+
+    expect(report.memoryDiagnostics.findings.find((entry) => entry.code === 'memory-artifacts-missing')).toEqual({
+      code: 'memory-artifacts-missing',
+      severity: 'warning',
+      message: 'Missing required memory artifacts: .playbook/memory/candidates.json',
+      recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
     });
   });
 });
