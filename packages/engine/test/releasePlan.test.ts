@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildReleasePlanFromInputs } from '../src/release/index.js';
+import { buildReleasePlanFromInputs, detectReleasePlanDrift } from '../src/release/index.js';
 
 const createFixtureRepo = (): string => {
   const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-release-plan-'));
@@ -123,6 +123,53 @@ describe('buildReleasePlanFromInputs', () => {
 
     const later = buildPlan(repoRoot, changedFiles, '2026-03-23T00:00:00.000Z');
     expect(later.tasks.find((task) => task.task_kind === 'docs-managed-write')?.write?.content).toBe(releaseNotes);
+  });
+
+  it('keeps a CRLF changelog idempotent: no duplicate entry, CRLF kept, no drift', () => {
+    const repoRoot = createFixtureRepo();
+    const changedFiles = [{ path: 'packages/alpha/src/feature.ts', status: 'A' }];
+    fs.writeFileSync(path.join(repoRoot, 'packages', 'alpha', 'src', 'feature.ts'), 'export const value = 1;\n');
+
+    const first = buildPlan(repoRoot, changedFiles);
+    const releaseNotes = first.tasks.find((task) => task.task_kind === 'docs-managed-write')?.write?.content ?? '';
+    const crlfReleaseNotes = releaseNotes.replace(/\n/g, '\r\n');
+    fs.writeFileSync(path.join(repoRoot, 'docs', 'CHANGELOG.md'), `# Changelog\r\n\r\n${crlfReleaseNotes}\r\n`);
+
+    const later = buildPlan(repoRoot, changedFiles, '2026-03-23T00:00:00.000Z');
+    const laterContent = later.tasks.find((task) => task.task_kind === 'docs-managed-write')?.write?.content ?? '';
+    expect(laterContent).toBe(crlfReleaseNotes);
+    expect(laterContent.match(/## 1\.2\.4 - /g) ?? []).toHaveLength(1);
+    expect(detectReleasePlanDrift(repoRoot, later).filter((drift) => drift.file === 'docs/CHANGELOG.md')).toEqual([]);
+  });
+
+  it('prepends a new entry into a CRLF changelog using the file line ending', () => {
+    const repoRoot = createFixtureRepo();
+    const changelogPath = path.join(repoRoot, 'docs', 'CHANGELOG.md');
+    fs.writeFileSync(changelogPath, fs.readFileSync(changelogPath, 'utf8').replace(/\n/g, '\r\n'));
+    fs.writeFileSync(path.join(repoRoot, 'packages', 'alpha', 'src', 'feature.ts'), 'export const value = 1;\n');
+
+    const plan = buildPlan(repoRoot, [{ path: 'packages/alpha/src/feature.ts', status: 'A' }]);
+    const content = plan.tasks.find((task) => task.task_kind === 'docs-managed-write')?.write?.content ?? '';
+    expect(content).toBe([
+      '<!-- PLAYBOOK:CHANGELOG_RELEASE_NOTES_START -->',
+      '## 1.2.4 - 2026-03-22',
+      '- Recommended bump: patch',
+      '- @scope/alpha: 1.2.3 -> 1.2.4 (lockstep)',
+      '- @scope/beta: 1.2.3 -> 1.2.4 (lockstep)',
+      '',
+      '- Existing release note.',
+      '<!-- PLAYBOOK:CHANGELOG_RELEASE_NOTES_END -->'
+    ].join('\r\n'));
+  });
+
+  it('does not report drift when the planned block differs from the file only in line endings', () => {
+    const repoRoot = createFixtureRepo();
+    fs.writeFileSync(path.join(repoRoot, 'packages', 'alpha', 'src', 'feature.ts'), 'export const value = 1;\n');
+    const plan = buildPlan(repoRoot, [{ path: 'packages/alpha/src/feature.ts', status: 'A' }]);
+    const content = plan.tasks.find((task) => task.task_kind === 'docs-managed-write')?.write?.content ?? '';
+    fs.writeFileSync(path.join(repoRoot, 'docs', 'CHANGELOG.md'), `# Changelog\r\n\r\n${content.replace(/\n/g, '\r\n')}\r\n`);
+
+    expect(detectReleasePlanDrift(repoRoot, plan).filter((drift) => drift.file === 'docs/CHANGELOG.md')).toEqual([]);
   });
 
   it('does not inflate internal runtime artifacts', () => {

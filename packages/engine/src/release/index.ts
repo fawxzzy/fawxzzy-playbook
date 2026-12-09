@@ -239,7 +239,9 @@ const buildChangelogTask = (
     .slice()
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((pkg) => `- ${pkg.name}: ${pkg.baseVersion} -> ${pkg.nextVersion}${pkg.versionGroup ? ` (${pkg.versionGroup})` : ''}`);
-  const existingBodyLines = existingBody.length > 0 ? existingBody.split('\n') : [];
+  // A CRLF checkout (core.autocrlf) must neither defeat the header match nor get LF lines written into it.
+  const eol = current.includes('\r\n') ? '\r\n' : '\n';
+  const existingBodyLines = existingBody.length > 0 ? existingBody.split(/\r?\n/u) : [];
   const existingHeader = existingBodyLines[0];
   const matchingHeader = existingHeader?.startsWith(`## ${releaseLabel} - `)
     && /^## .+ - \d{4}-\d{2}-\d{2}$/u.test(existingHeader)
@@ -254,7 +256,7 @@ const buildChangelogTask = (
   const contentParts = alreadyAtTop
     ? [CHANGELOG_START_MARKER, existingBody, CHANGELOG_END_MARKER]
     : [CHANGELOG_START_MARKER, ...entryLines, ...(existingBody ? ['', existingBody] : []), CHANGELOG_END_MARKER];
-  const content = contentParts.join('\n');
+  const content = contentParts.join(eol);
 
   return {
     id: buildReleaseTaskId(['release-changelog', generatedAt.slice(0, 10), releaseLabel || recommendedBump]),
@@ -698,6 +700,8 @@ const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean =
   }
 };
 
+const normalizeEol = (value: string): string => value.replace(/\r\n/gu, '\n');
+
 const extractManagedChangelogBlock = (content: string): string | null => {
   const startIndex = content.indexOf(CHANGELOG_START_MARKER);
   const endIndex = startIndex >= 0 ? content.indexOf(CHANGELOG_END_MARKER, startIndex + CHANGELOG_START_MARKER.length) : -1;
@@ -755,7 +759,7 @@ export const detectReleasePlanDrift = (repoRoot: string, plan: ReleasePlan): Rel
       const current = fs.readFileSync(absolutePath, 'utf8');
       const currentBlock = extractManagedChangelogBlock(current);
       const expectedBlock = extractManagedChangelogBlock(task.write.content);
-      if (!currentBlock || !expectedBlock || currentBlock !== expectedBlock) {
+      if (!currentBlock || !expectedBlock || normalizeEol(currentBlock) !== normalizeEol(expectedBlock)) {
         drifts.push({
           taskId: task.id,
           file: task.file,
