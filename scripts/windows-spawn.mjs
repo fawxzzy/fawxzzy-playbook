@@ -33,7 +33,8 @@ const readEnv = (env, name) => {
 };
 
 // Resolve a bare command name the way cmd.exe would (PATH x PATHEXT); a path or a name with an extension is kept.
-export const resolveWindowsCommand = (command, env = process.env) => {
+// `exists` is a parameter so the lookup can be tested with Windows paths on any host.
+export const resolveWindowsCommand = (command, env = process.env, exists = fs.existsSync) => {
   if (/[\\/]/.test(command) || path.win32.extname(command) !== '') {
     return command;
   }
@@ -41,7 +42,7 @@ export const resolveWindowsCommand = (command, env = process.env) => {
   for (const dir of (readEnv(env, 'PATH') ?? '').split(';').filter(Boolean)) {
     for (const extension of extensions) {
       const candidate = path.win32.join(dir, `${command}${extension}`);
-      if (fs.existsSync(candidate)) {
+      if (exists(candidate)) {
         return candidate;
       }
     }

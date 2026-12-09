@@ -45,20 +45,29 @@ test('createSpawnPlan routes a Windows .cmd shim through cmd with one verbatim, 
   assert.equal(escapeCmdArgument('a&b', false), '^"a^&b^"');
 });
 
+// The lookup builds Windows paths (path.win32), so these two tests name a Windows folder and answer the "does this
+// file exist" question themselves: they run the same on the Linux CI runner and on Windows. The real-disk lookup is
+// covered by the Windows-only shim tests below.
+const SHIM_DIR = 'C:\\playbook spawn shim';
+const SHIM_FILE = `${SHIM_DIR}\\echoargs.cmd`;
+const shimExists = (candidate) => candidate.toLowerCase() === SHIM_FILE.toLowerCase();
+
 test('resolveWindowsCommand finds a bare name on PATH x PATHEXT and keeps explicit paths', () => {
-  withEchoShim((dir, shim) => {
-    assert.equal(resolveWindowsCommand('echoargs', { PATH: dir, PATHEXT: '.EXE;.CMD' }).toLowerCase(), shim.toLowerCase());
-    assert.equal(resolveWindowsCommand('missing-tool', { PATH: dir, PATHEXT: '.CMD' }), 'missing-tool');
-    assert.equal(resolveWindowsCommand(shim, { PATH: '' }), shim);
-  });
+  assert.equal(resolveWindowsCommand('echoargs', { PATH: SHIM_DIR, PATHEXT: '.EXE;.CMD' }, shimExists).toLowerCase(), SHIM_FILE.toLowerCase());
+  assert.equal(resolveWindowsCommand('missing-tool', { PATH: SHIM_DIR, PATHEXT: '.CMD' }, shimExists), 'missing-tool');
+  assert.equal(resolveWindowsCommand(SHIM_FILE, { PATH: '' }, shimExists), SHIM_FILE);
 });
 
 // `{ ...process.env, PATH: x }` on Windows keeps the inherited `Path` key next to the new `PATH`. A child process
 // gets the key that sorts first (`PATH`), so resolution must read that one too, not whichever key came first.
 test('resolveWindowsCommand reads the PATH key a child process would get when the env has two spellings', () => {
+  const env = { Path: `${SHIM_DIR}\\missing`, PATHEXT: '.CMD', PATH: SHIM_DIR };
+  assert.equal(resolveWindowsCommand('echoargs', env, shimExists).toLowerCase(), SHIM_FILE.toLowerCase());
+});
+
+test('resolveWindowsCommand finds a real shim on disk', { skip: !IS_WINDOWS }, () => {
   withEchoShim((dir, shim) => {
-    const env = { Path: path.join(dir, 'missing'), PATHEXT: '.CMD', PATH: dir };
-    assert.equal(resolveWindowsCommand('echoargs', env).toLowerCase(), shim.toLowerCase());
+    assert.equal(resolveWindowsCommand('echoargs', { PATH: dir, PATHEXT: '.EXE;.CMD' }).toLowerCase(), shim.toLowerCase());
   });
 });
 
