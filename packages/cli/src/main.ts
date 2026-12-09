@@ -5,6 +5,7 @@ import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } fr
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
 import { firstPositionalArg } from './lib/positionalArgs.js';
 import { withoutGitOptionValues } from './commands/commit.js';
+import { takeJsonOutputWriteFailure } from './lib/jsonArtifact.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 import { exitAfterFlush, formatFatalError } from './lib/processExit.js';
 
@@ -180,15 +181,20 @@ const run = async () => {
       quiet
     });
 
+    // A JSON result whose --out write failed was printed and reported already; the run still must not exit 0.
+    const exitCode = takeJsonOutputWriteFailure() !== undefined && commandResult.exitCode === ExitCode.Success
+      ? ExitCode.Failure
+      : commandResult.exitCode;
+
     if (cycle) {
       cycle.childCommands = commandResult.childCommands;
       recordRuntimeCycle(cycle, {
-        exitCode: commandResult.exitCode,
+        exitCode,
         durationMs: Date.now() - startedAt
       });
     }
 
-    exitAfterFlush(commandResult.exitCode);
+    exitAfterFlush(exitCode);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (cycle) {

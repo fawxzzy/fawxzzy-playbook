@@ -41,6 +41,24 @@ describe('cli global flags', () => {
     expect(result.stderr).not.toMatch(/^\s+at /m);
   });
 
+  // emitJsonOutput wrote --out before printing, so an unwritable --out gave no JSON on stdout and a fatal exit.
+  it.each([
+    [['deps', '--json', '--out', 'outdir']],
+    [['explain', 'PB001', '--json', '--out', 'outdir']],
+    [['ask', 'where is the entrypoint', '--json', '--out', 'outdir']],
+    [['graph', '--json', '--out', 'outdir']]
+  ])('%j with an unwritable --out still prints JSON, reports the write once and exits non-zero', (args) => {
+    const repo = createTempRepo('playbook-json-out-unwritable-');
+    fs.mkdirSync(path.join(repo, 'outdir'));
+
+    const result = runCli(repo, args);
+
+    expect(() => JSON.parse(result.stdout)).not.toThrow();
+    expect(result.stderr.match(/failed to write JSON artifact/g)).toHaveLength(1);
+    expect(result.status).not.toBe(0);
+    expect(fs.readdirSync(repo).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+  });
+
   it.each([['--version'], ['-V']])('%s prints the real package version', (flag) => {
     const result = runCli(process.cwd(), [flag]);
 
