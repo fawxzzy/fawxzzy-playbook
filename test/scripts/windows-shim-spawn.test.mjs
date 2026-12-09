@@ -65,6 +65,18 @@ test('exec-runner npm and pnpm reach a spaced, backslashed Windows path intact',
   });
 });
 
+// The shim must be resolved from the PATH the child gets (options.env), not the parent's process.env.
+test('exec-runner resolves a Windows shim from the PATH passed in options.env', { skip: !IS_WINDOWS }, () => {
+  const shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook exec-runner env '));
+  try {
+    fs.writeFileSync(path.join(shimDir, 'pnpm.cmd'), '@echo stub-pnpm %*\r\n', 'utf8');
+    const output = execRunnerRun('pnpm', ['hello'], { env: { PATH: `${shimDir};${process.env.SystemRoot ?? 'C:\\Windows'}\\System32` } });
+    assert.match(output, /stub-pnpm\s+"?hello"?/);
+  } finally {
+    fs.rmSync(shimDir, { recursive: true, force: true });
+  }
+});
+
 // Pattern guard: a bare package-manager name is a .cmd shim on Windows, so spawning it without a shell (or ComSpec) is ENOENT.
 test('no script or CLI shell module spawns a bare package-manager shim without a shell', () => {
   const roots = ['scripts', 'packages/cli/src', 'packages/cli/scripts', 'packages/cli-wrapper/bin', 'packages/node/src'];

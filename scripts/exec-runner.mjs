@@ -33,7 +33,8 @@ const logFailureContext = (command, options = {}) => {
 const runExecFileSync = (command, args, options = {}) => {
   if (shouldUseCmd(command)) {
     // createSpawnPlan quotes and ^-escapes each argument for cmd, so spaces, &, |, % and ^ reach the program intact.
-    const plan = createSpawnPlan(command, args, { comspec: COMSPEC });
+    // It resolves the shim from the env the child gets (run/runLogged merge options.env over process.env).
+    const plan = createSpawnPlan(command, args, { comspec: COMSPEC, env: options.env ?? process.env });
     try {
       return execFileSync(plan.file, plan.args, { ...options, ...plan.options });
     } catch (error) {
