@@ -53,11 +53,13 @@ const safeDate = (value: unknown): string => {
   return Number.isNaN(timestamp) ? new Date(0).toISOString() : new Date(timestamp).toISOString();
 };
 
+// A missing index, or a repository-event-only index (`by_event_type` without `events[]`), means
+// zero temporal events; it is never an error for replay.
 const ensureMemoryIndex = (projectRoot: string): MemoryReplayIndex => {
   const fullPath = path.join(projectRoot, MEMORY_INDEX_RELATIVE_PATH);
-  if (!fs.existsSync(fullPath)) throw new Error(`playbook memory replay: missing memory index at ${MEMORY_INDEX_RELATIVE_PATH}`);
-  const parsed = readJson<MemoryIndex>(fullPath);
-  if (!Array.isArray(parsed.events)) throw new Error(`playbook memory replay: invalid memory index format at ${MEMORY_INDEX_RELATIVE_PATH}`);
+  if (!fs.existsSync(fullPath)) return { events: [] };
+  const parsed = readJson<Partial<MemoryIndex>>(fullPath);
+  if (!Array.isArray(parsed.events)) return { schemaVersion: parsed.schemaVersion, events: [] };
   return {
     schemaVersion: parsed.schemaVersion,
     events: parsed.events.map((entry) => ({ eventId: entry.eventId, relativePath: entry.relativePath }))
