@@ -552,6 +552,29 @@ describe('queryRepositoryIndex', () => {
     expect(result.reasons).toContain('Active verify failures associated with this module');
   });
 
+  it('scores risk for a module literally named architecture', () => {
+    const repo = createRepo('playbook-repo-query-risk-architecture-module');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'layered',
+      modules: [
+        { name: 'architecture', dependencies: [] },
+        { name: 'auth', dependencies: ['architecture'] }
+      ],
+      database: 'none',
+      rules: []
+    });
+
+    const result = queryRisk(repo, 'architecture');
+
+    expect(result.module).toBe('architecture');
+    expect(result.resolvedTarget.kind).toBe('module');
+    expect(result.signals.dependents).toBe(1);
+    expect(result.signals.transitiveImpact).toBe(1);
+  });
+
   it('does not count a module in a dependency cycle as its own transitive dependent', () => {
     const repo = createRepo('playbook-repo-query-risk-cycle');
     writeRepoIndex(repo, {

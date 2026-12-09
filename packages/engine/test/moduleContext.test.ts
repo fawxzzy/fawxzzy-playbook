@@ -90,6 +90,29 @@ describe('module context digest', () => {
   });
 
 
+  it('builds a digest for a module literally named architecture', () => {
+    const repo = createRepo('playbook-module-context-architecture-module');
+    const index: RepositoryIndex = {
+      ...sampleIndex,
+      architecture: 'layered',
+      modules: [
+        { name: 'architecture', dependencies: [] },
+        { name: 'auth', dependencies: ['architecture'] }
+      ]
+    };
+    fs.mkdirSync(path.join(repo, 'src', 'architecture'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'architecture', 'a.ts'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(repo, '.playbook', 'repo-index.json'), JSON.stringify(index, null, 2));
+
+    const graph = generateRepositoryGraph(index, new Date('2026-01-01T00:00:00.000Z'));
+    const digests = buildModuleContextDigests(repo, index, graph, new Date('2026-01-01T00:00:00.000Z'));
+
+    expect(digests.map((digest) => digest.module.name)).toEqual(['architecture', 'auth']);
+    expect(digests[0].directDependents).toEqual(['auth']);
+    expect(digests[0].files).toEqual({ count: 1, representative: ['src/architecture/a.ts'] });
+  });
+
   it('does not list a module in a dependency cycle as its own dependent', () => {
     const repo = createRepo('playbook-module-context-cycle');
     const index: RepositoryIndex = {
@@ -114,6 +137,27 @@ describe('module context digest', () => {
     expect(compact.modules.map((digest) => [digest.id, digest.dependents.transitive, digest.dependents.transitiveCount])).toEqual([
       ['auth', ['workouts'], 1],
       ['workouts', ['auth'], 1]
+    ]);
+  });
+
+  it('builds the compact module digest artifact for a module literally named architecture', () => {
+    const repo = createRepo('playbook-module-digests-architecture-module');
+    const index: RepositoryIndex = {
+      ...sampleIndex,
+      modules: [
+        { name: 'architecture', dependencies: [] },
+        { name: 'auth', dependencies: ['architecture'] }
+      ]
+    };
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.playbook', 'repo-index.json'), JSON.stringify(index, null, 2));
+
+    const graph = generateRepositoryGraph(index, new Date('2026-01-01T00:00:00.000Z'));
+    const compact = buildModuleDigestsArtifact(repo, index, graph);
+
+    expect(compact.modules.map((digest) => [digest.id, digest.dependents.direct])).toEqual([
+      ['architecture', ['auth']],
+      ['auth', []]
     ]);
   });
 
