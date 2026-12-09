@@ -65,7 +65,9 @@ describe('shared memory index (temporal + repository writers)', () => {
     expect(readIndex(repoRoot).events).toBeUndefined();
 
     const replay = replayMemoryToCandidates(repoRoot);
-    expect(replay.totalEvents).toBe(0);
+    expect(replay.sources?.['temporal-events'].unitsFound).toBe(0);
+    expect(replay.sources?.['repository-events']).toMatchObject({ filesRead: 1, unitsFound: 1 });
+    expect(replay.totalEvents).toBe(1);
     expect(replay.replayEvidence?.memoryIndex).toEqual({ path: '.playbook/memory/index.json', eventCount: 0 });
   });
 

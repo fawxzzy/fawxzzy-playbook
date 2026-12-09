@@ -15,6 +15,52 @@ export const writeRepoJson = (root: string, relativePath: string, payload: unkno
 
 export const readRepoJson = <T>(root: string, relativePath: string): T => JSON.parse(fs.readFileSync(path.join(root, relativePath), 'utf8')) as T;
 
+export type RepositoryEventSpec = {
+  id: string;
+  eventType: 'lane_transition' | 'execution_outcome' | 'command_execution' | 'command_quality' | 'route_decision';
+  timestamp?: string;
+  runId?: string;
+  payload: Record<string, unknown>;
+};
+
+/** Writes one repository event file in the shape the real Mazer store uses (payload plus top-level copies). */
+export const writeRepositoryEvent = (root: string, event: RepositoryEventSpec): void =>
+  writeRepoJson(root, `.playbook/memory/events/${event.id}.json`, {
+    schemaVersion: '1.0',
+    event_id: event.id,
+    event_type: event.eventType,
+    timestamp: event.timestamp ?? '2026-11-01T00:00:00Z',
+    ...(event.runId ? { run_id: event.runId } : {}),
+    subsystem: 'repository_memory',
+    subject: String(event.payload.lane_id ?? event.payload.command_name ?? 'subject'),
+    related_artifacts: [],
+    payload: event.payload,
+    ...event.payload
+  });
+
+export const blockedLane = (id: string, lane: string, reason: string, timestamp = '2026-11-01T00:00:00Z'): RepositoryEventSpec => ({
+  id,
+  eventType: 'lane_transition',
+  timestamp,
+  runId: `run-${lane}`,
+  payload: { lane_id: lane, from_state: 'in_review', to_state: 'blocked', reason }
+});
+
+export const executionOutcome = (id: string, lane: string, outcome: string, summary: string): RepositoryEventSpec => ({
+  id,
+  eventType: 'execution_outcome',
+  payload: { lane_id: lane, outcome, summary }
+});
+
+/** A repository-event-only index (the shape `events.ts` writes): no temporal `events[]`. */
+export const writeRepositoryOnlyIndex = (root: string, total: number): void =>
+  writeRepoJson(root, '.playbook/memory/index.json', {
+    schemaVersion: '1.0',
+    generatedAt: '2026-11-01T00:00:00Z',
+    total_events: total,
+    by_event_type: { lane_transition: { count: total, latest_timestamp: '2026-11-01T00:00:00Z' } }
+  });
+
 export type TemporalEventSpec = {
   id: string;
   fingerprint: string;

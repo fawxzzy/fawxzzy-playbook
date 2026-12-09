@@ -13,6 +13,7 @@ import type {
 import { buildSessionReplayEvidence } from '../memory/index.js';
 import type { SessionReplayEvidence } from '../memory/types.js';
 import { decideAdmission, readCurrentMemoryPressureBand, toAdmissionKey } from '../memory/admission.js';
+import { readRepositoryEventReplaySource, summarizeRepositoryEventGroup } from './sourceRepositoryEvents.js';
 import { MEMORY_INDEX_RELATIVE_PATH, readTemporalReplaySource } from './sourceTemporal.js';
 import { compareText, sanitizeReplayText, stableReplayHash } from './text.js';
 import {
@@ -43,7 +44,12 @@ export type ReplayCandidatesArtifact = MemoryReplayResult & {
 };
 
 /** Every source the funnel reads, in a fixed order. Each reader skips and reports what it cannot read. */
-const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [readTemporalReplaySource];
+const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [readTemporalReplaySource, readRepositoryEventReplaySource];
+
+/** Group summaries for sources whose units carry no summary text of their own. */
+const GROUP_SUMMARIZERS: Partial<Record<ReplayUnit['source'], (units: ReplayUnit[]) => string>> = {
+  'repository-events': summarizeRepositoryEventGroup
+};
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const levelWeight: Record<ReplaySeverity, number> = { low: 1, medium: 3, high: 6, unknown: 2 };
@@ -127,7 +133,7 @@ const toCandidate = (cluster: ReplayCluster, priorCandidates: MemoryReplayCandid
   const ruleId = dominantValue(representative.units.flatMap((unit) => unit.ruleIds)) ?? (lead.ruleId || dominantValue(cluster.units.flatMap((unit) => unit.ruleIds)) || 'unknown-rule');
   const timestamps = cluster.units.map((unit) => unit.createdAt).filter((value): value is string => value !== null);
   const lastSeenAt = timestamps.length > 0 ? timestamps.reduce((latest, value) => (Date.parse(value) > Date.parse(latest) ? value : latest), new Date(0).toISOString()) : undefined;
-  const baseSummary = lead.summary || `${cluster.units.length} replayed memory events for fingerprint ${cluster.key}.`;
+  const baseSummary = lead.summary || GROUP_SUMMARIZERS[representative.source]?.(representative.units) || `${cluster.units.length} replayed memory events for fingerprint ${cluster.key}.`;
   const summary = cluster.sources.length > 1 ? `${baseSummary} Joined sources: ${describeSources(cluster)}.` : baseSummary;
 
   return {
