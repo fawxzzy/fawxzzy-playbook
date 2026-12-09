@@ -316,4 +316,19 @@ describe('.playbookignore pattern normalisation', () => {
     expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
     expect(isPlaybookIgnored('dist/keep.js', rules)).toBe(false);
   });
+
+  // gitignore escapes a leading `#` or `!` with a backslash; the backslash used to become `/`, so the line matched nothing.
+  it.each([
+    ['\\#notes', '#notes/a.md'],
+    ['\\#drafts/', '#drafts/a.md'],
+    ['\\#*.md', '#todo.md'],
+    ['\\!important', '!important/a.md'],
+    ['\\!keep*.txt', '!keep-me.txt']
+  ])('treats the escaped literal %s as a pattern, not a comment or negation', (line, ignoredPath) => {
+    const rules = parsePlaybookIgnoreContent(`${line}\n`);
+
+    expect(rules).toEqual([expect.objectContaining({ negated: false })]);
+    expect(isPlaybookIgnored(ignoredPath, rules)).toBe(true);
+    expect(isPlaybookIgnored('src/index.ts', rules)).toBe(false);
+  });
 });

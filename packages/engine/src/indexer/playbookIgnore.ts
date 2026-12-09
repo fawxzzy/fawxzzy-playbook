@@ -222,14 +222,21 @@ const readJsonFile = <T>(targetPath: string): T | undefined => {
 const dedupeSortedEntries = (entries: string[]): string[] =>
   Array.from(new Set(entries.filter((entry) => entry.length > 0))).sort((left, right) => left.localeCompare(right));
 
+// gitignore escapes: `\#name` and `\!name` are literal patterns, not a comment or a negation. The backslash is
+// dropped here, before the normaliser turns backslashes into `/`.
 const parsePlaybookIgnoreLines = (lines: string[]): PlaybookIgnoreRule[] =>
   lines
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'))
-    .map((line) => ({
-      negated: line.startsWith('!'),
-      pattern: normalizePlaybookIgnorePattern(line.startsWith('!') ? line.slice(1) : line)
-    }))
+    .map((line) => {
+      if (line.startsWith('\\#') || line.startsWith('\\!')) {
+        return { negated: false, pattern: normalizePlaybookIgnorePattern(line.slice(1)) };
+      }
+      return {
+        negated: line.startsWith('!'),
+        pattern: normalizePlaybookIgnorePattern(line.startsWith('!') ? line.slice(1) : line)
+      };
+    })
     .filter((entry) => entry.pattern.length > 0);
 
 const splitManagedBlock = (content: string, repoRoot: string): {
@@ -577,9 +584,11 @@ export const isPlaybookIgnored = (relativePath: string, rules: PlaybookIgnoreRul
   const candidate = toPosixPath(relativePath).replace(/^\.\//, '');
   const candidateAsDir = candidate.endsWith('/') ? candidate : `${candidate}/`;
 
+  // Negation is carried by `rule.negated`; a pattern's own leading `#` or `!` is literal (from a `\#` / `\!` escape).
+  const options = { dot: true, nocomment: true, nonegate: true };
   let ignored = false;
   for (const rule of rules) {
-    const matched = minimatch(candidate, rule.pattern, { dot: true }) || minimatch(candidateAsDir, rule.pattern, { dot: true });
+    const matched = minimatch(candidate, rule.pattern, options) || minimatch(candidateAsDir, rule.pattern, options);
     if (!matched) {
       continue;
     }
