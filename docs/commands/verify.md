@@ -42,6 +42,7 @@ pnpm playbook verify --local-only --json
 `verify` can now run a deterministic low-cost subset before the full repository gate.
 
 - `--phase preflight` currently selects only `release.version-governance`.
+- `release.version-governance` fails closed in a repo whose `docs/CHANGELOG.md` has the managed `PLAYBOOK:CHANGELOG_RELEASE_NOTES` markers: when the release plan cannot be built (for example a prerelease package version) verify fails with `release.governance.error` naming the error. In a repo without the markers it keeps passing and adds one `release-governance-skipped` warning instead.
 - `--rule <id>` restricts execution to explicit rule ids without teaching CI any workflow-local semver logic.
 - JSON output includes `phase` and `selectedRules` so `.playbook/verify-preflight.json` stays machine-auditable.
 - The full later `pnpm playbook verify --json` run remains the final merge authority.

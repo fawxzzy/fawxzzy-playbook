@@ -1,15 +1,15 @@
-import type { ReportFailure } from '../../report/types.js';
-import { verifyReleaseGovernance } from '../../release/index.js';
+import type { ReportFailure, ReportWarning } from '../../report/types.js';
+import { evaluateReleaseGovernance } from '../../release/index.js';
 
 export const verifyReleaseVersionGovernance = (
   repoRoot: string,
   options: { baseRef?: string; baseSha?: string }
-): ReportFailure[] => {
+): { failures: ReportFailure[]; warnings: ReportWarning[] } => {
   if (!options.baseRef || !options.baseSha) {
-    return [];
+    return { failures: [], warnings: [] };
   }
 
-  return verifyReleaseGovernance(repoRoot, {
+  return evaluateReleaseGovernance(repoRoot, {
     baseRef: options.baseRef,
     baseSha: options.baseSha
   });

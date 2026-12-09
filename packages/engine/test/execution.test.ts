@@ -25,6 +25,14 @@ describe('execution pipeline units', () => {
 
     const result = new RuleRunner(rules).run({ repoRoot: '.', changedFiles: [] });
     expect(result.failures.map((failure) => failure.id)).toEqual(['one.failure', 'two.failure']);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('RuleRunner collects rule warnings next to failures', () => {
+    const result = new RuleRunner([
+      { id: 'skip', description: 'skips', check: () => ({ failures: [], warnings: [{ id: 'skip.note', message: 'skipped' }] }) }
+    ]).run({ repoRoot: '.', changedFiles: [] });
+    expect(result).toEqual({ failures: [], warnings: [{ id: 'skip.note', message: 'skipped' }] });
   });
 
   it('PlanGenerator converts findings to structured tasks', () => {

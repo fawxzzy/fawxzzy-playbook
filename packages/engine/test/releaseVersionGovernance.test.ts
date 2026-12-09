@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assessReleaseSync, readVersionPolicy, verifyReleaseGovernance } from '../src/release/index.js';
+import { assessReleaseSync, evaluateReleaseGovernance, readVersionPolicy, verifyReleaseGovernance } from '../src/release/index.js';
+import { verifyRepo } from '../src/verify/index.js';
 
 const BREAKING_CHANGE_MARKER = ['BREAKING', 'CHANGE'].join(' ');
 const createdRepos: string[] = [];
@@ -97,6 +98,64 @@ describe('verifyReleaseGovernance', () => {
         evidence: expect.stringContaining('package_updates_present=true; changelog_updated=false')
       })
     ]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
+  it('fails closed with the error when a repo with managed changelog markers cannot build a release plan', () => {
+    const { repoRoot } = createRepo();
+    // A prerelease base version cannot be bumped by the plan builder, so plan creation throws.
+    writeJson(path.join(repoRoot, 'packages', 'alpha', 'package.json'), { name: '@scope/alpha', version: '1.2.3-beta.1' });
+    writeJson(path.join(repoRoot, 'packages', 'beta', 'package.json'), { name: '@scope/beta', version: '1.2.3-beta.1' });
+    run(repoRoot, 'commit', '-am', 'prerelease');
+    const baseSha = run(repoRoot, 'rev-parse', 'HEAD');
+    write(path.join(repoRoot, 'packages', 'contracts', 'src', 'new-contract.schema.json'), '{"type":"object"}\n');
+    run(repoRoot, 'add', '.');
+
+    const failures = verifyReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha });
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        id: 'release.governance.error',
+        evidence: expect.stringContaining('Unsupported version format for release plan mutation: 1.2.3-beta.1')
+      })
+    ]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
+  it('keeps passing but reports an explicit skip when a repo without managed changelog markers cannot build a plan', () => {
+    const { repoRoot, baseSha } = createRepo();
+    write(path.join(repoRoot, 'docs', 'CHANGELOG.md'), '# Changelog\n\n- Hand-written notes.\n');
+    write(path.join(repoRoot, 'packages', 'contracts', 'src', 'new-contract.schema.json'), '{"type":"object"}\n');
+    run(repoRoot, 'add', '.');
+
+    const result = evaluateReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha });
+
+    expect(result.failures).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ id: 'release-governance-skipped', message: expect.stringContaining('changelog target docs/CHANGELOG.md is unmanaged') })
+    ]);
+    expect(verifyReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha })).toEqual([]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
+  it('surfaces the skip as a verify warning without failing verify', () => {
+    const { repoRoot } = createRepo();
+    run(repoRoot, 'branch', '-M', 'main');
+    run(repoRoot, 'checkout', '-b', 'feature');
+    write(path.join(repoRoot, 'docs', 'CHANGELOG.md'), '# Changelog\n\n- Hand-written notes.\n');
+    write(path.join(repoRoot, 'packages', 'contracts', 'src', 'new-contract.schema.json'), '{"type":"object"}\n');
+    run(repoRoot, 'add', '.');
+    run(repoRoot, 'commit', '-m', 'contract without managed changelog');
+
+    const report = verifyRepo(repoRoot, { ruleIds: ['release.version-governance'] });
+
+    expect(report.failures).toEqual([]);
+    expect(report.warnings.map((warning) => warning.id)).toContain('release-governance-skipped');
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
+  it('reports no skip when the release plan builds', () => {
+    const { repoRoot, baseSha } = createRepo();
+    write(path.join(repoRoot, 'docs', 'commands', 'release.md'), '# release\nupdated\n');
+    run(repoRoot, 'add', 'docs/commands/release.md');
+
+    expect(evaluateReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha })).toEqual({ failures: [], warnings: [] });
   }, GIT_FIXTURE_TEST_TIMEOUT_MS);
 
   it('does not fail for docs-only changes', () => {

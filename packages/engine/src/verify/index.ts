@@ -83,6 +83,7 @@ export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): V
     baseSha: scmContext.diffBase.baseSha
   });
   const failures = [...configFailures, ...ruleResult.failures];
+  warnings.push(...ruleResult.warnings);
   const findingFingerprints = buildVerifyFindingFingerprints({
     baselineRef,
     findings: buildVerifyFindingObservations({ failures, warnings })
