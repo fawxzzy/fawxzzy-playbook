@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
 import { loadConfig } from '../config/load.js';
-import { validateVerifyRulesConfig } from '../config/validateVerifyRules.js';
+import { validateVerifyRulesConfig, type VerifyRuleConfigIssue } from '../config/validateVerifyRules.js';
 import { getChangedFiles } from '../git/diff.js';
 import type { VerifyReport } from '../report/types.js';
 import { loadRuleRegistry } from '../plugins/unifiedPluginRegistry.js';
@@ -20,6 +20,8 @@ export type VerifyRepoOptions = {
   baselineRef?: string;
   phase?: VerifyPhase;
   ruleIds?: string[];
+  /** Config issues the caller found (the CLI checks verify.policy.rules against its full rule registry); reported as config.invalid. */
+  configIssues?: VerifyRuleConfigIssue[];
 };
 
 const filterRulesForExecution = <T extends { id: string }>(rules: T[], options: VerifyRepoOptions): T[] => {
@@ -58,7 +60,7 @@ export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): V
   const { config: loadedConfig, warning: cfgWarning, issues: loadIssues = [] } = loadConfig(repoRoot);
   if (cfgWarning) warnings.push({ id: 'config-missing', message: cfgWarning });
   const { config, issues: ruleConfigIssues } = validateVerifyRulesConfig(loadedConfig);
-  const configIssues = [...loadIssues, ...ruleConfigIssues];
+  const configIssues = [...loadIssues, ...ruleConfigIssues, ...(options.configIssues ?? [])];
 
   const scmContext = collectScmContext(repoRoot);
   if (scmContext.diffBase.warning) warnings.push({ id: 'base-selection', message: scmContext.diffBase.warning });

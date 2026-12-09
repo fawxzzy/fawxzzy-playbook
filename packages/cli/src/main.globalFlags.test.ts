@@ -59,6 +59,33 @@ describe('cli global flags', () => {
     expect(fs.readdirSync(repo).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 
+  // An unknown policy id threw (exit 1, nothing on stdout, no --out); a top-level string config passed with exit 0.
+  it.each([
+    [{ verify: { policy: { rules: ['nope.rule'] } } }, ['verify', '--policy', '--json', '--out', 'findings.json'], 'verify.rule.config.invalid', 'nope.rule'],
+    ['strict', ['verify', '--json', '--out', 'findings.json'], 'verify.failure.config.invalid', 'the config must be an object']
+  ])('verify reports config %j as config.invalid with exit 3 and the normal JSON and --out', (config, args, findingId, text) => {
+    const repo = createTempRepo('playbook-verify-config-invalid-');
+    fs.writeFileSync(path.join(repo, 'playbook.config.json'), JSON.stringify(config), 'utf8');
+
+    const result = runCli(repo, args);
+
+    expect(result.status).toBe(3);
+    const payload = JSON.parse(result.stdout) as { findings: Array<{ id: string; level: string; message: string }> };
+    expect(payload.findings).toEqual(expect.arrayContaining([expect.objectContaining({ id: findingId, level: 'error', message: expect.stringContaining(text) })]));
+    expect(fs.existsSync(path.join(repo, 'findings.json'))).toBe(true);
+  });
+
+  it('verify --policy --format sarif --out writes SARIF for an unknown policy id and exits 3', () => {
+    const repo = createTempRepo('playbook-verify-config-sarif-');
+    fs.writeFileSync(path.join(repo, 'playbook.config.json'), JSON.stringify({ verify: { policy: { rules: ['nope.rule'] } } }), 'utf8');
+
+    const result = runCli(repo, ['verify', '--policy', '--format', 'sarif', '--out', 'verify.sarif']);
+
+    expect(result.status).toBe(3);
+    const sarif = JSON.parse(fs.readFileSync(path.join(repo, 'verify.sarif'), 'utf8')) as { runs: Array<{ results: Array<{ ruleId: string; level: string }> }> };
+    expect(sarif.runs[0]?.results).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: 'config.invalid', level: 'error' })]));
+  });
+
   it.each([['--version'], ['-V']])('%s prints the real package version', (flag) => {
     const result = runCli(process.cwd(), [flag]);
 

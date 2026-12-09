@@ -231,14 +231,37 @@ describe('runVerify policy mode', () => {
     logSpy.mockRestore();
   });
 
-  it('rejects an unknown rule id in verify.policy.rules, naming it and the valid ids', async () => {
+  // The unknown-id check threw (exit 1, no JSON, SARIF or --out); it is a config failure like any other (exit 3).
+  it('reports an unknown rule id in verify.policy.rules as config.invalid through the normal output, naming it and the valid ids', async () => {
     const { runVerify } = await import('./verify.js');
-    verifyRepo.mockReturnValue({ ok: true, summary: { failures: 0, warnings: 0 }, failures: [], warnings: [] });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    // The engine turns caller config issues into config.invalid failures (covered in the engine tests).
+    verifyRepo.mockImplementation((_cwd: string, options: { configIssues?: Array<{ key: string; message: string }> }) => {
+      const failures = (options.configIssues ?? []).map((issue) => ({ id: 'config.invalid', message: issue.message, evidence: issue.key }));
+      return { ok: failures.length === 0, summary: { failures: failures.length, warnings: 0 }, failures, warnings: [] };
+    });
     loadConfig.mockReturnValue({ config: { verify: { policy: { rules: ['requireNotesOnChange', 'notes.empty'] } } } });
+    const message = 'playbook.config.json: unknown rule id(s) in verify.policy.rules: requireNotesOnChange. Valid rule ids: notes.empty, release.version-governance, requireNotesOnChanges.';
 
-    await expect(runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true })).rejects.toThrow(
-      'playbook verify: unknown rule id(s) in verify.policy.rules: requireNotesOnChange. Valid rule ids: notes.empty, release.version-governance, requireNotesOnChanges.'
-    );
+    const exitCode = await runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true });
+
+    expect(exitCode).toBe(ExitCode.PolicyFailure);
+    expect(verifyRepo).toHaveBeenCalledWith('/repo', expect.objectContaining({ configIssues: [{ ruleId: null, key: 'verify.policy.rules', message }] }));
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.ok).toBe(false);
+    // A config failure gates policy mode, so it is an error finding, not info.
+    expect(payload.findings).toEqual([expect.objectContaining({ id: 'verify.rule.config.invalid', level: 'error', message })]);
+
+    logSpy.mockClear();
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-verify-unknown-policy-'));
+    const outFile = path.join(outDir, 'verify.sarif');
+    const sarifExit = await runVerify('/repo', { format: 'sarif', ci: true, quiet: true, explain: false, policy: true, outFile });
+    expect(sarifExit).toBe(ExitCode.PolicyFailure);
+    const sarif = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+    expect(sarif.runs[0].results).toEqual([expect.objectContaining({ ruleId: 'config.invalid', level: 'error' })]);
+    fs.rmSync(outDir, { recursive: true, force: true });
+
+    logSpy.mockRestore();
   });
 
   it('accepts registered rule ids and guidance policy ids in verify.policy.rules', async () => {

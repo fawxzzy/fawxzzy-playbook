@@ -42,6 +42,37 @@ describe('loadConfig verify section shape', () => {
     expect(Object.keys(loaded.verify).sort()).toEqual(Object.keys(defaultConfig.verify).sort());
   });
 
+  // The other merged sections (and the file itself) were still spread in unchecked: `"docs": "x"` added a "0" key,
+  // a top-level string or array passed verify with exit 0.
+  it.each([
+    ['docs', { docs: 'x' }, 'string'],
+    ['analyze', { analyze: [1] }, 'array'],
+    ['memory', { memory: 5 }, 'number'],
+    ['memory.pressurePolicy', { memory: { pressurePolicy: 'high' } }, 'string'],
+    ['memory.pressurePolicy.watermarks', { memory: { pressurePolicy: { watermarks: null } } }, 'null']
+  ])('reports a non-object %s and keeps the defaults for it', (key, config, got) => {
+    const { config: loaded, issues } = loadConfig(repoWithConfig(config));
+
+    expect(issues).toEqual([
+      { ruleId: null, key, message: `playbook.config.json: ${key} must be an object (got ${got}); Playbook uses the defaults for ${key} until this is fixed.` }
+    ]);
+    expect(loaded.docs).toEqual(defaultConfig.docs);
+    expect(loaded.analyze).toEqual(defaultConfig.analyze);
+    expect(loaded.memory).toEqual(defaultConfig.memory);
+  });
+
+  it.each([
+    ['string', 'strict'],
+    ['array', [{ verify: {} }]]
+  ])('reports a top-level %s config and uses the defaults', (got, config) => {
+    const { config: loaded, issues } = loadConfig(repoWithConfig(config));
+
+    expect(issues).toEqual([
+      { ruleId: null, key: '(top level)', message: `playbook.config.json: the config must be an object (got ${got}); Playbook uses the defaults until this is fixed.` }
+    ]);
+    expect(loaded).toEqual(defaultConfig);
+  });
+
   it('reports no issues for a well-formed verify section', () => {
     const { issues } = loadConfig(repoWithConfig({ verify: { policy: { rules: [] }, rules: { migrationsAppendOnly: [] }, local: { enabled: false } } }));
 

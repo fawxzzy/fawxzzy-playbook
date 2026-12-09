@@ -132,6 +132,24 @@ describe('validateVerifyRulesConfig', () => {
     ]);
   });
 
+  // The CLI checks verify.policy.rules against its full rule registry and used to throw; it now hands the issue to
+  // verify so it is fingerprinted, baselined and reported like every other config failure.
+  it('reports config issues passed by the caller as config.invalid failures with fingerprints', async () => {
+    loadConfig.mockReturnValue({ config: configWithRules({}) });
+    collectScmContext.mockReturnValue({ diffBase: { baseRef: 'origin/main', baseSha: 'abc123' } });
+    getChangedFiles.mockReturnValue([]);
+    getChangedFileStatuses.mockReturnValue([]);
+
+    const { verifyRepo } = await import('../src/verify/index.js');
+    const message = 'playbook.config.json: unknown rule id(s) in verify.policy.rules: nope.';
+    const report = verifyRepo(createTempRepoRoot(), { ruleIds: ['migrationsAppendOnly'], configIssues: [{ ruleId: null, key: 'verify.policy.rules', message }] });
+
+    expect(report.ok).toBe(false);
+    expect(report.failures).toEqual([
+      expect.objectContaining({ id: 'config.invalid', evidence: 'verify.policy.rules', message, findingId: expect.any(String) })
+    ]);
+  });
+
   it('accepts the default config without issues', async () => {
     const { validateVerifyRulesConfig } = await import('../src/config/validateVerifyRules.js');
     expect(validateVerifyRulesConfig(defaultConfig)).toEqual({ config: defaultConfig, issues: [] });
