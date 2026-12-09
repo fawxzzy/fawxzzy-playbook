@@ -65,8 +65,9 @@ export const createNodeContext = (options?: { cwd?: string }): ProjectContext =>
     },
     getChangedFiles: (baseSha: string) => {
       try {
-        const output = execFileSync('git', ['diff', '--name-only', `${baseSha}..HEAD`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-        return output.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => line.replace(/\\/g, '/'));
+        // -z: git would otherwise quote non-ASCII paths ("src/caf\303\251.ts"); NUL splitting keeps spaces intact.
+        const output = execFileSync('git', ['diff', '--name-only', '-z', `${baseSha}..HEAD`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        return output.split('\0').filter(Boolean);
       } catch {
         return [];
       }
