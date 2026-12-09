@@ -13,7 +13,7 @@ Runs three steps in order and stops at the first one that fails:
 
 1. `playbook release sync` (see [`release.md`](./release.md)), run by re-entering the same CLI entry with `node`.
 2. `git add -A`: **stages every change in the working tree, including unrelated and untracked files.** It does not stage by name.
-3. `git commit <args>`: the arguments after `commit` are passed through to `git commit` (for example `-m <message>`), except Playbook's own global flags, which git would reject: `--json`, `--ci`, `--explain`, `--format <value>` and `--out <value>` (also in the `--format=<value>` / `--out=<value>` form). `--quiet` is passed through, because `git commit --quiet` means the same thing. The value after a git option such as `-m` is never dropped, so `-m "--json"` still works.
+3. `git commit <args>`: the arguments after `commit` are passed through to `git commit` (for example `-m <message>`), except Playbook's own global flags, which git would reject: `--json`, `--ci`, `--explain`, `--format <value>` and `--out <value>` (also in the `--format=<value>` / `--out=<value>` form). `--quiet` is passed through, because `git commit --quiet` means the same thing. Arguments are read the way git reads them, so a git option's value is never taken for a Playbook flag: `-m "--json"`, a short cluster such as `-am "--json"`, `--message=--json` and everything after `--` (pathspecs) reach git unchanged.
 
 Notes:
 

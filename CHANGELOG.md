@@ -4,16 +4,27 @@
 
 ### WHAT
 
+- Retired or superseded patterns stay out of the legacy `patterns-promoted.json` fallback (promoted-pattern reads, convergence, `--with-memory` hits); re-running an approval whose canonical entry is gone fails with a message naming the candidate, the knowledge store and how to re-queue, and a retired or superseded entry is not re-promoted.
+- `playbook commit` reads git's arguments the way git does: a short cluster such as `-am "--json"`, `--opt=value` and everything after `--` reach git unchanged and are never read as Playbook flags; a global `--out` before `commit` is not appended to git's arguments.
+- `patterns list` also lists legacy-only promoted patterns (`legacyPromotedPatterns`) with the deprecation note.
+- `--json --out` (`deps`, `explain`, `ask`, `graph`) prints the JSON before writing the file; a failed write is reported once on stderr and exits 1, and no `.tmp` file is left behind.
+- git output is captured with the shared 64 MiB `SUBPROCESS_MAX_BUFFER` (core scm, engine diff, release, changelog collector, analyze-pr, node context); a diff git cannot produce during release governance gives `release.governance.error` (or the skip warning in an unmanaged repo).
+- `scripts/exec-runner.mjs` resolves `pnpm.cmd`/`npm.cmd` from the PATH in the env the child gets.
+- `pnpm pr:sync-metadata -- <number>` skips the leading `--`.
+- `memory replay` counts an improve proposal once per distinct source event it cites (`event:` / `memory-event:` refs); related runs and other refs never add a recurrence.
+- `scripts/playbook-cli-proxy.mjs` runs `scripts/run-playbook.mjs` with node directly instead of `pnpm playbook`.
+- `--with-memory` `memorySources` always lists `promoted-knowledge` and `memory-candidates`; `promoted-patterns` and `knowledge-candidates` appear only when those legacy files exist and carry `deprecation`. `knowledgeHits` come from `promoted-knowledge` and `memory-candidate`, plus `promoted-pattern` / `knowledge-candidate` only from those legacy files.
+- improve's JSON keys keep the word "promotion" (`doctrine_promotions`, `promotion_rationale`, `.playbook/knowledge-promotions.json`, `no_promotable_candidates`) although the stage they describe is now `proposed`.
 - Global `--format` and `--out` work before the command, before the subcommand and in `=` form (`packages/cli/src/main.ts`); every command reads its subcommand and positionals past option values through the shared `packages/cli/src/lib/positionalArgs.ts` (memory, patterns, improve approve, receipt ingest, route, session pin, story, promote, interop, lanes, workers, security, changelog and more).
 - `--out` writes the JSON document for `deps`, `explain`, `ask` and `graph` (also in text mode); `graph build --out` is accepted.
 - Release governance fails closed (`release.governance.error`) when `docs/CHANGELOG.md` has the managed markers and gives one `release-governance-skipped` warning with a stable id otherwise.
-- `verify --policy` rejects ids in `verify.policy.rules` that are not a registered verify rule or declared policy id; a non-object verify config section is dropped, defaults kept, and reported as `config.invalid`.
-- Exclude globs and `.playbookignore` patterns are normalised (`./`, leading `/`, backslashes), and `.playbookignore` is honoured by graph build, the diagram import and structure scans, workspace discovery (index topology, diagram deps) and improve opportunity analysis. Gitignore `\#` and `\!` escapes work.
+- An id in `verify.policy.rules` that is not a registered verify rule or declared policy id is a `config.invalid` finding (exit 3 under `verify --policy`, with the normal JSON, SARIF and `--out` outputs); a non-object verify, docs, analyze, memory, `memory.pressurePolicy` or watermarks section, and a top-level config that is not an object, is dropped, defaults kept, and reported as `config.invalid`.
+- Exclude globs are normalised (`./`, leading `/`, backslashes). In `.playbookignore` a leading `/` anchors the line to the repository root, `\*` and `\?` are literal characters and other backslashes are separators; the file is honoured by `.playbookignore` is honoured by graph build, the diagram import and structure scans, workspace discovery (index topology, diagram deps) and improve opportunity analysis. Gitignore `\#` and `\!` escapes work.
 - `pnpm-workspace.yaml` parsing reads only the `packages` list (block, inline or column-0 items, comments, CRLF, `!` excludes); version policy uses the same parser.
 - `index` deletes digests of modules that no longer exist, and its text output says when the system map was not written.
 - Git path lists (doctor hygiene, node `getChangedFiles`) and core scm status and renames are read from `-z` output.
 - PB012 dry run previews the real change and reports skipped when nothing would change.
-- Windows: the test runners no longer pass argument arrays with `shell:true`; new `scripts/windows-spawn.mjs` quotes cmd metacharacters for `.cmd`/`.bat` shims (exec-runner, release-fallback-proof, demo-repo-utils, playbook-cli-proxy, pack-release-fallback-asset), errors name the requested command, and command lookup reads the PATH spelling the child process gets.
+- Windows: the test runners no longer pass argument arrays with `shell:true`; new `scripts/windows-spawn.mjs` quotes cmd metacharacters for `.cmd`/`.bat` shims (exec-runner, release-fallback-proof, demo-repo-utils, pack-release-fallback-asset), errors name the requested command, and command lookup reads the PATH spelling the child process gets.
 - `upgrade` fails with "pass --to <version>" when the CLI version is unreadable; the release fallback proof treats only a registry not-found answer (E404, ETARGET, No matching version) as a package miss.
 - `playbook commit` passes no Playbook flags to git (`--json`, `--format`, `--out` and their `=` forms are filtered; a commit message such as `-m "--help"` or `-m "--json"` stays a message and no longer switches Playbook modes), and says "could not start <cmd>" when git cannot start.
 - `patterns promote` writes only `.playbook/memory/knowledge/patterns.json`; `.playbook/patterns-promoted.json` is a read-only fallback with a deprecation note.
@@ -94,11 +105,22 @@
 
 ### WHY
 
+- The fallback was deduped only against active canonical entries, so retiring a pattern brought its legacy copy back, and a rerun said only "unknown candidate id".
+- Only a standalone `-m` was recognised, so `commit -am "--json"` switched Playbook to JSON mode and git lost its message.
+- A repo promoted by v0.79.0 (legacy file only) printed "No promoted patterns yet".
+- The file was written before printing and a write error threw, so nothing was printed, the error payload was written to the same path again and the run died.
+- With Node's 1 MiB default a large diff killed git with ENOBUFS, which read as "no changes" or crashed verify.
+- A caller that put a different pnpm on the child's PATH ran the parent's pnpm.
+- `pnpm` can hand the script a literal `--`, which failed the number check and made the run a no-op.
+- improve cites one run per event, so a single observation counted twice and passed the recurrence gate alone.
+- pnpm runs the package script through cmd.exe, which expanded `%VAR%` inside a forwarded argument (`ask "%PATH%"`).
+- Legacy stores are read only as a fallback and are marked so readers can move off them.
+- Renaming the keys would break consumers that read these artifacts; the stage value, not the key names, carries the meaning.
 - `playbook --format json rules` ran a command named "json", and a flag before a subcommand or id was read as the subcommand or id (`lanes --format json start x` silently ran `status`).
 - `--out` was silently ignored by those commands.
 - Release governance passed silently when the release plan could not be built, and the skip warning's id changed with every base sha.
-- A typo in a policy rule id disabled the check without notice, and a wrong-type section was dropped silently.
-- Patterns with `./`, `/` or backslashes never matched, ignored paths showed up in graphs, diagrams, workspace lists and improve findings, and a literal `#` or `!` pattern could not be written.
+- A typo in a policy rule id disabled the check without notice (and a first fix threw, so the run gave no JSON or SARIF), and a wrong-type section was dropped silently or, for a top-level string, passed verify.
+- Patterns with `./`, `/` or backslashes never matched, `/build` also ignored `packages/a/build`, `\*` became a path separator, ignored paths showed up in graphs, diagrams, workspace lists and improve findings, and a literal `#` or `!` pattern could not be written.
 - Other keys in the workspace file were read as packages, and a valid column-0 list read as empty.
 - Outputs pointed at stale digests and at a system map that was never written.
 - Paths with spaces or non-ASCII characters were cut or quoted, renames were cut at spaces, and unstaged edits or worktree renames read as staged.
