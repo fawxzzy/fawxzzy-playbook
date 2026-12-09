@@ -1,4 +1,4 @@
-import { answerRepositoryQuestion } from '@zachariahredfield/playbook-engine';
+import { answerRepositoryQuestion, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 import { loadAskRepoContext } from '../ai/repoContext.js';
 import { getResponseModeInstruction, parseResponseMode } from '../ai/responseModes.js';
 import { ExitCode } from '../lib/cliContract.js';
@@ -35,7 +35,9 @@ const appendMemorySources = (context, sources) => {
                 if (typeof sourcePath !== 'string' || sourcePath.length === 0) {
                     continue;
                 }
-                const memoryPath = sourcePath.startsWith('.playbook/memory/') ? sourcePath : `.playbook/memory/${sourcePath.replace(/^\/+/, '')}`;
+                // Memory-event paths are relative to .playbook/memory/; other .playbook/ artifacts (for example the
+                // pattern review queue behind an approved pattern) are already repo-relative.
+                const memoryPath = sourcePath.startsWith('.playbook/') ? sourcePath : `.playbook/memory/${sourcePath.replace(/^\/+/, '')}`;
                 if (seen.has(memoryPath)) {
                     continue;
                 }
@@ -134,8 +136,10 @@ Options:
   --diff-context             Scope ask reasoning to changed files mapped through
                              .playbook/repo-index.json (requires git diff + index)
   --base <ref>               Optional git base ref used with --diff-context
-  --with-repo-context-memory Opt in to memory-aware hydration for --repo-context prompts
-  --with-diff-context-memory Opt in to memory-aware hydration for --diff-context prompts
+  --with-memory              Hydrate promoted memory from .playbook/memory/knowledge for
+                             the active context mode; reports when the store is missing
+  --with-repo-context-memory Alias for --with-memory, applied only with --repo-context prompts
+  --with-diff-context-memory Alias for --with-memory, applied only with --diff-context prompts
   --help                     Show help`);
 };
 export const runAsk = async (cwd, commandArgs, options) => {
@@ -167,6 +171,7 @@ export const runAsk = async (cwd, commandArgs, options) => {
             module: options.module,
             diffContext: options.diffContext,
             baseRef: options.base,
+            withMemory: options.withMemory ?? false,
             withRepoContextMemory: options.withRepoContextMemory ?? false,
             withDiffContextMemory: options.withDiffContextMemory ?? false
         });
@@ -208,6 +213,10 @@ export const runAsk = async (cwd, commandArgs, options) => {
                 console.log('');
                 console.log('Reason');
                 console.log(result.reason);
+            }
+            if (result.context.memory) {
+                console.log('');
+                console.log(formatPromotedMemoryReadback(result.context.memory));
             }
         }
         return ExitCode.Success;

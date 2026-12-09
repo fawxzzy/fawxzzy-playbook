@@ -70,6 +70,7 @@ Specialized fields/subqueries:
 - `doctrineHits`
 - `recentRelevantEvents`
 - `memoryKnowledge`
+- `memory`: the promoted store state for `.playbook/memory/knowledge` (`available`, `promotedEntries`, `byKind`, `reason`); a missing or empty store yields `available: false` with a `reason` instead of an empty result with no explanation.
 
 ### Governed doctrine layer
 

@@ -2,6 +2,7 @@ import { queryDependencies, queryImpact, queryRisk, queryDocsCoverage, queryRepo
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
+import { describePromotedMemoryReadback, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 const toTimeMs = (value) => {
     if (!value)
         return 0;
@@ -738,7 +739,8 @@ export const runQuery = async (cwd, commandArgs, options) => {
             knowledgeHits: query.knowledgeHits,
             doctrineHits: query.doctrineHits,
             recentRelevantEvents: query.recentRelevantEvents,
-            memoryKnowledge: query.memoryKnowledge
+            memoryKnowledge: query.memoryKnowledge,
+            memory: withMemory ? describePromotedMemoryReadback(cwd) : undefined
         };
         if (options.format === 'json') {
             emitJsonOutput({ cwd, command: 'query', payload: result, outFile: options.outFile });
@@ -746,6 +748,10 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
         if (!options.quiet) {
             printText(result.field, result.result, result.architectureRoleInference);
+            if (result.memory) {
+                console.log('');
+                console.log(formatPromotedMemoryReadback(result.memory));
+            }
         }
         return ExitCode.Success;
     }

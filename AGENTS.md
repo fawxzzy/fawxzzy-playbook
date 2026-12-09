@@ -260,7 +260,7 @@ Do not hand-edit entries inside the managed markers.
 - `deps`: Print module dependency graph from .playbook/repo-index.json
   - Example: `pnpm playbook deps workouts --json`
 - `ask`: Answer repository questions from machine-readable intelligence context
-  - Example: `pnpm playbook ask "where should a new feature live?" --repo-context --json`
+  - Example: `pnpm playbook ask "where should a new feature live?" --repo-context --with-memory --json`
 - `explain`: Explain rules, modules, or architecture from repository intelligence
   - Example: `pnpm playbook explain architecture --json`
 - `route`: Classify tasks and emit deterministic proposal-only execution plans for task-specific routing decisions
@@ -345,7 +345,7 @@ Do not hand-edit entries inside the managed markers.
 | `graph` | `pnpm playbook graph --json` |
 | `query` | `pnpm playbook query modules --json` |
 | `deps` | `pnpm playbook deps workouts --json` |
-| `ask` | `pnpm playbook ask "where should a new feature live?" --repo-context --json` |
+| `ask` | `pnpm playbook ask "where should a new feature live?" --repo-context --with-memory --json` |
 | `explain` | `pnpm playbook explain architecture --json` |
 | `receipt` | `pnpm playbook receipt ingest execution-results.json --json` |
 | `route` | `pnpm playbook route "summarize current repo state" --json` |

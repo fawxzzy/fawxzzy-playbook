@@ -110,7 +110,7 @@
       "productFacing": true,
       "machineReadable": true,
       "questionBounded": true,
-      "example": "pnpm playbook ask \"where should a new feature live?\" --repo-context --json"
+      "example": "pnpm playbook ask \"where should a new feature live?\" --repo-context --with-memory --json"
     },
     {
       "name": "audit",
