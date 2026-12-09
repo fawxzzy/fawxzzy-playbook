@@ -86,7 +86,7 @@ node scripts/validate-roadmap-contract.mjs --ci --enforce-pr-feature-id
 
 The reusable Playbook CI action (`.github/actions/playbook-ci`) runs this check on every `ci` run, `pull_request` or `push`. A roadmap `feature_id` in the PR title or body satisfies it; otherwise `.playbook/pr-metadata.json` (`featureIds`) is accepted with a warning, and with neither the check fails. Outside `pull_request` events there is no PR title or body, so only `.playbook/pr-metadata.json` can satisfy it. GitHub is an optional provider transport here, not the source of verification truth.
 
-Optional sync surface: run `pnpm pr:sync-metadata` to project `.playbook/pr-metadata.json` into GitHub PR title/body when token permissions allow. The sync helper degrades with warnings and is not required for validator success.
+Optional sync surface: run `pnpm pr:sync-metadata <pr-number>` to project `.playbook/pr-metadata.json` into that GitHub PR's title/body when token permissions allow. The PR number is required, so metadata left over from an earlier branch never overwrites the current branch's PR. The sync helper degrades with warnings and is not required for validator success.
 
 For retrieval review outcome changes, verify both queue and receipt seams stay deterministic:
 

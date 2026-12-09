@@ -10,6 +10,14 @@ const warn = (message) => {
   console.warn(`sync-pr-metadata: warning: ${message}`);
 };
 
+// The PR must be named: `gh pr edit` with no number edits the current branch's PR, and committed metadata
+// left over from an earlier branch would overwrite that PR's title and body.
+const prNumber = process.argv[2];
+if (!prNumber || !/^[1-9][0-9]*$/.test(prNumber)) {
+  warn('pass the PR number to update (pnpm pr:sync-metadata <number>); nothing synced');
+  process.exit(0);
+}
+
 if (!fs.existsSync(metadataPath)) {
   warn(`missing ${path.relative(repoRoot, metadataPath)}; nothing to sync`);
   process.exit(0);
@@ -39,13 +47,13 @@ if (!suggestedTitle || !snippet) {
 }
 
 try {
-  execFileSync('gh', ['pr', 'edit', '--title', suggestedTitle, '--body', snippet], {
+  execFileSync('gh', ['pr', 'edit', prNumber, '--title', suggestedTitle, '--body', snippet], {
     cwd: repoRoot,
     stdio: 'inherit'
   });
-  console.log('sync-pr-metadata: updated PR title/body from .playbook/pr-metadata.json');
+  console.log(`sync-pr-metadata: updated PR #${prNumber} title/body from .playbook/pr-metadata.json`);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  warn(`unable to update PR metadata via gh CLI (${message}); continuing without failure`);
+  warn(`unable to update PR #${prNumber} metadata via gh CLI (${message}); continuing without failure`);
   process.exit(0);
 }
