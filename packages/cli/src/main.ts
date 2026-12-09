@@ -16,9 +16,17 @@ const parseOptionValue = (allArgs: string[], name: string): string | undefined =
 
 const stripped = stripGlobalRepoOption(rawArgs);
 const repo = stripped.repo;
+// Global options whose next argument is a value, not the command name (`--format json rules`).
+const GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
+const findCommandIndex = (list: string[]): number =>
+  list.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_OPTIONS.has(list[index - 1])));
+// Commands whose arguments go to another program as-is (`commit -m "--out=x"` is a message, not an option).
+const PASS_THROUGH_COMMANDS = new Set(['commit']);
+const rawCommandIndex = findCommandIndex(stripped.args);
+const passThroughFrom = rawCommandIndex >= 0 && PASS_THROUGH_COMMANDS.has(stripped.args[rawCommandIndex]) ? rawCommandIndex : stripped.args.length;
 // Command parsers read `--format X` / `--out X` as two arguments; split the documented `--format=json` form.
-const args = stripped.args.flatMap((arg) => {
-  const match = /^(--format|--out)=(.*)$/.exec(arg);
+const args = stripped.args.flatMap((arg, index) => {
+  const match = index <= passThroughFrom ? /^(--format|--out)=(.*)$/.exec(arg) : null;
   return match ? [match[1], match[2]] : [arg];
 });
 
@@ -30,9 +38,7 @@ const formatFromArgs = (allArgs: string[]): 'text' | 'json' => {
   return format === 'json' ? 'json' : 'text';
 };
 
-// Global options whose next argument is a value, not the command name (`--format json rules`).
-const GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
-const commandIndex = args.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_OPTIONS.has(args[index - 1])));
+const commandIndex = findCommandIndex(args);
 const commandArg = commandIndex >= 0 ? args[commandIndex] : undefined;
 const command = commandArg ?? '';
 // Commands read --out from their own arguments; carry a global --out given before the command along.

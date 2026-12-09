@@ -115,6 +115,23 @@ describe('cli global flags', () => {
     (check as (value: Record<string, unknown>) => void)(json);
   });
 
+  it('leaves an `--out=` / `--format=` value after a pass-through command alone (commit -m "--out=x")', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-commit-passthrough-');
+    git(repo, ['init', '-q']);
+    git(repo, ['config', 'user.email', 'bot@example.com']);
+    git(repo, ['config', 'user.name', 'Playbook Bot']);
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'chore: initial']);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n', 'utf8');
+
+    const result = runCli(repo, ['commit', '-m', '--out=x', '--format=json']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(git(repo, ['log', '-1', '--format=%s'])).toBe('--out=x');
+    expect(git(repo, ['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/)).toContain('feature.txt');
+  });
+
   it('honours a global --out given before the command (--json --out file index)', { timeout: 60000 }, () => {
     const repo = createTempRepo('playbook-out-before-command-');
     const outFile = path.join(repo, 'out', 'index.json');

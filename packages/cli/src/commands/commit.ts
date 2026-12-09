@@ -33,6 +33,8 @@ export const toGitCommitArgs = (commitArgs: string[]): string[] => {
       index += 1;
     } else if (PLAYBOOK_GLOBAL_VALUE_OPTIONS.has(arg)) {
       index += 1;
+    } else if (/^(--format|--out)=/.test(arg)) {
+      continue;
     } else if (!PLAYBOOK_GLOBAL_FLAGS.has(arg)) {
       gitArgs.push(arg);
     }
