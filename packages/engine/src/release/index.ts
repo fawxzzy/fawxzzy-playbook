@@ -239,7 +239,9 @@ const buildChangelogTask = (
     .slice()
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((pkg) => `- ${pkg.name}: ${pkg.baseVersion} -> ${pkg.nextVersion}${pkg.versionGroup ? ` (${pkg.versionGroup})` : ''}`);
-  const existingBodyLines = existingBody.length > 0 ? existingBody.split('\n') : [];
+  // A CRLF checkout (core.autocrlf) must neither defeat the header match nor get LF lines written into it.
+  const eol = current.includes('\r\n') ? '\r\n' : '\n';
+  const existingBodyLines = existingBody.length > 0 ? existingBody.split(/\r?\n/u) : [];
   const existingHeader = existingBodyLines[0];
   const matchingHeader = existingHeader?.startsWith(`## ${releaseLabel} - `)
     && /^## .+ - \d{4}-\d{2}-\d{2}$/u.test(existingHeader)
@@ -254,7 +256,7 @@ const buildChangelogTask = (
   const contentParts = alreadyAtTop
     ? [CHANGELOG_START_MARKER, existingBody, CHANGELOG_END_MARKER]
     : [CHANGELOG_START_MARKER, ...entryLines, ...(existingBody ? ['', existingBody] : []), CHANGELOG_END_MARKER];
-  const content = contentParts.join('\n');
+  const content = contentParts.join(eol);
 
   return {
     id: buildReleaseTaskId(['release-changelog', generatedAt.slice(0, 10), releaseLabel || recommendedBump]),
@@ -304,6 +306,30 @@ const listWorkspacePackageJsonPaths = (repoRoot: string): string[] => {
     .sort((left, right) => left.localeCompare(right));
 };
 
+const describeJsonType = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+// The policy file is hand-written JSON: a wrong-type value (a string where a list belongs) used to be iterated
+// character by character and silently drop lockstep enforcement, so reject it by key instead.
+const assertVersionPolicyShape = (parsed: unknown): void => {
+  const fail = (key: string, expected: string, value: unknown): never => {
+    throw new Error(`${VERSION_POLICY_PATH}: ${key} must be ${expected} (got ${describeJsonType(value)}).`);
+  };
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) fail('the policy', 'an object', parsed);
+  const policy = parsed as Record<string, unknown>;
+  if (policy.breakingChangeMarkers !== undefined && !isStringArray(policy.breakingChangeMarkers)) {
+    fail('breakingChangeMarkers', 'an array of strings', policy.breakingChangeMarkers);
+  }
+  if (policy.versionGroups === undefined) return;
+  if (!Array.isArray(policy.versionGroups)) fail('versionGroups', 'an array', policy.versionGroups);
+  (policy.versionGroups as unknown[]).forEach((group, index) => {
+    if (group === null || typeof group !== 'object' || Array.isArray(group)) fail(`versionGroups[${index}]`, 'an object', group);
+    const entry = group as Record<string, unknown>;
+    if (typeof entry.name !== 'string') fail(`versionGroups[${index}].name`, 'a string', entry.name);
+    if (!isStringArray(entry.packages)) fail(`versionGroups[${index}].packages`, 'an array of strings', entry.packages);
+  });
+};
+
 export const readVersionPolicy = (repoRoot: string): VersionPolicy => {
   const absolutePath = path.join(repoRoot, VERSION_POLICY_PATH);
   if (!fs.existsSync(absolutePath)) {
@@ -316,6 +342,7 @@ export const readVersionPolicy = (repoRoot: string): VersionPolicy => {
   }
 
   const parsed = readJson<VersionPolicy>(absolutePath);
+  assertVersionPolicyShape(parsed);
   return {
     schemaVersion: '1.0',
     kind: 'playbook-version-policy',
@@ -367,22 +394,25 @@ const readPackageVersionAtGitRef = (repoRoot: string, gitRef: string, packagePat
 };
 
 export const readChangedFiles = (repoRoot: string, baseSha: string): Array<{ path: string; status: string }> => {
-  const output = execFileSync('git', ['diff', '--name-status', '--find-renames', baseSha, '--'], {
+  // -z: unquoted non-ASCII paths and no whitespace splitting, so "src/my file.ts" is not truncated to "file.ts".
+  const output = execFileSync('git', ['diff', '-z', '--name-status', '--find-renames', baseSha, '--'], {
     cwd: repoRoot,
     encoding: 'utf8'
   });
 
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [status, ...rest] = line.split(/\s+/u);
-      const filePath = rest.at(-1);
-      return filePath ? { path: filePath, status } : null;
-    })
-    .filter((value): value is { path: string; status: string } => value !== null)
-    .sort((left, right) => left.path.localeCompare(right.path));
+  const tokens = output.split('\0');
+  const changes: Array<{ path: string; status: string }> = [];
+  for (let index = 0; index < tokens.length; ) {
+    const status = tokens[index++];
+    if (!status) continue;
+    // Renames and copies carry two paths (old, new); the new path is the changed file.
+    const pathCount = status.startsWith('R') || status.startsWith('C') ? 2 : 1;
+    const filePath = tokens[index + pathCount - 1];
+    index += pathCount;
+    if (filePath) changes.push({ path: filePath, status });
+  }
+
+  return changes.sort((left, right) => left.path.localeCompare(right.path));
 };
 
 const readFileText = (repoRoot: string, relativePath: string): string => {
@@ -660,6 +690,8 @@ const detectVersionBump = (previousVersion: string | null, currentVersion: strin
   return 'none';
 };
 
+const normalizeEol = (value: string): string => value.replace(/\r\n/gu, '\n');
+
 const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean => {
   const current = readFileText(repoRoot, CHANGELOG_PATH);
   if (!current) {
@@ -667,7 +699,8 @@ const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean =
   }
   try {
     const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return previous !== current;
+    // The blob is LF while a core.autocrlf working copy is CRLF: compare content, not line endings.
+    return normalizeEol(previous) !== normalizeEol(current);
   } catch {
     return true;
   }
@@ -730,7 +763,7 @@ export const detectReleasePlanDrift = (repoRoot: string, plan: ReleasePlan): Rel
       const current = fs.readFileSync(absolutePath, 'utf8');
       const currentBlock = extractManagedChangelogBlock(current);
       const expectedBlock = extractManagedChangelogBlock(task.write.content);
-      if (!currentBlock || !expectedBlock || currentBlock !== expectedBlock) {
+      if (!currentBlock || !expectedBlock || normalizeEol(currentBlock) !== normalizeEol(expectedBlock)) {
         drifts.push({
           taskId: task.id,
           file: task.file,

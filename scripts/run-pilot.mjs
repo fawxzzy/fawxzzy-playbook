@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const rawArgs = process.argv.slice(2);
 const args = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
@@ -12,8 +13,10 @@ if (!targetRepo) {
   process.exit(1);
 }
 
-const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-const result = spawnSync(pnpmBin, ['playbook', 'pilot', '--repo', targetRepo, ...passthroughArgs], {
+// Same as `pnpm playbook` (root script = node scripts/run-playbook.mjs), without spawning the pnpm.cmd shim:
+// Node >=20.12 refuses to spawn a .cmd without a shell on Windows (EINVAL).
+const runPlaybookScript = fileURLToPath(new URL('./run-playbook.mjs', import.meta.url));
+const result = spawnSync(process.execPath, [runPlaybookScript, 'pilot', '--repo', targetRepo, ...passthroughArgs], {
   stdio: 'inherit'
 });
 
@@ -21,4 +24,5 @@ if (typeof result.status === 'number') {
   process.exit(result.status);
 }
 
+if (result.error) console.error(result.error.message);
 process.exit(1);

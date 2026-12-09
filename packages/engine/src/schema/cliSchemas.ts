@@ -121,6 +121,31 @@ const knowledgeInspectionSummarySchema: JsonSchema = {
   }
 };
 
+const AI_CONTEXT_KNOWLEDGE_KIND_STATE: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['artifact', 'present', 'readable', 'entries', 'active'],
+  properties: {
+    artifact: { type: 'string' },
+    present: { type: 'boolean' },
+    readable: { type: 'boolean' },
+    entries: { type: 'integer', minimum: 0 },
+    active: { type: 'integer', minimum: 0 }
+  }
+};
+
+const AI_CONTEXT_PENDING_CANDIDATE_STATE: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['artifact', 'present', 'readable', 'count'],
+  properties: {
+    artifact: { type: 'string' },
+    present: { type: 'boolean' },
+    readable: { type: 'boolean' },
+    count: { type: 'integer', minimum: 0 }
+  }
+};
+
 
 const riskAwareContextSchema: JsonSchema = {
   anyOf: [
@@ -2695,6 +2720,7 @@ const cliSchemas: Record<CliSchemaCommand, JsonSchema> = {
       'operatingLadder',
       'productCommands',
       'riskAwareContext',
+      'memoryState',
       'guidance'
     ],
     properties: {
@@ -2791,6 +2817,42 @@ const cliSchemas: Record<CliSchemaCommand, JsonSchema> = {
         }
       },
       riskAwareContext: riskAwareContextSchema,
+      memoryState: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['promotedKnowledge', 'pendingCandidates'],
+        properties: {
+          promotedKnowledge: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['store', 'totalActive', 'byKind'],
+            properties: {
+              store: { const: '.playbook/memory/knowledge' },
+              totalActive: { type: 'integer', minimum: 0 },
+              byKind: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['decision', 'pattern', 'failure_mode', 'invariant'],
+                properties: {
+                  decision: AI_CONTEXT_KNOWLEDGE_KIND_STATE,
+                  pattern: AI_CONTEXT_KNOWLEDGE_KIND_STATE,
+                  failure_mode: AI_CONTEXT_KNOWLEDGE_KIND_STATE,
+                  invariant: AI_CONTEXT_KNOWLEDGE_KIND_STATE
+                }
+              }
+            }
+          },
+          pendingCandidates: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['memoryReplay', 'patternReview'],
+            properties: {
+              memoryReplay: AI_CONTEXT_PENDING_CANDIDATE_STATE,
+              patternReview: AI_CONTEXT_PENDING_CANDIDATE_STATE
+            }
+          }
+        }
+      },
       guidance: {
         type: 'object',
         additionalProperties: false,

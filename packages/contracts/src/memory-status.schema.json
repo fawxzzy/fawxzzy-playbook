@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://playbook.dev/schemas/memory-status.schema.json",
+  "title": "PlaybookMemoryStatus",
+  "description": "Read-only summary of the memory loop emitted by `playbook memory status --json`: collected events, note lessons, replay candidates, human-promoted knowledge, and the last replay time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "command", "events", "noteLessons", "candidates", "knowledge", "lastReplay"],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "countMap": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } }
+  },
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "kind": { "const": "playbook-memory-status" },
+    "command": { "const": "memory-status" },
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "temporal"],
+      "properties": {
+        "repository": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["total", "byType", "unreadable"],
+          "properties": {
+            "total": { "$ref": "#/$defs/count" },
+            "byType": { "$ref": "#/$defs/countMap" },
+            "unreadable": { "$ref": "#/$defs/count" }
+          }
+        },
+        "temporal": { "$ref": "#/$defs/count" }
+      }
+    },
+    "noteLessons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "lessons", "ignored"],
+      "properties": {
+        "files": { "$ref": "#/$defs/count" },
+        "lessons": { "$ref": "#/$defs/count" },
+        "ignored": { "$ref": "#/$defs/count" }
+      }
+    },
+    "candidates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "present", "total", "byKind", "bySource"],
+      "properties": {
+        "path": { "const": ".playbook/memory/candidates.json" },
+        "present": { "type": "boolean" },
+        "total": { "$ref": "#/$defs/count" },
+        "byKind": { "$ref": "#/$defs/countMap" },
+        "bySource": { "$ref": "#/$defs/countMap" }
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "byKind", "byStatus"],
+      "properties": {
+        "total": { "$ref": "#/$defs/count" },
+        "byKind": { "$ref": "#/$defs/countMap" },
+        "byStatus": { "$ref": "#/$defs/countMap" }
+      }
+    },
+    "lastReplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "at"],
+      "properties": {
+        "path": { "const": ".playbook/memory/replay-candidates.json" },
+        "at": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

@@ -46,16 +46,16 @@ jobs:
       - name: Test
         run: pnpm -r test
 
-      - name: Publish @fawxzzy/playbook-core
+      - name: Publish @zachariahredfield/playbook-core
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         working-directory: packages/core
         run: |
           if [ "${SKIP_NPM_PUBLISH}" = "true" ]; then
-            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-core."
+            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @zachariahredfield/playbook-core."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-core"
+          package_name="@zachariahredfield/playbook-core"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."
@@ -69,16 +69,16 @@ jobs:
             echo "::warning::${package_name}@${package_version} publish failed (exit ${publish_exit}). Fallback tarball upload will continue."
           fi
 
-      - name: Publish @fawxzzy/playbook-node
+      - name: Publish @zachariahredfield/playbook-node
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         working-directory: packages/node
         run: |
           if [ "${SKIP_NPM_PUBLISH}" = "true" ]; then
-            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-node."
+            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @zachariahredfield/playbook-node."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-node"
+          package_name="@zachariahredfield/playbook-node"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."
@@ -92,16 +92,16 @@ jobs:
             echo "::warning::${package_name}@${package_version} publish failed (exit ${publish_exit}). Fallback tarball upload will continue."
           fi
 
-      - name: Publish @fawxzzy/playbook-engine
+      - name: Publish @zachariahredfield/playbook-engine
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         working-directory: packages/engine
         run: |
           if [ "${SKIP_NPM_PUBLISH}" = "true" ]; then
-            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-engine."
+            echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @zachariahredfield/playbook-engine."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-engine"
+          package_name="@zachariahredfield/playbook-engine"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."

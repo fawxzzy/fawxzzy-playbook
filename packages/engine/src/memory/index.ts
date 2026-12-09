@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { MemoryEvent, MemoryEventInput, MemoryIndex, MemoryIndexEntry, MemoryScope, SessionReplayEvidence, SessionReplayEvidenceInput } from './types.js';
 import { MEMORY_SCHEMA_VERSION, SESSION_REPLAY_EVIDENCE_KIND, TEMPORAL_MEMORY_INDEX_KIND } from './types.js';
 import { decideAdmission, isLowSignalMemoryInput, readCurrentMemoryPressureBand, toAdmissionKey, writeAdmissionRollup } from './admission.js';
+import { REPOSITORY_INDEX_KEYS, pickIndexKeys, readSharedIndexRecord } from './sharedIndex.js';
 
 const MEMORY_DIR = ['.playbook', 'memory'] as const;
 const EVENTS_DIR = [...MEMORY_DIR, 'events'] as const;
@@ -194,7 +195,10 @@ const rebuildLookups = (entries: MemoryIndexEntry[]) => {
 const writeMemoryIndex = (repoRoot: string, index: MemoryIndex): void => {
   const events = [...index.events].sort((left, right) => `${left.relativePath}:${left.eventId}`.localeCompare(`${right.relativePath}:${right.eventId}`));
   const lookups = rebuildLookups(events);
-  writeDeterministicJson(path.join(repoRoot, INDEX_RELATIVE_PATH), {
+  const indexPath = path.join(repoRoot, INDEX_RELATIVE_PATH);
+  const repositoryKeys = pickIndexKeys(readSharedIndexRecord(indexPath), REPOSITORY_INDEX_KEYS);
+  writeDeterministicJson(indexPath, {
+    ...repositoryKeys,
     schemaVersion: MEMORY_SCHEMA_VERSION,
     kind: TEMPORAL_MEMORY_INDEX_KIND,
     generatedAt: index.generatedAt,

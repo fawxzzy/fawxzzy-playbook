@@ -273,6 +273,8 @@ export type {
 } from './schema/patternKnowledgeGraph.js';
 export { answerRepositoryQuestion } from './ask/askEngine.js';
 export type { AskEngineResult } from './ask/askEngine.js';
+export { describePromotedMemoryReadback, formatPromotedMemoryReadback } from './ask/promotedMemoryReadback.js';
+export type { PromotedMemoryReadback } from './ask/promotedMemoryReadback.js';
 export { resolveDiffAskContext } from './ask/diffContext.js';
 export type { DiffAskContext } from './ask/diffContext.js';
 export { generateKnowledgeCandidatesDraft } from './learn/draft.js';
@@ -342,6 +344,8 @@ export type {
 } from './observer/snapshot.js';
 export { replayMemoryToCandidates, buildReplayCandidatesArtifact, MEMORY_CANDIDATES_RELATIVE_PATH, REPLAY_CANDIDATES_RELATIVE_PATH } from './memory/replay.js';
 export type { ReplayCandidatesArtifact } from './memory/replay.js';
+export { buildMemoryStatus } from './memory/status.js';
+export type { MemoryStatus } from './memory/status.js';
 export { consolidateReplayCandidates, buildConsolidationCandidatesArtifact, writeConsolidationCandidatesArtifact, CONSOLIDATION_CANDIDATES_RELATIVE_PATH } from './consolidation/candidates.js';
 export type { ConsolidationCandidatesArtifact, ConsolidationCandidate } from './consolidation/candidates.js';
 export {
@@ -856,6 +860,9 @@ export {
   promotePatternCandidate,
   readPatternReviewDecisions,
   PATTERN_REVIEW_DECISIONS_RELATIVE_PATH,
+  PATTERN_REVIEW_QUEUE_RELATIVE_PATH,
+  PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH,
+  findCanonicalPatternKnowledge,
   scorePatternCandidate
 } from './compaction/index.js';
 export type {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RepositoryIndex } from '../indexer/repoIndexer.js';
+import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
 import { resolveRepositoryTarget } from '../intelligence/targetResolver.js';
 
 export type DocsCoverageModuleResult = {
@@ -49,6 +50,7 @@ const collectMarkdownFiles = (projectRoot: string): string[] => {
   const docsRoot = path.join(projectRoot, DOCS_DIR_RELATIVE_PATH);
 
   if (fs.existsSync(docsRoot)) {
+    const ignoreRules = parsePlaybookIgnore(projectRoot);
     const stack = [docsRoot];
     while (stack.length > 0) {
       const current = stack.pop();
@@ -58,13 +60,17 @@ const collectMarkdownFiles = (projectRoot: string): string[] => {
 
       for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
         const child = path.join(current, entry.name);
+        const relative = path.relative(projectRoot, child).split(path.sep).join('/');
+        if ((entry.isDirectory() && entry.name === 'node_modules') || isPlaybookIgnored(relative, ignoreRules)) {
+          continue;
+        }
         if (entry.isDirectory()) {
           stack.push(child);
           continue;
         }
 
         if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-          files.add(path.relative(projectRoot, child).split(path.sep).join('/'));
+          files.add(relative);
         }
       }
     }

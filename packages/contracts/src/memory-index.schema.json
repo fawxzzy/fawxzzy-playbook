@@ -48,6 +48,25 @@
       "type": "object",
       "propertyNames": { "minLength": 1 },
       "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+    },
+    "total_events": {
+      "description": "Repository event log counter, owned by the repository event writer and preserved by the temporal writer (same file).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "by_event_type": {
+      "description": "Repository event counts by event_type, owned by the repository event writer and preserved by the temporal writer (same file).",
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["count", "latest_timestamp"],
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "latest_timestamp": { "type": ["string", "null"] }
+        }
+      }
     }
   }
 }

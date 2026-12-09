@@ -21,11 +21,8 @@ const NPX_COMMAND = resolveCommand('npx');
 const CURL_COMMAND = resolveCommand('curl');
 const TAR_COMMAND = resolveCommand('tar');
 const WINDOWS_SHELL = process.env.ComSpec || 'cmd.exe';
-
-const quoteWindowsCommandArg = (arg) => {
-  if (/^[A-Za-z0-9_./:@=-]+$/.test(arg)) return arg;
-  return `"${String(arg).replace(/"/g, '\"')}"`;
-};
+// `--no-install`: never let npx download the unrelated public `playbook` package when the fallback install is missing.
+export const CONSUMER_PLAYBOOK_NPX_ARGS = ['--no-install', 'playbook'];
 
 export const createSpawnInvocation = (cmd, args, platform = process.platform) => {
   if (platform !== 'win32') return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
@@ -35,10 +32,10 @@ export const createSpawnInvocation = (cmd, args, platform = process.platform) =>
     return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
   }
 
-  const commandString = [cmd, ...args].map(quoteWindowsCommandArg).join(' ');
+  // Separate argv entries: Node quotes each one for cmd. A pre-quoted single string gets its quotes escaped as \" and npm sees them literally.
   return {
     spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', commandString],
+    spawnArgs: ['/d', '/s', '/c', cmd, ...args],
     command: `${cmd} ${args.join(' ')}`.trim()
   };
 };
@@ -303,19 +300,19 @@ const main = async () => {
     };
     const index = {
       name: 'consumer prerequisite: index',
-      ...run(NPX_COMMAND, ['playbook', 'index', '--json'], consumerRepo)
+      ...run(NPX_COMMAND, [...CONSUMER_PLAYBOOK_NPX_ARGS, 'index', '--json'], consumerRepo)
     };
     const verify = {
       name: 'consumer canonical ladder: verify',
-      ...run(NPX_COMMAND, ['playbook', 'verify', '--json'], consumerRepo)
+      ...run(NPX_COMMAND, [...CONSUMER_PLAYBOOK_NPX_ARGS, 'verify', '--json'], consumerRepo)
     };
     const plan = {
       name: 'consumer canonical ladder: plan',
-      ...run(NPX_COMMAND, ['playbook', 'plan', '--json', '--out', '.playbook/plan.json'], consumerRepo)
+      ...run(NPX_COMMAND, [...CONSUMER_PLAYBOOK_NPX_ARGS, 'plan', '--json', '--out', '.playbook/plan.json'], consumerRepo)
     };
     const apply = {
       name: 'consumer canonical ladder: apply',
-      ...run(NPX_COMMAND, ['playbook', 'apply', '--from-plan', '.playbook/plan.json', '--json'], consumerRepo)
+      ...run(NPX_COMMAND, [...CONSUMER_PLAYBOOK_NPX_ARGS, 'apply', '--from-plan', '.playbook/plan.json', '--json'], consumerRepo)
     };
 
     checks.push(install, packageMiss, fallbackInstall, index, verify, plan, apply);
@@ -324,16 +321,16 @@ const main = async () => {
       {
         path: '.playbook/repo-graph.json',
         producerKey: 'index',
-        producerCommand: 'npx playbook index --json',
-        remediation: 'Run "npx playbook index --json" in the consumer repository before rerunning fallback proof.',
+        producerCommand: 'npx --no-install playbook index --json',
+        remediation: 'Run "npx --no-install playbook index --json" in the consumer repository before rerunning fallback proof.',
         severity: 'setup_precondition_fail',
         schema: { kind: 'repo-graph' }
       },
       {
         path: '.playbook/plan.json',
         producerKey: 'plan',
-        producerCommand: 'npx playbook plan --json',
-        remediation: 'Run "npx playbook verify --json" then "npx playbook plan --json" in the consumer repository before rerunning fallback proof.',
+        producerCommand: 'npx --no-install playbook plan --json',
+        remediation: 'Run "npx --no-install playbook verify --json" then "npx --no-install playbook plan --json" in the consumer repository before rerunning fallback proof.',
         severity: 'hard_fail',
         schema: { kind: 'plan' }
       }

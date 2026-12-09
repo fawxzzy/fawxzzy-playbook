@@ -74,7 +74,7 @@ Pattern: **Compact Doctrine Through Reviewed Transitions** - promote, supersede,
 
 ## Retrieval guidance
 
-Memory-aware retrieval (shipped, opt-in: `--with-memory` on `query` and `explain`, `--with-repo-context-memory` on `ask --repo-context`; see `docs/commands/query.md`) composes:
+Memory-aware retrieval (shipped, opt-in: `--with-memory` on `query`, `explain` and `ask`, with `--with-repo-context-memory` / `--with-diff-context-memory` kept as `ask` aliases; each reports the promoted store state in a `memory` block with `available` and `reason`; see `docs/commands/query.md` and `docs/commands/ask.md`) composes:
 
 1. structural context from `.playbook/repo-index.json` + `.playbook/repo-graph.json`
 2. relevant episodic events from `.playbook/memory/index.json`

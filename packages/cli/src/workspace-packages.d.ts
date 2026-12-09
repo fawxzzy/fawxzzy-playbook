@@ -83,7 +83,9 @@ declare module "@zachariahredfield/playbook-engine" {
   export const extractDoctrineFromSummary: (...args: any[]) => any;
   export const readDoctrineExtractionInput: (...args: any[]) => any;
   export type DoctrineExtractionResult = any;
+  export const captureMemoryEvent: (...args: any[]) => any;
   export const replayMemoryToCandidates: (...args: any[]) => any;
+  export const buildMemoryStatus: (...args: any[]) => any;
   export const lookupMemoryEventTimeline: (...args: any[]) => any[];
   export const lookupMemoryCandidateKnowledge: (...args: any[]) => any[];
   export const lookupPromotedMemoryKnowledge: (...args: any[]) => any[];
@@ -432,6 +434,16 @@ declare module "@zachariahredfield/playbook-engine" {
   };
   export type RepositoryModule = any;
   export const answerRepositoryQuestion: (...args: any[]) => any;
+  export type PromotedMemoryReadback = {
+    requested: true;
+    available: boolean;
+    store: string;
+    promotedEntries: number;
+    byKind: Record<'decision' | 'pattern' | 'failure_mode' | 'invariant', number>;
+    reason: string | null;
+  };
+  export const describePromotedMemoryReadback: (projectRoot: string) => PromotedMemoryReadback;
+  export const formatPromotedMemoryReadback: (readback: PromotedMemoryReadback) => string;
   export const queryPatterns: (...args: any[]) => any;
   export const loadValidatedCsiaFramework: (...args: any[]) => { artifact: any; sourcePathForOutput: string };
   export const DEFAULT_CSIA_SOURCE: string;
@@ -445,6 +457,7 @@ declare module "@zachariahredfield/playbook-engine" {
   export const listOrchestrationExecutionRuns: (...args: any[]) => any;
   export const readOrchestrationExecutionRun: (...args: any[]) => any;
   export const promotePatternCandidate: (...args: any[]) => any;
+  export const findCanonicalPatternKnowledge: (...args: any[]) => { artifactPath: string; knowledgeId: string } | null;
   export const scorePatternGraph: (...args: any[]) => any;
   export const listTopPatterns: (...args: any[]) => any[];
   export const computePatternFitness: (...args: any[]) => any;

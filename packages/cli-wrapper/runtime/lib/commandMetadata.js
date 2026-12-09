@@ -412,7 +412,7 @@ export const commandMetadata = [
         onboardingPriority: 12,
         canonicalSequence: 12,
         productFacing: true,
-        exampleArgs: "ignore suggest --repo ../target-repo --json",
+        exampleArgs: "--repo ../target-repo ignore suggest --json",
         machineReadable: true,
     },
     {
@@ -516,7 +516,7 @@ export const commandMetadata = [
         onboardingPriority: 7,
         canonicalSequence: 7,
         productFacing: true,
-        exampleArgs: 'ask "where should a new feature live?" --repo-context --json',
+        exampleArgs: 'ask "where should a new feature live?" --repo-context --with-memory --json',
         machineReadable: true,
         questionBounded: true,
     },
@@ -691,7 +691,7 @@ export const commandMetadata = [
     },
     {
         name: "memory",
-        description: "Inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion",
+        description: "Replay, inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion",
         category: "Utility",
         role: "utility",
         lifecycle: "utility",

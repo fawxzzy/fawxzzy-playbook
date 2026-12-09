@@ -201,13 +201,17 @@ const collectMemoryDiagnostics = (repoRoot: string): MemoryDiagnosticsReport => 
     path.join(memoryRoot, 'knowledge', 'invariants.json')
   ];
 
-  const missingPaths = [indexPath, candidatesPath].filter((artifactPath) => !fs.existsSync(artifactPath));
+  // candidates.json has no always-on writer; it is only required once memory replay has run, which writes
+  // replay-candidates.json and candidates.json together (replay/candidates.ts replayMemoryToCandidates).
+  const replayCandidatesPath = path.join(memoryRoot, 'replay-candidates.json');
+  const requiredPaths = fs.existsSync(replayCandidatesPath) ? [indexPath, candidatesPath] : [indexPath];
+  const missingPaths = requiredPaths.filter((artifactPath) => !fs.existsSync(artifactPath));
   if (missingPaths.length > 0) {
     findings.push({
       code: 'memory-artifacts-missing',
       severity: 'warning',
       message: `Missing required memory artifacts: ${missingPaths.map((entry) => toRepoRelativePath(repoRoot, entry)).join(', ')}`,
-      recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
+      recommendation: 'Regenerate missing memory artifacts with `playbook memory replay` before relying on replay or promotion diagnostics.'
     });
     suggestions.add('PB015');
   }
@@ -342,7 +346,7 @@ const collectMemoryDiagnostics = (repoRoot: string): MemoryDiagnosticsReport => 
     PB015: {
       id: 'PB015',
       title: 'Repair memory artifact integrity',
-      actions: ['Rebuild .playbook/memory/index.json', 'Regenerate .playbook/memory/candidates.json', 'Validate JSON artifacts before commit']
+      actions: ['Rebuild .playbook/memory/index.json', 'Regenerate .playbook/memory/candidates.json with `playbook memory replay`', 'Validate JSON artifacts before commit']
     },
     PB016: {
       id: 'PB016',

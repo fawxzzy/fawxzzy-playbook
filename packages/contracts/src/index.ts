@@ -38,6 +38,7 @@ export const PLAYBOOK_SCHEMA_PATHS = {
   replayCandidates: 'packages/contracts/src/replay-candidates.schema.json',
   consolidationCandidates: 'packages/contracts/src/consolidation-candidates.schema.json',
   memoryCompactionReview: 'packages/contracts/src/memory-compaction-review.schema.json',
+  memoryStatus: 'packages/contracts/src/memory-status.schema.json',
   memoryPressureStatus: 'packages/contracts/src/memory-pressure-status.schema.json',
   memoryPressurePlan: 'packages/contracts/src/memory-pressure-plan.schema.json',
   memoryPressureFollowups: 'packages/contracts/src/memory-pressure-followups.schema.json',

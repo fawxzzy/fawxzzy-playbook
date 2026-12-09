@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { applySafePlaybookIgnoreRecommendations, getDefaultPlaybookIgnoreSuggestions } from '../indexer/playbookIgnore.js';
 import { createHash } from 'node:crypto';
-import type { DocsWritePreconditions, FixHandler } from './types.js';
+import type { DocsWritePreconditions, FixHandler, FixHandlerResult } from './types.js';
 
 const PLAYBOOK_NOTES_STARTER = `# Playbook Notes
 
@@ -132,6 +132,10 @@ const fixReleasePackageJsonVersion: FixHandler = async ({ repoRoot, dryRun, task
 
 const notesPath = (repoRoot: string): string => path.join(repoRoot, 'docs', 'PLAYBOOK_NOTES.md');
 
+// The executor contract (fixExecutor validateNonAppliedHandlerResult) requires a skipped result to carry a
+// non-empty message and no filesChanged; an "already done" re-run must not be reported as a failed task.
+const skippedResult = (message: string): FixHandlerResult => ({ status: 'skipped', message });
+
 const upsertLineEntries = async (filePath: string, entries: string[], dryRun: boolean): Promise<boolean> => {
   let current = '';
   try {
@@ -197,13 +201,9 @@ const fixPb012PlaybookIgnore: FixHandler = async ({ repoRoot, dryRun }) => {
   try {
     const result = applySafePlaybookIgnoreRecommendations(repoRoot);
 
-    return {
-      status: result.changed ? 'applied' : 'skipped',
-      filesChanged: result.changed ? ['.playbookignore'] : [],
-      summary: result.changed
-        ? 'Applied safe-default ranked ignore recommendations to .playbookignore.'
-        : '.playbookignore already matched safe-default ranked ignore recommendations.'
-    };
+    return result.changed
+      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: 'Applied safe-default ranked ignore recommendations to .playbookignore.' }
+      : skippedResult('.playbookignore already matched safe-default ranked ignore recommendations.');
   } catch {
     const targetPath = path.join(repoRoot, '.playbookignore');
     const fallbackEntries = getDefaultPlaybookIgnoreSuggestions().filter((entry) =>
@@ -211,13 +211,9 @@ const fixPb012PlaybookIgnore: FixHandler = async ({ repoRoot, dryRun }) => {
     );
     const changed = await upsertLineEntries(targetPath, fallbackEntries, false);
 
-    return {
-      status: changed ? 'applied' : 'skipped',
-      filesChanged: changed ? ['.playbookignore'] : [],
-      summary: changed
-        ? 'Applied fallback safe-default .playbookignore entries because ranked recommendations were unavailable.'
-        : '.playbookignore already contained fallback safe-default entries.'
-    };
+    return changed
+      ? { status: 'applied', filesChanged: ['.playbookignore'], summary: 'Applied fallback safe-default .playbookignore entries because ranked recommendations were unavailable.' }
+      : skippedResult('.playbookignore already contained fallback safe-default entries.');
   }
 };
 
@@ -226,11 +222,9 @@ const fixPb013GitIgnore: FixHandler = async ({ repoRoot, dryRun }) => {
   const targetPath = path.join(repoRoot, '.gitignore');
   const changed = await upsertLineEntries(targetPath, entries, dryRun);
 
-  return {
-    status: changed ? 'applied' : 'skipped',
-    filesChanged: changed ? ['.gitignore'] : [],
-    summary: changed ? 'Updated .gitignore with runtime artifact entries.' : '.gitignore already contained runtime artifact entries.'
-  };
+  return changed
+    ? { status: 'applied', filesChanged: ['.gitignore'], summary: 'Updated .gitignore with runtime artifact entries.' }
+    : skippedResult('.gitignore already contained runtime artifact entries.');
 };
 
 
@@ -403,11 +397,9 @@ const fixPb014MoveArtifacts: FixHandler = async ({ repoRoot, dryRun }) => {
     changes.push(file);
   }
 
-  return {
-    status: changes.length > 0 ? 'applied' : 'skipped',
-    filesChanged: changes.map((entry) => entry),
-    summary: changes.length > 0 ? `Moved runtime artifacts into .playbook/: ${changes.join(', ')}` : 'No movable runtime artifacts found at repository root.'
-  };
+  return changes.length > 0
+    ? { status: 'applied', filesChanged: changes.map((entry) => entry), summary: `Moved runtime artifacts into .playbook/: ${changes.join(', ')}` }
+    : skippedResult('No movable runtime artifacts found at repository root.');
 };
 
 export const defaultFixHandlers: Record<string, FixHandler> = {

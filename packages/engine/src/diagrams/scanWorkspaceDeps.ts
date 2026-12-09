@@ -44,19 +44,40 @@ const collectWorkspacePatterns = (root: string): string[] => {
   return sortUnique([...fromPackageJson, ...fromPnpm]);
 };
 
+const isExcludedPath = (entryPath: string, excludes: string[]): boolean =>
+  excludes.some((glob) => minimatch(entryPath, glob, { dot: true }) || minimatch(`${entryPath}/`, glob, { dot: true }));
+
+/**
+ * Expand a workspace glob (`packages/*`, `apps/*\/*`, `packages/**`, `packages/plugin-*`) by walking from its
+ * static base: depth is bounded by the glob segments (unbounded for `**`), and node_modules, dot folders and
+ * excluded folders are never entered.
+ */
 const expandWorkspacePattern = (root: string, pattern: string, excludes: string[]): string[] => {
-  const normalized = toPosixPath(pattern).replace(/\/\*\*$/, '').replace(/\*$/, '');
-  const baseDir = path.join(root, normalized);
-  if (!fs.existsSync(baseDir)) return [];
+  const normalized = toPosixPath(pattern).replace(/^\.\//, '').replace(/\/+$/, '');
+  const segments = normalized.split('/');
+  const firstGlobSegment = segments.findIndex((segment) => /[*?[{]/.test(segment));
+  const baseSegments = firstGlobSegment === -1 ? segments : segments.slice(0, firstGlobSegment);
+  const maxDepth = segments.includes('**') ? Number.POSITIVE_INFINITY : segments.length - baseSegments.length;
+  const baseRelative = baseSegments.join('/');
+  const baseDir = path.join(root, baseRelative);
+  if (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) return [];
 
-  const entries = fs.readdirSync(baseDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => toPosixPath(path.join(normalized, entry.name)));
+  const matches: string[] = [];
+  const walk = (relativeDir: string, depth: number): void => {
+    if (depth >= maxDepth) return;
+    for (const entry of fs.readdirSync(path.join(root, relativeDir), { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const entryPath = relativeDir.length > 0 ? `${relativeDir}/${entry.name}` : entry.name;
+      if (isExcludedPath(entryPath, excludes)) continue;
+      if (minimatch(entryPath, normalized) && fs.existsSync(path.join(root, entryPath, 'package.json'))) {
+        matches.push(entryPath);
+      }
+      walk(entryPath, depth + 1);
+    }
+  };
+  walk(baseRelative, 0);
 
-  return entries.filter((entryPath) => {
-    if (excludes.some((glob) => minimatch(entryPath, glob, { dot: true }) || minimatch(`${entryPath}/`, glob, { dot: true }))) return false;
-    return fs.existsSync(path.join(root, entryPath, 'package.json'));
-  });
+  return matches;
 };
 
 export const discoverWorkspaces = (root: string, options: DiagramOptions = {}): WorkspaceNode[] => {

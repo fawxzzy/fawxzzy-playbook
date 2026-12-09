@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { RepositoryIndex } from '../indexer/repoIndexer.js';
 import type { RepositoryGraph } from '../graph/repoGraph.js';
 import { resolveIndexedModulePath } from '../indexer/modulePath.js';
-import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
+import { isPlaybookIgnored, parsePlaybookIgnore, type PlaybookIgnoreRule } from '../indexer/playbookIgnore.js';
 import { queryRisk } from '../query/risk.js';
 
 export const MODULE_CONTEXT_DIR_RELATIVE_PATH = '.playbook/context/modules' as const;
@@ -92,6 +92,8 @@ const computeTransitiveDependents = (moduleName: string, reverseGraph: Map<strin
     }
   }
 
+  // A module in a dependency cycle reaches itself; it is not its own dependent.
+  visited.delete(moduleName);
   return toSortedUnique(Array.from(visited));
 };
 
@@ -135,7 +137,11 @@ const listIndexedModuleFiles = (projectRoot: string, modulePath: string, otherMo
   return toSortedUnique(files);
 };
 
-const listModuleFiles = (projectRoot: string, moduleName: string): string[] => {
+/** Walk filter shared by the fallback file, test and doc scans: skip node_modules and .playbookignore matches. */
+const isSkippedWalkEntry = (entry: fs.Dirent, relative: string, ignoreRules: PlaybookIgnoreRule[]): boolean =>
+  (entry.isDirectory() && entry.name === 'node_modules') || isPlaybookIgnored(relative, ignoreRules);
+
+const listModuleFiles = (projectRoot: string, moduleName: string, ignoreRules: PlaybookIgnoreRule[]): string[] => {
   const candidates = [
     path.join(projectRoot, 'src', 'features', moduleName),
     path.join(projectRoot, 'src', moduleName),
@@ -158,13 +164,17 @@ const listModuleFiles = (projectRoot: string, moduleName: string): string[] => {
 
       for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
         const absolutePath = path.join(current, entry.name);
+        const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
+        if (isSkippedWalkEntry(entry, relative, ignoreRules)) {
+          continue;
+        }
         if (entry.isDirectory()) {
           stack.push(absolutePath);
           continue;
         }
 
         if (entry.isFile()) {
-          files.push(path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep));
+          files.push(relative);
         }
       }
     }
@@ -173,7 +183,7 @@ const listModuleFiles = (projectRoot: string, moduleName: string): string[] => {
   return toSortedUnique(files);
 };
 
-const listModuleTests = (projectRoot: string, moduleName: string): string[] => {
+const listModuleTests = (projectRoot: string, moduleName: string, ignoreRules: PlaybookIgnoreRule[]): string[] => {
   const matches: string[] = [];
   const root = path.join(projectRoot, 'packages');
   if (!fs.existsSync(root)) {
@@ -189,6 +199,10 @@ const listModuleTests = (projectRoot: string, moduleName: string): string[] => {
 
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const absolutePath = path.join(current, entry.name);
+      const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
+      if (isSkippedWalkEntry(entry, relative, ignoreRules)) {
+        continue;
+      }
       if (entry.isDirectory()) {
         stack.push(absolutePath);
         continue;
@@ -198,7 +212,6 @@ const listModuleTests = (projectRoot: string, moduleName: string): string[] => {
         continue;
       }
 
-      const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
       const content = fs.readFileSync(absolutePath, 'utf8').toLowerCase();
       if (content.includes(moduleName.toLowerCase())) {
         matches.push(relative);
@@ -209,7 +222,7 @@ const listModuleTests = (projectRoot: string, moduleName: string): string[] => {
   return toSortedUnique(matches).slice(0, MAX_RELATED_TESTS);
 };
 
-const listModuleDocs = (projectRoot: string, moduleName: string): string[] => {
+const listModuleDocs = (projectRoot: string, moduleName: string, ignoreRules: PlaybookIgnoreRule[]): string[] => {
   const docsRoot = path.join(projectRoot, 'docs');
   if (!fs.existsSync(docsRoot)) {
     return [];
@@ -227,6 +240,10 @@ const listModuleDocs = (projectRoot: string, moduleName: string): string[] => {
 
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const absolutePath = path.join(current, entry.name);
+      const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
+      if (isSkippedWalkEntry(entry, relative, ignoreRules)) {
+        continue;
+      }
       if (entry.isDirectory()) {
         stack.push(absolutePath);
         continue;
@@ -236,7 +253,6 @@ const listModuleDocs = (projectRoot: string, moduleName: string): string[] => {
         continue;
       }
 
-      const relative = path.relative(projectRoot, absolutePath).split(path.sep).join(path.posix.sep);
       const content = fs.readFileSync(absolutePath, 'utf8').toLowerCase();
       if (content.includes(needle) || relative.toLowerCase().includes(needle)) {
         found.push(relative);
@@ -254,6 +270,7 @@ export const buildModuleContextDigests = (
   generatedAt: Date = new Date()
 ): ModuleContextDigest[] => {
   const reverseGraph = buildReverseGraph(index);
+  const ignoreRules = parsePlaybookIgnore(projectRoot);
   const indexedModulePaths = index.modules
     .map((moduleEntry) => moduleEntry.path)
     .filter((modulePath): modulePath is string => typeof modulePath === 'string' && modulePath.length > 0);
@@ -271,7 +288,7 @@ export const buildModuleContextDigests = (
             moduleEntry.path,
             new Set(indexedModulePaths.filter((candidate) => candidate !== moduleEntry.path))
           )
-        : listModuleFiles(projectRoot, moduleEntry.name);
+        : listModuleFiles(projectRoot, moduleEntry.name, ignoreRules);
 
       return {
         schemaVersion: '1.0',
@@ -290,8 +307,8 @@ export const buildModuleContextDigests = (
         directDependents: toSortedUnique([...(reverseGraph.get(moduleEntry.name) ?? [])]),
         dependents: computeTransitiveDependents(moduleEntry.name, reverseGraph),
         rules: [...index.rules],
-        docs: listModuleDocs(projectRoot, moduleEntry.name),
-        tests: listModuleTests(projectRoot, moduleEntry.name),
+        docs: listModuleDocs(projectRoot, moduleEntry.name, ignoreRules),
+        tests: listModuleTests(projectRoot, moduleEntry.name, ignoreRules),
         risk: {
           level: risk.riskLevel,
           score: risk.riskScore,

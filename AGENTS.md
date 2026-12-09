@@ -233,7 +233,7 @@ Do not hand-edit entries inside the managed markers.
 - `interop`: Inspect and run remediation-first Playbook↔Lifeline interop contracts from rendezvous artifacts
   - Example: `pnpm playbook interop health --json`
 - `ignore`: Suggest and safely apply ranked .playbookignore recommendations
-  - Example: `pnpm playbook ignore suggest --repo ../target-repo --json`
+  - Example: `pnpm playbook --repo ../target-repo ignore suggest --json`
 - `contracts`: Emit deterministic contract registry for schemas, artifacts, and roadmap status
   - Example: `pnpm playbook contracts --json`
 - `changelog`: Generate, validate, and safely append deterministic WHAT/WHY changelog entries
@@ -260,7 +260,7 @@ Do not hand-edit entries inside the managed markers.
 - `deps`: Print module dependency graph from .playbook/repo-index.json
   - Example: `pnpm playbook deps workouts --json`
 - `ask`: Answer repository questions from machine-readable intelligence context
-  - Example: `pnpm playbook ask "where should a new feature live?" --repo-context --json`
+  - Example: `pnpm playbook ask "where should a new feature live?" --repo-context --with-memory --json`
 - `explain`: Explain rules, modules, or architecture from repository intelligence
   - Example: `pnpm playbook explain architecture --json`
 - `route`: Classify tasks and emit deterministic proposal-only execution plans for task-specific routing decisions
@@ -276,7 +276,7 @@ Do not hand-edit entries inside the managed markers.
   - Example: `pnpm playbook receipt ingest execution-results.json --json`
 - `learn`: Draft deterministic knowledge candidates from local diff and repository intelligence
   - Example: `pnpm playbook learn draft --json --out .playbook/knowledge/candidates.json`
-- `memory`: Inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion
+- `memory`: Replay, inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion
   - Example: `pnpm playbook memory events --json`
 - `improve`: Generate deterministic improvement candidates from memory events and learning-state signals
   - Example: `pnpm playbook improve --json`
@@ -337,7 +337,7 @@ Do not hand-edit entries inside the managed markers.
 | `failure` | `pnpm playbook failure ingest --input .playbook/failures/sample.json --json` |
 | `rendezvous` | `pnpm playbook rendezvous create --json` |
 | `interop` | `pnpm playbook interop health --json` |
-| `ignore` | `pnpm playbook ignore suggest --repo ../target-repo --json` |
+| `ignore` | `pnpm playbook --repo ../target-repo ignore suggest --json` |
 | `contracts` | `pnpm playbook contracts --json` |
 | `changelog` | `pnpm playbook changelog generate --base HEAD~1 --format markdown` |
 | `release` | `pnpm playbook release plan --json --out .playbook/release-plan.json` |
@@ -345,7 +345,7 @@ Do not hand-edit entries inside the managed markers.
 | `graph` | `pnpm playbook graph --json` |
 | `query` | `pnpm playbook query modules --json` |
 | `deps` | `pnpm playbook deps workouts --json` |
-| `ask` | `pnpm playbook ask "where should a new feature live?" --repo-context --json` |
+| `ask` | `pnpm playbook ask "where should a new feature live?" --repo-context --with-memory --json` |
 | `explain` | `pnpm playbook explain architecture --json` |
 | `receipt` | `pnpm playbook receipt ingest execution-results.json --json` |
 | `route` | `pnpm playbook route "summarize current repo state" --json` |

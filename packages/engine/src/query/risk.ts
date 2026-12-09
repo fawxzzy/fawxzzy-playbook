@@ -145,6 +145,8 @@ const computeTransitiveImpact = (moduleName: string, reverseGraph: Map<string, s
     }
   }
 
+  // A module in a dependency cycle reaches itself; it is not its own dependent.
+  visited.delete(moduleName);
   return visited.size;
 };
 

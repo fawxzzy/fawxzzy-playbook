@@ -1,4 +1,4 @@
-import { exportPatternTransferPackage, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, scorePatternGraph } from '@zachariahredfield/playbook-engine';
+import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, scorePatternGraph } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
 import { findPatternNode, findRelatedPatterns, readContractPatternGraph, readPatternKnowledgeGraph, summarizePatternLayers } from './patterns/graph.js';
@@ -110,13 +110,17 @@ const runPromote = (cwd, commandArgs, options) => {
         return emitError(cwd, options, 'playbook patterns promote: requires --id <pattern-id> and --decision approve|reject.');
     }
     const reviewRecord = promotePatternCandidate(cwd, { id, decision: decisionRaw });
-    const payload = { schemaVersion: '1.0', command: 'patterns', action: 'promote', reviewRecord };
+    const canonicalKnowledge = decisionRaw === 'approve' ? findCanonicalPatternKnowledge(cwd, id) : null;
+    const payload = { schemaVersion: '1.0', command: 'patterns', action: 'promote', reviewRecord, canonicalKnowledge };
     if (options.format === 'json') {
         emitJsonOutput({ cwd, command: 'patterns', payload, outFile: options.outFile });
         return ExitCode.Success;
     }
     if (!options.quiet) {
         console.log(`Pattern ${id} ${decisionRaw}d.`);
+        if (canonicalKnowledge) {
+            console.log(`Canonical knowledge: ${canonicalKnowledge.knowledgeId} in ${canonicalKnowledge.artifactPath} (see \`playbook patterns list\`).`);
+        }
     }
     return ExitCode.Success;
 };

@@ -1,4 +1,5 @@
 import { minimatch } from 'minimatch';
+import { normalizeGlobPattern } from '../../util/globs.js';
 import { mergeChangelogConfig } from './config.js';
 import type {
   ChangelogCategory,
@@ -153,8 +154,10 @@ const getKeywordMatches = (
   });
 };
 
-const matchPathRule = (pathValue: string, rule: ChangelogPathRule): boolean =>
-  minimatch(pathValue, rule.pattern, { dot: true }) || minimatch(`${pathValue}/`, rule.pattern, { dot: true });
+const matchPathRule = (pathValue: string, rule: ChangelogPathRule): boolean => {
+  const pattern = normalizeGlobPattern(rule.pattern);
+  return minimatch(pathValue, pattern, { dot: true }) || minimatch(`${pathValue}/`, pattern, { dot: true });
+};
 
 const getPathMatches = (
   rawChange: RawChangelogChange,

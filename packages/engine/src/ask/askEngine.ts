@@ -15,6 +15,7 @@ import {
   type ExpandedMemoryProvenance
 } from '../memory/inspection.js';
 import { stripRelevance } from '../util/stripRelevance.js';
+import { describePromotedMemoryReadback, type PromotedMemoryReadback } from './promotedMemoryReadback.js';
 
 type AskContext = {
   architecture: string;
@@ -40,6 +41,7 @@ export type AskEngineResult = {
     doctrineHits?: RuntimeMemoryEnvelope['doctrineHits'];
     recentRelevantEvents?: RuntimeMemoryEnvelope['recentRelevantEvents'];
     memoryKnowledge?: AskMemoryKnowledgeHit[];
+    memory?: PromotedMemoryReadback;
     architecture: string;
     framework: string;
     modules: string[];
@@ -74,6 +76,9 @@ type AskEngineOptions = {
   module?: string;
   diffContext?: boolean;
   baseRef?: string;
+  // Hydrates promoted memory for whichever context mode is active.
+  withMemory?: boolean;
+  // Mode-scoped aliases kept for compatibility: each only hydrates in its own mode.
   withRepoContextMemory?: boolean;
   withDiffContextMemory?: boolean;
 };
@@ -182,6 +187,15 @@ const buildMemoryKnowledgeHits = (projectRoot: string, target: 'repo-context' | 
     })
     .slice(0, 10)
     .map(stripRelevance);
+};
+
+const describeAskMemoryReadback = (projectRoot: string, hits: AskMemoryKnowledgeHit[]): PromotedMemoryReadback => {
+  const readback = describePromotedMemoryReadback(projectRoot);
+  if (!readback.available || hits.some((hit) => hit.source === 'promoted')) {
+    return readback;
+  }
+  const noun = readback.promotedEntries === 1 ? 'entry' : 'entries';
+  return { ...readback, reason: `${readback.promotedEntries} active promoted ${noun}, none relevant to this question.` };
 };
 
 const gatherContextSnapshot = (projectRoot: string): AskContext => {
@@ -316,6 +330,7 @@ export const answerRepositoryQuestion = (projectRoot: string, question: string, 
   const diffContext = options?.diffContext ? resolveDiffAskContext(projectRoot, { baseRef: options.baseRef }) : undefined;
   const memoryTarget = options?.diffContext ? 'diff-context' : 'repo-context';
   const shouldHydrateMemory =
+    options?.withMemory === true ||
     (memoryTarget === 'repo-context' && options?.withRepoContextMemory === true) ||
     (memoryTarget === 'diff-context' && options?.withDiffContextMemory === true);
 
@@ -326,6 +341,7 @@ export const answerRepositoryQuestion = (projectRoot: string, question: string, 
       })
     : undefined;
   const memoryKnowledge = shouldHydrateMemory ? buildMemoryKnowledgeHits(projectRoot, memoryTarget, userQuestion) : undefined;
+  const memory = shouldHydrateMemory ? describeAskMemoryReadback(projectRoot, memoryKnowledge ?? []) : undefined;
 
   const memoryContext = memoryEnvelope
     ? {
@@ -334,7 +350,8 @@ export const answerRepositoryQuestion = (projectRoot: string, question: string, 
         knowledgeHits: memoryEnvelope.knowledgeHits,
         doctrineHits: memoryEnvelope.doctrineHits,
         recentRelevantEvents: memoryEnvelope.recentRelevantEvents,
-        memoryKnowledge
+        memoryKnowledge,
+        memory
       }
     : {};
 

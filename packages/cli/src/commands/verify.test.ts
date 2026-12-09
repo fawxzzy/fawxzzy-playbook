@@ -227,6 +227,28 @@ describe('runVerify policy mode', () => {
     logSpy.mockRestore();
   });
 
+  it('fails policy mode on an invalid config instead of passing with a string policy rule list', async () => {
+    const { runVerify } = await import('./verify.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    verifyRepo.mockReturnValue({
+      ok: false,
+      summary: { failures: 1, warnings: 0 },
+      failures: [{ id: 'config.invalid', message: 'playbook.config.json: verify.policy.rules must be an array of strings (got string); policy mode cannot run until this is fixed.' }],
+      warnings: []
+    });
+    loadConfig.mockReturnValue({ config: { verify: { policy: { rules: 'requireNotesOnChanges' } } } });
+
+    const exitCode = await runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true });
+
+    expect(exitCode).toBe(ExitCode.PolicyFailure);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.ok).toBe(false);
+    expect(payload.policyViolations).toEqual([]);
+
+    logSpy.mockRestore();
+  });
+
   it('passes phase and rule selection through to the verify engine and result payload', async () => {
     const { runVerify } = await import('./verify.js');
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);

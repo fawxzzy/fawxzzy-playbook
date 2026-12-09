@@ -32,9 +32,46 @@ export type MemoryReplayCandidateSupersession = {
   supersedesCandidateIds: string[];
 };
 
+export type MemoryReplaySourceId = 'temporal-events' | 'repository-events' | 'note-lessons' | 'knowledge-promotions' | 'learn-draft';
+
+export type MemoryReplaySkippedInput = {
+  path: string;
+  reason: string;
+};
+
+export type MemoryReplaySourceReport = {
+  /** Repo-relative files or folders this source reads. */
+  paths: string[];
+  /** `read`: every file read; `partial`: some files skipped; `missing`: nothing to read; `unreadable`: present but not parseable. */
+  status: 'read' | 'partial' | 'missing' | 'unreadable';
+  filesRead: number;
+  /** Evidence units found (events, lessons, promoted items) before the recurrence gate. */
+  unitsFound: number;
+  /** Units the source looked at and deliberately left out (for example successful repository events). */
+  unitsIgnored: number;
+  skipped: MemoryReplaySkippedInput[];
+};
+
+export type MemoryReplaySourcesBlock = Record<MemoryReplaySourceId, MemoryReplaySourceReport>;
+
+export type MemoryReplayThresholdReport = {
+  /** A cluster becomes a candidate with at least this many recurrences or two different sources. */
+  minRecurrence: number;
+  maxCandidates: number;
+  /** Clusters that did not pass the recurrence/multi-source gate. */
+  belowThresholdClusters: number;
+  belowThresholdUnits: number;
+  /** Clusters that passed the gate but fell outside the candidate cap. */
+  overCapClusters: number;
+};
+
 export type MemoryReplayCandidate = {
   candidateId: string;
   kind: MemoryCandidateKind;
+  /** Primary evidence source of the cluster. */
+  source?: MemoryReplaySourceId;
+  /** Every evidence source joined in the cluster (sorted). */
+  sources?: MemoryReplaySourceId[];
   title: string;
   summary: string;
   clusterKey: string;
@@ -81,6 +118,8 @@ export type MemoryReplayResult = {
   generatedAt: string;
   totalEvents: number;
   clustersEvaluated: number;
+  sources?: MemoryReplaySourcesBlock;
+  threshold?: MemoryReplayThresholdReport;
   candidates: MemoryReplayCandidate[];
   replayEvidence?: SessionReplayEvidenceArtifact;
 };

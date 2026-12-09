@@ -176,6 +176,27 @@ describe('collectGitChangelogChanges', () => {
     ]);
   }, 15000);
 
+  it('collects non-ASCII changed file paths unquoted', () => {
+    const repoRoot = createTempRepo();
+    runGit(repoRoot, ['config', 'core.quotepath', 'true']);
+    const baseCommit = commitFile(repoRoot, {
+      message: 'chore: initial state',
+      filePath: 'README.md',
+      content: 'initial\n',
+      date: '2024-01-01T00:00:00Z'
+    });
+    commitFile(repoRoot, {
+      message: 'feat: add accented file',
+      filePath: 'packages/engine/src/café notes.ts',
+      content: 'export const cafe = 1;\n',
+      date: '2024-01-02T00:00:00Z'
+    });
+
+    const [change] = collectGitChangelogChanges(repoRoot, { baseRef: baseCommit });
+
+    expect(change.files).toEqual([{ path: 'packages/engine/src/café notes.ts', status: 'A' }]);
+  }, 15000);
+
   it('filters merge commits by default and includes them when requested', () => {
     const repoRoot = createTempRepo();
     const baseCommit = commitFile(repoRoot, {

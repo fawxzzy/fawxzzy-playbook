@@ -2111,15 +2111,17 @@ Boundary rule:
 
 Execution posture:
 
-- documentation/contract architecture phase only
-- no command-surface or runtime behavior expansion required in this slice
+- this slice (architecture and contract foundations, distinct from the "Phase 9 — Unified Doctrine Loop" section above) was scoped as documentation/contract work only, with no command-surface or runtime behavior expansion required
+- status: the memory command surface has since shipped (`pnpm playbook memory ...`: events, candidates, knowledge, outcome-feedback, policy-improvement, pressure, replay-promotion, compaction, promote, retire, supersede, prune); see `docs/commands/README.md` for current command truth
 
 PHASE 10 — AI EXECUTION RUNTIME (PLAYBOOK AGENT)
 
 Goal:
 Introduce **Playbook Agent** as an AI execution runtime for repositories.
 
-New command:
+Status: partially shipped. `pnpm playbook agent` exists today only as a read-only control-plane surface (`runs`, `run --from-plan <path> --dry-run`, `show`, `tasks`, `logs`, `status`); live execution is not available. The free-text task execution described below is planned, not shipped. See `docs/commands/README.md` for current command truth.
+
+Planned command surface:
 
 - `pnpm playbook agent`
 
@@ -2137,7 +2139,7 @@ Example agent bootstrap flow:
 3. Loads Playbook workflow/intelligence/remediation rules from the contract.
 4. Executes the deterministic `plan -> apply -> verify` loop.
 
-Example:
+Planned example (not shipped; the current `agent` command does not accept a natural-language task or run the plan/apply/verify loop):
 
 - `pnpm playbook agent "add pagination to workouts API"`
 
@@ -2258,12 +2260,12 @@ Key guarantees:
 
 Roadmap milestones:
 
-- [ ] repo path normalization and traversal protection
-- [ ] symlink escape prevention
-- [ ] patch size and scope limits
-- [ ] file write allowlists
-- [ ] remediation plan validation layer
-- [ ] policy engine gate before apply
+- [x] repo path normalization and traversal protection (`validateRepoBoundary` in `packages/engine/src/security/guards.ts`)
+- [x] symlink escape prevention (symlink segment check in `packages/engine/src/security/guards.ts`)
+- [x] patch size and scope limits (change-scope `allowedFiles` and `patchSizeBudget` enforced by `apply`, `packages/engine/src/execution/changeScopeEnforcement.ts`; plan task-count limit in `guards.ts`)
+- [x] file write allowlists (file extension allowlist in `guards.ts`; per-plan `allowedFiles` in change scope)
+- [x] remediation plan validation layer (`validateRemediationPlan`, run by `apply` and `FixExecutor`)
+- [x] policy engine gate before apply (change-level ceiling: Level 3 requires a recorded override reason, `packages/engine/src/execution/changeLevel.ts`)
 - [ ] deterministic remediation contracts with strict schema + task invariants
 
 ### 2️⃣ Release and Supply Chain Integrity
@@ -2272,11 +2274,11 @@ Ensure Playbook releases are verifiable and tamper-resistant.
 
 Roadmap milestones:
 
-- [ ] SBOM generation for every build
-- [ ] dependency vulnerability scanning
-- [ ] secret scanning in CI
+- [x] SBOM generation for every build (CycloneDX SBOM step in `.github/workflows/security.yml`)
+- [x] dependency vulnerability scanning (`pnpm audit` and a Grype SBOM scan in `.github/workflows/security.yml`; the Grype step is non-blocking by design)
+- [x] secret scanning in CI (gitleaks step in `.github/workflows/security.yml`)
 - [ ] Sigstore/Cosign artifact signing
-- [ ] provenance attestations
+- [x] provenance attestations (publish steps in `.github/workflows/publish-npm.yml` pass `--provenance`; npm publishing is best effort and nothing is published to npm yet)
 - [ ] immutable releases
 - [ ] protected CI pipelines
 
@@ -2296,7 +2298,7 @@ Planned command surface:
 - `pnpm playbook query secrets`
 - `pnpm playbook query risky-exec`
 - `pnpm playbook query unsafe-paths`
-- `pnpm playbook verify security-baseline`
+- `pnpm playbook verify security-baseline` (planned; not shipped as a verify gate. A related inspection command, `pnpm playbook security baseline`, reads the Grype findings captured in `.playbook/security-baseline.json`)
 
 Documentation patterns and rules to encode:
 
@@ -2577,7 +2579,9 @@ Explicit out-of-scope boundaries for initial versions:
 
 Feature: Plugin Ecosystem
 
-Support external packages:
+Status: planned, not shipped. Plugin Contract v1 exists (`docs/contracts/PLUGIN_CONTRACT_V1.md`), but none of the package names below exist yet.
+
+Planned external packages (names are intent only, not published or present in this repository):
 
 - playbook-plugin-react
 - playbook-plugin-next
@@ -2610,7 +2614,9 @@ Allow AI coding tools to safely interact with repositories through Playbook.
 
 Feature: GitHub Action
 
-Allow repositories to add:
+Status: planned reference syntax, not shipped. No `playbook/verify` action is published. Today, use the repository-local action (`uses: ./.github` for `.github/action.yml`, with `mode: verify|plan|apply`) or the composite actions under `.github/actions/` (see README.md for current usage).
+
+Planned: allow repositories to add:
 
 uses: playbook/verify
 

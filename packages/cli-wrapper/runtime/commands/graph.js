@@ -17,7 +17,10 @@ const printText = (result) => {
         }
     }
 };
-const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit'];
+const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--out'];
+// Global options whose next argument is a value, not the subcommand.
+const GLOBAL_VALUE_FLAGS = new Set(['--format', '--out']);
+const subcommandIndex = (args) => args.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_FLAGS.has(args[index - 1])));
 const readFlagValue = (args, flag) => {
     const inline = args.find((arg) => arg.startsWith(`${flag}=`));
     if (inline)
@@ -41,7 +44,7 @@ const parseIntegerFlag = (args, flag) => {
     return Number(raw);
 };
 const parseImpactArgs = (args) => {
-    const rest = args.slice(args.findIndex((arg) => !arg.startsWith('-')) + 1);
+    const rest = args.slice(subcommandIndex(args) + 1);
     const positionals = [];
     for (let index = 0; index < rest.length; index += 1) {
         const arg = rest[index];
@@ -119,7 +122,7 @@ const runGraphImpact = async (cwd, args, options) => {
 };
 /** `graph boundaries` and `graph risks` take no target; the only option is `--limit N`. */
 const parseReportLimit = (subcommand, args) => {
-    const rest = args.slice(args.findIndex((arg) => !arg.startsWith('-')) + 1);
+    const rest = args.slice(subcommandIndex(args) + 1);
     const positionals = [];
     let limit;
     for (let index = 0; index < rest.length; index += 1) {
@@ -133,6 +136,9 @@ const parseReportLimit = (subcommand, args) => {
         }
         else if (arg.startsWith('--limit=')) {
             limit = arg.slice('--limit='.length);
+        }
+        else if (GLOBAL_VALUE_FLAGS.has(arg)) {
+            index += 1;
         }
         else if (!arg.startsWith('-')) {
             positionals.push(arg);
@@ -232,7 +238,7 @@ const runGraphReport = async (cwd, subcommand, args, options) => {
 // `graph build`: derive the semantic architecture graph and write .playbook/arch-graph.v2.json (only when inputs changed).
 const runGraphBuild = async (cwd, args, options) => {
     try {
-        const extra = args.filter((arg) => arg !== 'build' && arg !== '--json' && arg !== '--quiet');
+        const extra = args.filter((arg, index) => arg !== 'build' && arg !== '--json' && arg !== '--quiet' && arg !== '--format' && args[index - 1] !== '--format');
         if (extra.length > 0) {
             throw new Error(`playbook graph build: unexpected argument "${extra[0]}". Usage: playbook graph build [--json]`);
         }
@@ -268,7 +274,7 @@ const runGraphBuild = async (cwd, args, options) => {
 };
 export const runGraph = async (cwd, options) => {
     const args = options.args ?? [];
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = args[subcommandIndex(args)];
     if (subcommand === 'impact') {
         return runGraphImpact(cwd, args, options);
     }

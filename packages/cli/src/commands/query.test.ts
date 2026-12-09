@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
 import { runQuery } from './query.js';
+import { writePromotedPatternKnowledge } from '../../test/fixtures/promotedMemory.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -505,6 +506,51 @@ describe('runQuery', () => {
     logSpy.mockRestore();
   });
 
+  it('reports promoted memory read-back from the canonical store with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-query-memory-canonical');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runQuery(repo, ['modules', '--with-memory'], { format: 'json', quiet: false });
+
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.memory).toEqual({
+      requested: true,
+      available: true,
+      store: '.playbook/memory/knowledge',
+      promotedEntries: 1,
+      byKind: { decision: 0, pattern: 1, failure_mode: 0, invariant: 0 },
+      reason: null
+    });
+
+    logSpy.mockClear();
+    await runQuery(repo, ['modules'], { format: 'json', quiet: false });
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).memory).toBeUndefined();
+
+    logSpy.mockRestore();
+  });
+
+  it('says the promoted memory store is missing instead of failing with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-query-memory-missing');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['modules', '--with-memory'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.memory.available).toBe(false);
+    expect(payload.memory.reason).toContain('No promoted memory store at .playbook/memory/knowledge');
+
+    logSpy.mockClear();
+    await runQuery(repo, ['modules', '--with-memory'], { format: 'text', quiet: false });
+    const lines = logSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines.at(-1)).toMatch(/^Promoted memory: unavailable\. No promoted memory store/);
+
+    logSpy.mockRestore();
+  });
+
   it('writes deterministic query JSON output with --out', async () => {
     const repo = createRepo('playbook-cli-query-out');
     writeRepoIndex(repo);
@@ -521,6 +567,54 @@ describe('runQuery', () => {
     expect(artifactPayload.version).toBe(1);
     expect(typeof artifactPayload.generated_at).toBe('string');
     expect(typeof artifactPayload.checksum).toBe('string');
+
+    logSpy.mockRestore();
+  });
+
+  it('does not read the --out value as the query field', async () => {
+    const repo = createRepo('playbook-cli-query-out-before-field');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'q.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['--json', '--out', outPath, 'modules'], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.field).toBe('modules');
+    expect(JSON.parse(fs.readFileSync(outPath, 'utf8')).data).toEqual(payload);
+
+    logSpy.mockRestore();
+  });
+
+  it('does not read the --out value as the dependencies module argument', async () => {
+    const repo = createRepo('playbook-cli-query-dependencies-out');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'x.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['dependencies', '--json', '--out', outPath], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.type).toBe('dependencies');
+    expect(payload.module).toBeNull();
+    expect(fs.existsSync(outPath)).toBe(true);
+
+    logSpy.mockRestore();
+  });
+
+  it('reads the module argument after --out and --format values for impact queries', async () => {
+    const repo = createRepo('playbook-cli-query-impact-out');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'impact.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['impact', '--format', 'json', '--out', outPath, 'workouts'], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.target).toBe('workouts');
 
     logSpy.mockRestore();
   });

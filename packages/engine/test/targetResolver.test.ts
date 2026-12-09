@@ -54,4 +54,39 @@ describe('resolveRepositoryTarget', () => {
       matched: true
     });
   });
+
+  it('resolves a module literally named architecture as that module, keeping architecture: for the reserved target', () => {
+    const repo = createRepo('playbook-target-resolver-architecture-module');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'layered',
+      modules: [{ name: 'architecture', dependencies: [] }, { name: 'auth', dependencies: ['architecture'] }],
+      database: 'none',
+      rules: []
+    });
+
+    expect(resolveRepositoryTarget(repo, 'architecture')).toEqual({
+      input: 'architecture',
+      kind: 'module',
+      selector: 'architecture',
+      canonical: 'module:architecture',
+      matched: true
+    });
+    expect(resolveRepositoryTarget(repo, 'architecture:').kind).toBe('architecture');
+  });
+
+  it('resolves bare architecture to the reserved target when no module has that name', () => {
+    const repo = createRepo('playbook-target-resolver-architecture-reserved');
+    writeRepoIndex(repo, { schemaVersion: '1.0', modules: [{ name: 'auth', dependencies: [] }], rules: [] });
+
+    expect(resolveRepositoryTarget(repo, 'architecture')).toEqual({
+      input: 'architecture',
+      kind: 'architecture',
+      selector: 'architecture',
+      canonical: 'architecture',
+      matched: true
+    });
+  });
 });

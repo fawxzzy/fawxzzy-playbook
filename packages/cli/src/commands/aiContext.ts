@@ -11,6 +11,33 @@ import {
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
 
+const PROMOTED_KNOWLEDGE_STORE = '.playbook/memory/knowledge' as const;
+const PROMOTED_KNOWLEDGE_ARTIFACTS = {
+  decision: `${PROMOTED_KNOWLEDGE_STORE}/decisions.json`,
+  pattern: `${PROMOTED_KNOWLEDGE_STORE}/patterns.json`,
+  failure_mode: `${PROMOTED_KNOWLEDGE_STORE}/failure-modes.json`,
+  invariant: `${PROMOTED_KNOWLEDGE_STORE}/invariants.json`
+} as const;
+const MEMORY_CANDIDATES_ARTIFACT = '.playbook/memory/candidates.json' as const;
+const PATTERN_REVIEW_QUEUE_ARTIFACT = '.playbook/pattern-review-queue.json' as const;
+
+type PromotedKnowledgeKind = keyof typeof PROMOTED_KNOWLEDGE_ARTIFACTS;
+
+type PromotedKnowledgeKindState = { artifact: string; present: boolean; readable: boolean; entries: number; active: number };
+type PendingCandidateState = { artifact: string; present: boolean; readable: boolean; count: number };
+
+type AiContextMemoryState = {
+  promotedKnowledge: {
+    store: typeof PROMOTED_KNOWLEDGE_STORE;
+    totalActive: number;
+    byKind: Record<PromotedKnowledgeKind, PromotedKnowledgeKindState>;
+  };
+  pendingCandidates: {
+    memoryReplay: PendingCandidateState;
+    patternReview: PendingCandidateState;
+  };
+};
+
 type AiContextResult = {
   schemaVersion: '1.0';
   command: 'ai-context';
@@ -66,6 +93,7 @@ type AiContextResult = {
     example: string;
   }>;
   riskAwareContext: ReturnType<typeof buildRiskAwareContextSummary>;
+  memoryState: AiContextMemoryState;
   guidance: {
     preferPlaybookCommands: true;
     authorityRule: string;
@@ -80,7 +108,23 @@ type AiContextResult = {
   };
 };
 
-const buildAiContextSnapshot = (cwd: string): AiContextResult => {
+// Static guidance is built per call (not cached) so a CLI upgrade never serves stale guidance text from an older snapshot.
+const buildAiContextGuidance = (): AiContextResult['guidance'] => ({
+  preferPlaybookCommands: true,
+  authorityRule: 'Playbook command outputs are authoritative over ad-hoc repository inference when command coverage exists.',
+  localExecutionRule: 'Inside the Playbook repository, use local built CLI entrypoints for branch-accurate validation.',
+  failureMode: 'Agent drift occurs when AI tools bypass Playbook command outputs and reason directly from stale or incomplete file inspection.',
+  memoryCommandFamily: {
+    available: true,
+    preferredCommands: ['memory events --json', 'memory knowledge --json', 'memory candidates --json']
+  },
+  promotedKnowledgeGuidance:
+    'Prefer promoted knowledge (.playbook/memory/knowledge) for retrieval and planning support because it is reviewed and stable doctrine; read it back with `playbook ask "<question>" --repo-context --with-memory`, `playbook explain <target> --with-memory` or `playbook query <field> --with-memory`.',
+  candidateKnowledgeGuidance:
+    'Treat candidates as advisory-only signals until reviewed promotion; never treat candidate artifacts as authoritative doctrine. Build them with `playbook memory replay`, review them with `playbook memory candidates --json`, and promote one with `playbook memory promote <candidate-id>` (review-queue patterns: `playbook patterns promote --id <id> --decision approve`).'
+});
+
+const buildAiContextSnapshot = (cwd: string): Omit<AiContextResult, 'memoryState' | 'guidance'> => {
   const indexFile = path.join(cwd, '.playbook', 'repo-index.json');
   const runtimeManifestArtifact = readConsumedRuntimeManifestsArtifact(cwd);
   const moduleDigests = readModuleDigestsArtifact(cwd);
@@ -152,18 +196,67 @@ const buildAiContextSnapshot = (cwd: string): AiContextResult => {
 
         return { name: entry.name, example };
       }),
-    riskAwareContext,
-    guidance: {
-      preferPlaybookCommands: true,
-      authorityRule: 'Playbook command outputs are authoritative over ad-hoc repository inference when command coverage exists.',
-      localExecutionRule: 'Inside the Playbook repository, use local built CLI entrypoints for branch-accurate validation.',
-      failureMode: 'Agent drift occurs when AI tools bypass Playbook command outputs and reason directly from stale or incomplete file inspection.',
-      memoryCommandFamily: {
-        available: true,
-        preferredCommands: ['memory events --json', 'memory knowledge --json', 'memory candidates --json']
-      },
-      promotedKnowledgeGuidance: 'Prefer promoted knowledge for retrieval and planning support because it is reviewed and stable doctrine.',
-      candidateKnowledgeGuidance: 'Treat candidates as advisory-only signals until reviewed promotion; never treat candidate artifacts as authoritative doctrine.'
+    riskAwareContext
+  };
+};
+
+type ArtifactRead = { present: boolean; readable: boolean; value: unknown };
+
+const readArtifact = (cwd: string, relativePath: string): ArtifactRead => {
+  const fullPath = path.join(cwd, relativePath);
+  if (!fs.existsSync(fullPath)) return { present: false, readable: true, value: null };
+  try {
+    return { present: true, readable: true, value: JSON.parse(fs.readFileSync(fullPath, 'utf8')) as unknown };
+  } catch {
+    return { present: true, readable: false, value: null };
+  }
+};
+
+const arrayField = (value: unknown, field: string): unknown[] => {
+  const candidate = value && typeof value === 'object' ? (value as Record<string, unknown>)[field] : undefined;
+  return Array.isArray(candidate) ? candidate : [];
+};
+
+type KnowledgeEntryShape = { status?: unknown; supersededBy?: unknown; candidateId?: unknown; sourceCandidateIds?: unknown };
+
+const isActiveKnowledgeEntry = (entry: KnowledgeEntryShape): boolean =>
+  entry.status === 'active' && (!Array.isArray(entry.supersededBy) || entry.supersededBy.length === 0);
+
+// Read live (outside the context snapshot cache, whose source artifacts exclude memory files) so the counts
+// always match the memory artifacts on disk.
+const readAiContextMemoryState = (cwd: string): AiContextMemoryState => {
+  const promotedCandidateIds = new Set<string>();
+  const byKind = {} as Record<PromotedKnowledgeKind, PromotedKnowledgeKindState>;
+
+  for (const kind of Object.keys(PROMOTED_KNOWLEDGE_ARTIFACTS) as PromotedKnowledgeKind[]) {
+    const artifact = PROMOTED_KNOWLEDGE_ARTIFACTS[kind];
+    const read = readArtifact(cwd, artifact);
+    const entries = arrayField(read.value, 'entries') as KnowledgeEntryShape[];
+    for (const entry of entries) {
+      if (typeof entry.candidateId === 'string') promotedCandidateIds.add(entry.candidateId);
+      if (Array.isArray(entry.sourceCandidateIds)) {
+        for (const id of entry.sourceCandidateIds) if (typeof id === 'string') promotedCandidateIds.add(id);
+      }
+    }
+    byKind[kind] = { artifact, present: read.present, readable: read.readable, entries: entries.length, active: entries.filter(isActiveKnowledgeEntry).length };
+  }
+
+  const replay = readArtifact(cwd, MEMORY_CANDIDATES_ARTIFACT);
+  const pendingReplay = arrayField(replay.value, 'candidates').filter((candidate) => {
+    const candidateId = candidate && typeof candidate === 'object' ? (candidate as { candidateId?: unknown }).candidateId : undefined;
+    return typeof candidateId !== 'string' || !promotedCandidateIds.has(candidateId);
+  });
+  const queue = readArtifact(cwd, PATTERN_REVIEW_QUEUE_ARTIFACT);
+
+  return {
+    promotedKnowledge: {
+      store: PROMOTED_KNOWLEDGE_STORE,
+      totalActive: Object.values(byKind).reduce((total, state) => total + state.active, 0),
+      byKind
+    },
+    pendingCandidates: {
+      memoryReplay: { artifact: MEMORY_CANDIDATES_ARTIFACT, present: replay.present, readable: replay.readable, count: pendingReplay.length },
+      patternReview: { artifact: PATTERN_REVIEW_QUEUE_ARTIFACT, present: queue.present, readable: queue.readable, count: arrayField(queue.value, 'candidates').length }
     }
   };
 };
@@ -178,7 +271,14 @@ const buildAiContextResult = (cwd: string): AiContextResult => {
     buildSnapshot: () => buildAiContextSnapshot(cwd)
   });
 
-  return cached.snapshot;
+  // Snapshots cached by older CLI versions may still carry a guidance block; always replace it.
+  const snapshot: Record<string, unknown> = { ...cached.snapshot };
+  delete snapshot.guidance;
+  return {
+    ...(snapshot as Omit<AiContextResult, 'memoryState' | 'guidance'>),
+    memoryState: readAiContextMemoryState(cwd),
+    guidance: buildAiContextGuidance()
+  };
 };
 
 const printText = (result: AiContextResult): void => {
@@ -232,6 +332,11 @@ const printText = (result: AiContextResult): void => {
   console.log('Memory Guidance');
   console.log(`Memory command family available: ${result.guidance.memoryCommandFamily.available ? 'yes' : 'no'}`);
   console.log(`Preferred commands: ${result.guidance.memoryCommandFamily.preferredCommands.join(', ')}`);
+  const promoted = result.memoryState.promotedKnowledge;
+  const kindCounts = (Object.keys(promoted.byKind) as PromotedKnowledgeKind[]).map((kind) => `${kind} ${promoted.byKind[kind].active}`).join(', ');
+  console.log(`Promoted knowledge entries (active): ${promoted.totalActive} (${kindCounts})`);
+  const pending = result.memoryState.pendingCandidates;
+  console.log(`Pending candidates: memory replay ${pending.memoryReplay.count}, pattern review ${pending.patternReview.count}`);
   console.log(`Promoted knowledge: ${result.guidance.promotedKnowledgeGuidance}`);
   console.log(`Candidate knowledge: ${result.guidance.candidateKnowledgeGuidance}`);
 };

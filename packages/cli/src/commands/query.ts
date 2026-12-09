@@ -30,6 +30,7 @@ import {
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
+import { describePromotedMemoryReadback, formatPromotedMemoryReadback, type PromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 
 type QueryOptions = {
   format: 'text' | 'json';
@@ -49,6 +50,7 @@ type QueryResult = {
   doctrineHits?: Array<Record<string, unknown>>;
   recentRelevantEvents?: Array<Record<string, unknown>>;
   memoryKnowledge?: Array<Record<string, unknown>>;
+  memory?: PromotedMemoryReadback;
 };
 
 type ContinuitySnapshot = {
@@ -177,7 +179,15 @@ type ArchitectureRoleInferenceView = {
   }>;
 };
 
-const firstPositionalArg = (args: string[]): string | undefined => args.find((arg) => !arg.startsWith('-'));
+// Options whose next argument is a value, not a positional (query field or module).
+const VALUE_OPTIONS = new Set(['--out', '--format', '--id']);
+
+const positionalArgs = (args: string[]): string[] =>
+  args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
+
+const firstPositionalArg = (args: string[]): string | undefined => positionalArgs(args)[0];
+
+const secondPositionalArg = (args: string[]): string | undefined => positionalArgs(args)[1];
 
 const printText = (
   field: RepositoryQueryField,
@@ -437,7 +447,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
   }
 
   if (fieldArg === 'dependencies') {
-    const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const moduleArg = secondPositionalArg(commandArgs);
 
     try {
       const payload = queryDependencies(cwd, moduleArg);
@@ -471,7 +481,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
   }
 
   if (fieldArg === 'impact') {
-    const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const moduleArg = secondPositionalArg(commandArgs);
 
     if (!moduleArg) {
       const message = 'playbook query impact: missing required <module> argument';
@@ -522,7 +532,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
   }
 
   if (fieldArg === 'docs-coverage') {
-    const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const moduleArg = secondPositionalArg(commandArgs);
 
     try {
       const payload = queryDocsCoverage(cwd, moduleArg);
@@ -557,7 +567,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
 
 
   if (fieldArg === 'rule-owners') {
-    const ruleIdArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const ruleIdArg = secondPositionalArg(commandArgs);
 
     try {
       const payload = queryRuleOwners(ruleIdArg);
@@ -592,7 +602,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
 
 
   if (fieldArg === 'module-owners') {
-    const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const moduleArg = secondPositionalArg(commandArgs);
 
     try {
       const payload = queryModuleOwners(cwd, moduleArg);
@@ -853,7 +863,7 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
   }
 
   if (fieldArg === 'risk') {
-    const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+    const moduleArg = secondPositionalArg(commandArgs);
 
     if (!moduleArg) {
       const message = 'playbook query risk: missing required <module> argument';
@@ -918,7 +928,8 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
       knowledgeHits: query.knowledgeHits as Array<Record<string, unknown>> | undefined,
       doctrineHits: query.doctrineHits as Array<Record<string, unknown>> | undefined,
       recentRelevantEvents: query.recentRelevantEvents as Array<Record<string, unknown>> | undefined,
-      memoryKnowledge: query.memoryKnowledge as Array<Record<string, unknown>> | undefined
+      memoryKnowledge: query.memoryKnowledge as Array<Record<string, unknown>> | undefined,
+      memory: withMemory ? describePromotedMemoryReadback(cwd) : undefined
     };
 
     if (options.format === 'json') {
@@ -928,6 +939,10 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
 
     if (!options.quiet) {
       printText(result.field, result.result, result.architectureRoleInference);
+      if (result.memory) {
+        console.log('');
+        console.log(formatPromotedMemoryReadback(result.memory));
+      }
     }
 
     return ExitCode.Success;

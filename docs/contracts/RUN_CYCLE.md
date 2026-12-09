@@ -13,7 +13,7 @@ It is intended to anchor:
 
 ## Current memory maturity
 
-Shipped as engine library builders (exported from `@fawxzzy/playbook-engine`, no dedicated CLI command): the `RunCycle` type (`packages/engine/src/schema/runCycle.ts`), `buildGraphSnapshot`, `groupDeterministicMemory`, `buildCandidatePatterns`, `synthesizePatternCardDrafts`, `scorePromotionReadiness`, `applyPromotionDecision`, `buildStateSpaceSnapshot`, `applyFunctor`, and `analyzePlaybookArtifacts` (meta findings/telemetry/proposals). Not implemented: nothing in code writes `.playbook/run-cycles/*.json` or `.playbook/zettelkasten/*.jsonl`; those paths and most of the `.playbook/` paths below are design, not yet implemented.
+Shipped as engine library builders (exported from `@zachariahredfield/playbook-engine`, no dedicated CLI command): the `RunCycle` type (`packages/engine/src/schema/runCycle.ts`), `buildGraphSnapshot`, `groupDeterministicMemory`, `buildCandidatePatterns`, `synthesizePatternCardDrafts`, `scorePromotionReadiness`, `applyPromotionDecision`, `buildStateSpaceSnapshot`, `applyFunctor`, and `analyzePlaybookArtifacts` (meta findings/telemetry/proposals). Not implemented: nothing in code writes `.playbook/run-cycles/*.json` or `.playbook/zettelkasten/*.jsonl`; those paths and most of the `.playbook/` paths below are design, not yet implemented.
 
 Candidate-pattern synthesis, reviewable draft pattern cards, and promotion-readiness scoring are shipped as library builders; wiring them into an automated RunCycle writer is not yet implemented.
 

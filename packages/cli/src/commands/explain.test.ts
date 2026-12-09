@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { runExplain } from './explain.js';
+import { writePromotedPatternKnowledge } from '../../test/fixtures/promotedMemory.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -204,6 +205,21 @@ describe('runExplain', () => {
     logSpy.mockRestore();
   });
 
+  it('does not read the --format value as the explain target', async () => {
+    const repo = createRepo('playbook-cli-explain-format-value');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runExplain(repo, ['--format', 'json', 'workouts'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.target).toBe('workouts');
+    expect(payload.type).toBe('module');
+
+    logSpy.mockRestore();
+  });
+
   it('renders architecture explanation in text mode', async () => {
     const repo = createRepo('playbook-cli-explain-architecture-text');
     writeRepoIndex(repo);
@@ -269,6 +285,60 @@ describe('runExplain', () => {
   });
 
 
+
+  it('reports promoted memory read-back from the canonical store with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-explain-memory-canonical');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runExplain(repo, ['workouts', '--with-memory'], { format: 'json', quiet: false });
+
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.explanation.memory).toEqual({
+      requested: true,
+      available: true,
+      store: '.playbook/memory/knowledge',
+      promotedEntries: 1,
+      byKind: { decision: 0, pattern: 1, failure_mode: 0, invariant: 0 },
+      reason: null
+    });
+
+    logSpy.mockRestore();
+  });
+
+  it('says the promoted memory store is missing instead of failing with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-explain-memory-missing');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runExplain(repo, ['workouts', '--with-memory'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.explanation.memory.available).toBe(false);
+    expect(payload.explanation.memory.reason).toContain('No promoted memory store at .playbook/memory/knowledge');
+
+    logSpy.mockClear();
+    await runExplain(repo, ['workouts', '--with-memory'], { format: 'text', quiet: false });
+    const lines = logSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines.at(-1)).toMatch(/^Promoted memory: unavailable\. No promoted memory store/);
+
+    logSpy.mockRestore();
+  });
+
+  it('omits the memory read-back block without --with-memory', async () => {
+    const repo = createRepo('playbook-cli-explain-memory-absent');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runExplain(repo, ['workouts'], { format: 'json', quiet: false });
+
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).explanation.memory).toBeUndefined();
+
+    logSpy.mockRestore();
+  });
 
   it('returns subsystem ownership details for registered subsystem lookups', async () => {
     const repo = createRepo('playbook-cli-explain-subsystem-json');
