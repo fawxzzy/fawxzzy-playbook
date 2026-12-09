@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createSpawnPlan, escapeCmdArgument, resolveWindowsCommand } from '../../scripts/windows-spawn.mjs';
 import { run as execRunnerRun } from '../../scripts/exec-runner.mjs';
 import { createSpawnInvocation, run as fallbackProofRun } from '../../scripts/release-fallback-proof.mjs';
@@ -68,6 +69,30 @@ test('release-fallback-proof run passes cmd metacharacters through npm-style cmd
     assert.equal(result.ok, true, `${result.stderr ?? ''}${result.errorMessage ?? ''}`);
     assert.deepEqual(JSON.parse(result.stdout.trim()), HOSTILE_ARGS);
   });
+});
+
+// Pattern guard: `shell: true` joins an args array unquoted (DEP0190), so a spaced or & argument splits or runs a command.
+// A single command string (a configured verification or worker command) is the one legitimate use and is listed here.
+test('no script passes an args array together with shell: true', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const roots = ['scripts', 'packages/cli/scripts', 'packages/engine/scripts', 'packages/cli-wrapper/bin', 'packages/node/src'];
+  const files = [];
+  const walk = (relative) => {
+    const absolute = path.join(repoRoot, relative);
+    if (!fs.existsSync(absolute)) return;
+    if (fs.statSync(absolute).isFile()) {
+      files.push(relative);
+      return;
+    }
+    for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
+      if (entry.name !== 'node_modules') walk(`${relative}/${entry.name}`);
+    }
+  };
+  roots.forEach(walk);
+  const offenders = files
+    .filter((file) => /\.(?:m?js|cjs|ts)$/.test(file) && !/\.test\.(?:m?js|ts)$/.test(file))
+    .filter((file) => /\bshell\s*:\s*(?:true|process\.platform)/.test(fs.readFileSync(path.join(repoRoot, file), 'utf8')));
+  assert.deepEqual(offenders, []);
 });
 
 test('demo-repo-utils run passes cmd metacharacters through a package-manager shim intact', { skip: !IS_WINDOWS }, () => {

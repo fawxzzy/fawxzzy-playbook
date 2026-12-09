@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createSpawnPlan } from '../../../scripts/windows-spawn.mjs';
 
 const rawArgs = process.argv.slice(2);
 const args = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
@@ -6,10 +7,11 @@ const observerTarget = 'src/commands/observer.test.ts';
 const hasExplicitFileParallelism = args.some((arg) => arg.startsWith('--fileParallelism'));
 const hasExplicitPool = args.some((arg) => arg.startsWith('--pool'));
 
-const run = (command, commandArgs) => spawnSync(command, commandArgs, {
-  stdio: 'inherit',
-  shell: process.platform === 'win32'
-});
+// No spawn `shell` option (DEP0190: args joined unquoted). node runs directly; vitest/pnpm shims go through createSpawnPlan.
+const run = (command, commandArgs) => {
+  const plan = createSpawnPlan(command === 'node' ? process.execPath : command, commandArgs);
+  return spawnSync(plan.file, plan.args, { stdio: 'inherit', ...plan.options });
+};
 
 const exitWith = (result) => {
   if (typeof result.status === 'number') process.exit(result.status);

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // Spawning a Windows batch shim (pnpm.cmd, npm.cmd, node_modules/.bin/vitest.cmd) needs cmd.exe, and cmd.exe parses
 // the command line itself: `&`, `|`, `%VAR%`, `^`, `<`, `>` in an argument would run commands, expand variables or
-// vanish. `shell: true` with an args array joins them unquoted (and is deprecated, DEP0190). This builds the cmd
+// vanish. The spawn `shell` option with an args array joins them unquoted (and is deprecated, DEP0190). This builds the cmd
 // line by hand: MSVCRT-quote each argument, then ^-escape cmd metacharacters, twice for batch files because cmd
 // parses the `%*` line inside the shim again (the cross-spawn approach).
 

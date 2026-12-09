@@ -2,9 +2,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 const args = process.argv.slice(2);
-const PNPM_BIN = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+const PNPM_BIN = 'pnpm';
 
 const createSmokeStep = (command, commandArgs) => ({ command, commandArgs });
 
@@ -34,12 +35,16 @@ const runTargetedAgentDryRun = () => {
   return run('node', ['packages/cli/dist/main.js', 'agent', 'run', '--from-plan', '.playbook/plan.json', '--dry-run', '--json']);
 };
 
-const run = (command, commandArgs) =>
-  spawnSync(command, commandArgs, {
+// No spawn `shell` option: it joins args unquoted (DEP0190), so 'summarize repository modules' arrived as three arguments.
+// node runs directly; pnpm goes through createSpawnPlan (%ComSpec% with quoted, escaped args) on Windows.
+const run = (command, commandArgs) => {
+  const plan = createSpawnPlan(command === 'node' ? process.execPath : command, commandArgs);
+  return spawnSync(plan.file, plan.args, {
     stdio: 'inherit',
     env: process.env,
-    shell: process.platform === 'win32',
+    ...plan.options,
   });
+};
 
 const runEsbuildPreflight = () => run('node', ['scripts/assert-esbuild.mjs']);
 
