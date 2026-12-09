@@ -175,7 +175,7 @@ const resolveDirtyState = (repoRoot: string): ScmContext['workingTree'] => {
       continue;
     }
     lines.push(field);
-    if (field[0] === 'R' || field[0] === 'C') {
+    if (field[0] === 'R' || field[0] === 'C' || field[1] === 'R' || field[1] === 'C') {
       index += 1;
     }
   }

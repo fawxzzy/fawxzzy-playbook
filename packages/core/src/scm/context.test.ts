@@ -132,4 +132,15 @@ describe('collectScmContext', () => {
 
     expect(context.workingTree).toEqual({ dirty: true, stagedChanges: false, unstagedChanges: true, untrackedChanges: false });
   }, TEST_TIMEOUT_MS);
+
+  // A worktree rename (" R new\0old\0", e.g. after `git add -N`) also carries the original path as its own field.
+  it('does not read the original path of a worktree rename as a status entry', () => {
+    const repo = makeRepo('playbook-scm-worktree-rename');
+    fs.renameSync(path.join(repo, 'README.md'), path.join(repo, 'READ-ME.md'));
+    git(repo, ['add', '-N', 'READ-ME.md']);
+
+    const context = collectScmContext(repo);
+
+    expect(context.workingTree).toEqual({ dirty: true, stagedChanges: false, unstagedChanges: true, untrackedChanges: false });
+  }, TEST_TIMEOUT_MS);
 });
