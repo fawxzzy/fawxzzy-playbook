@@ -20,6 +20,8 @@ const promoteMemoryCandidate = vi.fn();
 const retirePromotedKnowledge = vi.fn();
 const pruneMemoryKnowledge = vi.fn();
 const supersedePromotedKnowledge = vi.fn();
+const replayMemoryToCandidates = vi.fn();
+const buildMemoryStatus = vi.fn();
 
 vi.mock('@zachariahredfield/playbook-engine', () => ({
   lookupMemoryEventTimeline,
@@ -37,7 +39,9 @@ vi.mock('@zachariahredfield/playbook-engine', () => ({
   promoteMemoryCandidate,
   retirePromotedKnowledge,
   pruneMemoryKnowledge,
-  supersedePromotedKnowledge
+  supersedePromotedKnowledge,
+  replayMemoryToCandidates,
+  buildMemoryStatus
 }));
 
 describe('runMemory', () => {
@@ -827,6 +831,110 @@ describe('runMemory', () => {
     const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(payload.command).toBe('memory-unknown-subcommand');
     expect(payload.error).toContain('unsupported subcommand');
+    expect(payload.error).toContain('replay, status');
+    logSpy.mockRestore();
+  });
+
+  it('memory replay emits the replay artifact as one JSON document with the written artifact paths', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    replayMemoryToCandidates.mockReturnValue({
+      schemaVersion: '1.0',
+      command: 'memory-replay',
+      totalEvents: 3,
+      clustersEvaluated: 2,
+      threshold: { minRecurrence: 2, maxCandidates: 50, belowThresholdClusters: 1, belowThresholdUnits: 1, overCapClusters: 0 },
+      candidates: [{ candidateId: 'cand-1', kind: 'invariant', title: 'Rule: one', salienceScore: 9.5, sources: ['note-lessons'] }]
+    });
+
+    const exitCode = await runMemory('/repo', ['replay', '--json'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(replayMemoryToCandidates).toHaveBeenCalledWith('/repo');
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload).toMatchObject({
+      command: 'memory-replay',
+      totalEvents: 3,
+      artifacts: { replayCandidates: '.playbook/memory/replay-candidates.json', candidates: '.playbook/memory/candidates.json' },
+      candidates: [{ candidateId: 'cand-1' }]
+    });
+    logSpy.mockRestore();
+  });
+
+  it('memory replay text output reports the gate, every source with skipped reasons, and the top candidates', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const old = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    replayMemoryToCandidates.mockReturnValue({
+      totalEvents: 4,
+      clustersEvaluated: 3,
+      sources: {
+        'note-lessons': { status: 'read', filesRead: 2, unitsFound: 2, unitsIgnored: 1, skipped: [] },
+        'learn-draft': { status: 'unreadable', filesRead: 0, unitsFound: 0, unitsIgnored: 0, skipped: [{ path: '.playbook/knowledge/candidates.json', reason: 'invalid JSON: x' }] }
+      },
+      threshold: { minRecurrence: 2, maxCandidates: 50, belowThresholdClusters: 2, belowThresholdUnits: 3, overCapClusters: 0 },
+      candidates: [{ candidateId: 'cand-2', kind: 'failure_mode', title: 'lane_transition blocked: x', salienceScore: 18.3, sources: ['repository-events'], lastSeenAt: old }]
+    });
+
+    const exitCode = await runMemory('/repo', ['replay'], { format: 'text', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(String(logSpy.mock.calls[0]?.[0]).split('\n')).toEqual([
+      'Replayed memory into 1 candidates (.playbook/memory/candidates.json). 2 clusters (3 items) stayed below the recurrence gate of 2; 0 over the cap.',
+      '1 candidates were last seen over 30 days ago; memory candidates shows them with --include-stale.',
+      'Sources:',
+      '  note-lessons: read, 2 files, 2 items, 1 ignored',
+      '  learn-draft: unreadable, 0 files, 0 items, 0 ignored',
+      '    skipped .playbook/knowledge/candidates.json: invalid JSON: x',
+      'Top candidates:',
+      '  cand-2 failure_mode 18.3 [repository-events] lane_transition blocked: x',
+      'Review with: playbook memory candidates, then playbook memory promote <candidate-id> (human-only).'
+    ]);
+    logSpy.mockRestore();
+  });
+
+  it('memory replay returns the failure envelope when the engine throws', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    replayMemoryToCandidates.mockImplementation(() => {
+      throw new Error('disk full');
+    });
+
+    const exitCode = await runMemory('/repo', ['replay'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Failure);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({ schemaVersion: '1.0', command: 'memory-replay', error: 'disk full' });
+    replayMemoryToCandidates.mockReset();
+    logSpy.mockRestore();
+  });
+
+  it('memory status emits counts as JSON and a readable text summary', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    buildMemoryStatus.mockReturnValue({
+      schemaVersion: '1.0',
+      kind: 'playbook-memory-status',
+      events: { repository: { total: 3, byType: { execution_outcome: 1, lane_transition: 2 }, unreadable: 1 }, temporal: 0 },
+      noteLessons: { files: 2, lessons: 5, ignored: 1 },
+      candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },
+      knowledge: { total: 1, byKind: { invariant: 1 }, byStatus: { active: 1 } },
+      lastReplay: { path: '.playbook/memory/replay-candidates.json', at: '2026-12-09T00:00:00.000Z' }
+    });
+
+    expect(await runMemory('/repo', ['status', '--json'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({ command: 'memory-status', knowledge: { total: 1 }, lastReplay: { at: '2026-12-09T00:00:00.000Z' } });
+
+    expect(await runMemory('/repo', ['status'], { format: 'text', quiet: false })).toBe(ExitCode.Success);
+    expect(String(logSpy.mock.calls[1]?.[0]).split('\n')).toEqual([
+      'Repository events: 3 (execution_outcome 1, lane_transition 2), 1 unreadable',
+      'Temporal events: 0',
+      'Note lessons: 5 in 2 note files (1 ignored)',
+      'Replay candidates: 2 (failure_mode 2)',
+      'Promoted knowledge: 1 (invariant 1)',
+      'Last replay: 2026-12-09T00:00:00.000Z'
+    ]);
+    expect(buildMemoryStatus).toHaveBeenCalledWith('/repo');
     logSpy.mockRestore();
   });
 

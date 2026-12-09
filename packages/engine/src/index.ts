@@ -342,6 +342,8 @@ export type {
 } from './observer/snapshot.js';
 export { replayMemoryToCandidates, buildReplayCandidatesArtifact, MEMORY_CANDIDATES_RELATIVE_PATH, REPLAY_CANDIDATES_RELATIVE_PATH } from './memory/replay.js';
 export type { ReplayCandidatesArtifact } from './memory/replay.js';
+export { buildMemoryStatus } from './memory/status.js';
+export type { MemoryStatus } from './memory/status.js';
 export { consolidateReplayCandidates, buildConsolidationCandidatesArtifact, writeConsolidationCandidatesArtifact, CONSOLIDATION_CANDIDATES_RELATIVE_PATH } from './consolidation/candidates.js';
 export type { ConsolidationCandidatesArtifact, ConsolidationCandidate } from './consolidation/candidates.js';
 export {

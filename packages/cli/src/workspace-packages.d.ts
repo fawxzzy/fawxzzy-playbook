@@ -83,7 +83,9 @@ declare module "@zachariahredfield/playbook-engine" {
   export const extractDoctrineFromSummary: (...args: any[]) => any;
   export const readDoctrineExtractionInput: (...args: any[]) => any;
   export type DoctrineExtractionResult = any;
+  export const captureMemoryEvent: (...args: any[]) => any;
   export const replayMemoryToCandidates: (...args: any[]) => any;
+  export const buildMemoryStatus: (...args: any[]) => any;
   export const lookupMemoryEventTimeline: (...args: any[]) => any[];
   export const lookupMemoryCandidateKnowledge: (...args: any[]) => any[];
   export const lookupPromotedMemoryKnowledge: (...args: any[]) => any[];
