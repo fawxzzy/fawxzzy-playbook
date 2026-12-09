@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { commandMetadata, getCommandMetadata } from './commandMetadata.js';
+import { stripGlobalRepoOption } from './repoRoot.js';
 
 type CommandTruthFile = {
   commandTruth: Array<{
@@ -121,6 +122,28 @@ describe('command metadata truth invariants', () => {
     for (const command of commandMetadata.filter((entry) => entry.lifecycle === 'planned-reference')) {
       expect(command.productFacing, `${command.name} productFacing`).toBe(false);
       expect(command.canonicalSequence, `${command.name} canonicalSequence`).toBeNull();
+    }
+  });
+
+  it('writes the global --repo option before the command in the ignore example', () => {
+    const example = getCommandMetadata('ignore')?.exampleArgs ?? '';
+    const { args, repo } = stripGlobalRepoOption(example.split(' '));
+
+    expect(repo).toBe('../target-repo');
+    expect(args).toEqual(['ignore', 'suggest', '--json']);
+  });
+
+  it('only places --repo after the command for commands that parse a command-local --repo', () => {
+    const commandLocalRepoCommands = ['pilot', 'diagram'];
+
+    for (const command of commandMetadata) {
+      const tokens = command.exampleArgs.split(' ');
+      if (!tokens.includes('--repo') || commandLocalRepoCommands.includes(command.name)) {
+        continue;
+      }
+
+      const { repo } = stripGlobalRepoOption(tokens);
+      expect(repo, `${command.name} example must put --repo before the command`).toBeDefined();
     }
   });
 });

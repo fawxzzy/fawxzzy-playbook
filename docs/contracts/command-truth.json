@@ -314,7 +314,7 @@
       "canonicalSequence": 12,
       "productFacing": true,
       "machineReadable": true,
-      "example": "pnpm playbook ignore suggest --repo ../target-repo --json"
+      "example": "pnpm playbook --repo ../target-repo ignore suggest --json"
     },
     {
       "name": "improve",
