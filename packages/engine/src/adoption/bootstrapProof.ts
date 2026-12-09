@@ -2,6 +2,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { verifyRepo } from '../verify/index.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 export type BootstrapProofStage = 'runtime' | 'cli' | 'initialization' | 'docs' | 'artifacts' | 'execution-state' | 'governance';
 export type BootstrapProofFailureCategory =
@@ -185,7 +186,7 @@ const inspectArtifact = (
 };
 
 const defaultRunCommand: RunCommand = (command, args, cwd) => {
-  let result: SpawnSyncReturns<string> = spawnSync(command, args, { cwd, encoding: 'utf8' });
+  let result: SpawnSyncReturns<string> = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
   const commandError = result.error as NodeJS.ErrnoException | undefined;
   if (commandError?.code === 'ENOENT') {
     const resolvedCommand = resolveWindowsCommand(command);
@@ -193,9 +194,9 @@ const defaultRunCommand: RunCommand = (command, args, cwd) => {
       const extension = path.extname(resolvedCommand).toLowerCase();
       if (extension === '.cmd' || extension === '.bat') {
         const commandLine = [quoteWindowsShellArgument(resolvedCommand), ...args.map(quoteWindowsShellArgument)].join(' ');
-        result = spawnSync(commandLine, { cwd, encoding: 'utf8', shell: true });
+        result = spawnSync(commandLine, { cwd, encoding: 'utf8', shell: true, maxBuffer: SUBPROCESS_MAX_BUFFER });
       } else {
-        result = spawnSync(resolvedCommand, args, { cwd, encoding: 'utf8' });
+        result = spawnSync(resolvedCommand, args, { cwd, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
       }
     }
   }

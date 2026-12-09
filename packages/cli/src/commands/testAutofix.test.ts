@@ -10,7 +10,8 @@ import { listRegisteredCommands } from './index.js';
 import { runTestAutofix } from './testAutofix.js';
 import { runSpawnSync } from '../lib/processRunner.js';
 
-vi.mock('../lib/processRunner.js', () => ({
+vi.mock('../lib/processRunner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/processRunner.js')>()),
   runSpawnSync: vi.fn(),
 }));
 
@@ -86,6 +87,8 @@ describe('runTestAutofix', () => {
       'pnpm -r test'
     ]);
     expect(mockedRunSpawnSync).toHaveBeenCalledTimes(3);
+    // Verification output over Node's 1 MB default must not kill the command with ENOBUFS.
+    expect(mockedRunSpawnSync).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ maxBuffer: 64 * 1024 * 1024 }));
 
     const written = readWrittenArtifact(repo);
     expect(written.final_status).toBe('fixed');

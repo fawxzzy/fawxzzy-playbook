@@ -20,6 +20,7 @@ import {
 import { writeJsonArtifact, readJsonArtifact } from '../artifacts/artifactIO.js';
 import type { PlaybookConfig } from '../config/schema.js';
 import type { VerifyReport } from '../report/types.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 type PackageJson = {
   packageManager?: string;
@@ -222,7 +223,7 @@ export const runLocalVerification = (
   const provider = toProviderContext(repoRoot);
   const startedAt = new Date().toISOString();
   const startTime = Date.now();
-  const completed = spawnSync(command.command, { cwd: repoRoot, shell: true, encoding: 'utf8' });
+  const completed = spawnSync(command.command, { cwd: repoRoot, shell: true, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
   const completedAt = new Date().toISOString();
   const durationMs = Date.now() - startTime;
   const exitCode = completed.status ?? (completed.error ? 1 : 0);

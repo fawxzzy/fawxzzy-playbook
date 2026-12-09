@@ -58,4 +58,15 @@ describe('local verification workflow', () => {
     expect(fs.existsSync(path.join(repoRoot, result.receipt.local_verification.stdout_path ?? ''))).toBe(true);
     expect(fs.readFileSync(path.join(repoRoot, result.receipt.local_verification.stdout_path ?? ''), 'utf8')).toContain('local-ok');
   });
+
+  // spawnSync's default 1 MB maxBuffer killed a passing local suite with ENOBUFS once its log passed 1 MB.
+  it('keeps a passing local suite passing when it prints more than 1 MB', () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-local-verify-large-'));
+    const command = `node -e "process.stdout.write('x'.repeat(3 * 1024 * 1024))"`;
+
+    const result = runLocalVerification(repoRoot, createConfig(command), { mode: 'local-only' });
+
+    expect(result.receipt.workflow.verification.state).toBe('passed');
+    expect(fs.statSync(path.join(repoRoot, result.receipt.local_verification.stdout_path ?? '')).size).toBe(3 * 1024 * 1024);
+  });
 });

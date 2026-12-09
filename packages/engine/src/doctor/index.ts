@@ -5,6 +5,7 @@ import { analyzeRepo } from '../analyze/index.js';
 import { loadConfig } from '../config/load.js';
 import { verifyRepo } from '../verify/index.js';
 import { getDefaultPlaybookIgnoreSuggestions } from '../indexer/playbookIgnore.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 type RepoIndexPayload = {
   framework?: string;
@@ -406,7 +407,7 @@ const runGitPaths = (repoRoot: string, args: string[]): string[] => {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
     return output
       .split('\0')

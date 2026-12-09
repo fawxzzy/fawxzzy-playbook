@@ -17,7 +17,7 @@ import {
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeJsonArtifact } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
-import { runSpawnSync } from '../lib/processRunner.js';
+import { runSpawnSync, SUBPROCESS_MAX_BUFFER } from '../lib/processRunner.js';
 import { runApply } from './apply.js';
 
 type TestAutofixHistorySummary = TestAutofixArtifact['history_summary'];
@@ -211,7 +211,7 @@ const captureJsonConsoleOutput = async <T>(run: () => Promise<number>): Promise<
 };
 
 const runVerificationCommand = (command: string, cwd: string): SpawnSyncReturns<string> =>
-  runSpawnSync(command, { cwd, shell: true, encoding: 'utf8' });
+  runSpawnSync(command, { cwd, shell: true, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
 
 const runVerificationPlan = (commands: string[], cwd: string): { results: TestAutofixVerificationCommandResult[]; summary: TestAutofixVerificationSummary } => {
   const results: TestAutofixVerificationCommandResult[] = [];
