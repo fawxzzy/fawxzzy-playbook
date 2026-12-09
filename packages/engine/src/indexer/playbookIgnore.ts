@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
 import { toPosixPath } from '../util/paths.js';
-import { normalizeGlobPattern } from '../util/globs.js';
 
 const DEFAULT_PLAYBOOK_IGNORE = [
   '.git',
@@ -142,27 +141,43 @@ const MANAGED_IGNORE_HEADER = [
   '# Only safe-default recommendations are auto-applied. Review-first and lower-confidence entries stay suggestion-only.'
 ] as const;
 
-// Exported so the indexer's built-in ignore defaults share one normaliser. `./`, leading `/` and backslashes are
-// normalised the same way as verify config globs; the caller strips the leading `!` of a negation first.
+// Stands in for the backslash of a `\*` / `\?` escape while the other backslashes become `/`.
+const ESCAPE_MARK = '';
+
+// Exported so the indexer's built-in ignore defaults share one normaliser; the caller strips the leading `!` of a
+// negation first. gitignore rules kept:
+// - `\*` and `\?` escape a literal `*` / `?` (neither can appear in a Windows file name, so they are never a
+//   Windows separator before a real name); every other backslash is a Windows separator and becomes `/`.
+// - A leading `/` anchors the pattern to the repo root: `/build` ignores `build` but not `packages/a/build`.
+// - `./` and repeated leading slashes are dropped. A bare name with no `/` and no `*` matches at any depth; a name
+//   with a `/` or a trailing `/` is relative to the repo root.
 export const normalizePlaybookIgnorePattern = (value: string): string => {
-  const normalized = normalizeGlobPattern(value.trim());
+  const withSlashes = value
+    .trim()
+    .replace(/\\([*?])/g, `${ESCAPE_MARK}$1`)
+    .replace(/\\/g, '/');
+  const anchored = withSlashes.startsWith('/');
+  const normalized = withSlashes.replace(/^(?:\.\/|\/)+/, '');
   if (normalized.length === 0) {
     return normalized;
   }
 
+  const hasWildcard = /(^|[^])\*/.test(normalized);
+  const restoreEscapes = (pattern: string): string => pattern.split(ESCAPE_MARK).join('\\');
+
   if (normalized.endsWith('/')) {
-    return `${normalized}**`;
+    return restoreEscapes(`${normalized}**`);
   }
 
-  if (!normalized.includes('*') && !normalized.includes('/')) {
-    return `**/${normalized}/**`;
+  if (!hasWildcard && !normalized.includes('/') && !anchored) {
+    return restoreEscapes(`**/${normalized}/**`);
   }
 
-  if (!normalized.includes('*') && normalized.includes('/')) {
-    return `${normalized}/**`;
+  if (!hasWildcard) {
+    return restoreEscapes(`${normalized}/**`);
   }
 
-  return normalized;
+  return restoreEscapes(normalized);
 };
 
 const normalizeIgnoreEntryValue = (value: string): string => toPosixPath(value.trim()).replace(/^\//, '');
