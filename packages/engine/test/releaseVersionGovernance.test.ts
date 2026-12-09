@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assessReleaseSync, verifyReleaseGovernance } from '../src/release/index.js';
+import { assessReleaseSync, readVersionPolicy, verifyReleaseGovernance } from '../src/release/index.js';
 
 const BREAKING_CHANGE_MARKER = ['BREAKING', 'CHANGE'].join(' ');
 const createdRepos: string[] = [];
@@ -118,6 +118,17 @@ describe('verifyReleaseGovernance', () => {
     expect(failures).toEqual([
       expect.objectContaining({ id: 'release.versionGroup.inconsistent' })
     ]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
+  it.each([
+    [{ versionGroups: [{ name: 'lockstep', packages: '@scope/alpha' }] }, 'versionGroups[0].packages must be an array of strings (got string)'],
+    [{ versionGroups: { name: 'lockstep', packages: ['@scope/alpha'] } }, 'versionGroups must be an array (got object)'],
+    [{ breakingChangeMarkers: 'BREAKING' }, 'breakingChangeMarkers must be an array of strings (got string)']
+  ])('rejects a wrong-type version policy value by key instead of silently disabling lockstep (%j)', (policy, expected) => {
+    const { repoRoot } = createRepo();
+    writeJson(path.join(repoRoot, '.playbook', 'version-policy.json'), { schemaVersion: '1.0', kind: 'playbook-version-policy', ...policy });
+
+    expect(() => readVersionPolicy(repoRoot)).toThrow(`.playbook/version-policy.json: ${expected}.`);
   }, GIT_FIXTURE_TEST_TIMEOUT_MS);
 
   it('keeps release sync idempotent by deriving next version from baseRef version', () => {

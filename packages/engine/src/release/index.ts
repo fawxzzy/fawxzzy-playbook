@@ -304,6 +304,30 @@ const listWorkspacePackageJsonPaths = (repoRoot: string): string[] => {
     .sort((left, right) => left.localeCompare(right));
 };
 
+const describeJsonType = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+// The policy file is hand-written JSON: a wrong-type value (a string where a list belongs) used to be iterated
+// character by character and silently drop lockstep enforcement, so reject it by key instead.
+const assertVersionPolicyShape = (parsed: unknown): void => {
+  const fail = (key: string, expected: string, value: unknown): never => {
+    throw new Error(`${VERSION_POLICY_PATH}: ${key} must be ${expected} (got ${describeJsonType(value)}).`);
+  };
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) fail('the policy', 'an object', parsed);
+  const policy = parsed as Record<string, unknown>;
+  if (policy.breakingChangeMarkers !== undefined && !isStringArray(policy.breakingChangeMarkers)) {
+    fail('breakingChangeMarkers', 'an array of strings', policy.breakingChangeMarkers);
+  }
+  if (policy.versionGroups === undefined) return;
+  if (!Array.isArray(policy.versionGroups)) fail('versionGroups', 'an array', policy.versionGroups);
+  (policy.versionGroups as unknown[]).forEach((group, index) => {
+    if (group === null || typeof group !== 'object' || Array.isArray(group)) fail(`versionGroups[${index}]`, 'an object', group);
+    const entry = group as Record<string, unknown>;
+    if (typeof entry.name !== 'string') fail(`versionGroups[${index}].name`, 'a string', entry.name);
+    if (!isStringArray(entry.packages)) fail(`versionGroups[${index}].packages`, 'an array of strings', entry.packages);
+  });
+};
+
 export const readVersionPolicy = (repoRoot: string): VersionPolicy => {
   const absolutePath = path.join(repoRoot, VERSION_POLICY_PATH);
   if (!fs.existsSync(absolutePath)) {
@@ -316,6 +340,7 @@ export const readVersionPolicy = (repoRoot: string): VersionPolicy => {
   }
 
   const parsed = readJson<VersionPolicy>(absolutePath);
+  assertVersionPolicyShape(parsed);
   return {
     schemaVersion: '1.0',
     kind: 'playbook-version-policy',
