@@ -102,6 +102,19 @@ describe('cli global flags', () => {
     expect(() => JSON.parse(result.stdout)).not.toThrow();
   });
 
+  it.each([
+    [['schema', '--format', 'json'], (json: Record<string, unknown>) => expect(Object.keys(json).length).toBeGreaterThan(1)],
+    [['security', '--format', 'json', 'baseline', 'summary'], (json: Record<string, unknown>) => expect(json.error ?? '').not.toContain('unsupported subcommand')]
+  ])('does not read a --format value as the subcommand: %j', { timeout: 60000 }, (cliArgs, check) => {
+    const repo = createTempRepo('playbook-format-before-subcommand-');
+
+    const result = runCli(repo, cliArgs as string[]);
+
+    expect(result.stderr).not.toContain('Usage: playbook schema');
+    const json = JSON.parse(result.stdout) as Record<string, unknown>;
+    (check as (value: Record<string, unknown>) => void)(json);
+  });
+
   it('honours a global --out given before the command (--json --out file index)', { timeout: 60000 }, () => {
     const repo = createTempRepo('playbook-out-before-command-');
     const outFile = path.join(repo, 'out', 'index.json');

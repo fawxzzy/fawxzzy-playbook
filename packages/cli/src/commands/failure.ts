@@ -4,6 +4,7 @@ import * as engineRuntime from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type FailureOptions = {
   format: 'text' | 'json';
@@ -79,7 +80,7 @@ const printHelp = (): void => {
 };
 
 export const runFailure = async (cwd: string, args: string[], options: FailureOptions): Promise<number> => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
   if (options.help || !subcommand) {
     printHelp();
     return options.help ? ExitCode.Success : ExitCode.Failure;

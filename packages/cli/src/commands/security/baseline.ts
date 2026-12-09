@@ -6,6 +6,7 @@ import {
   type SecurityBaselineSummary
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type BaselineCommandOptions = {
   format: 'text' | 'json';
@@ -65,7 +66,7 @@ export const runSecurityBaseline = async (
     return ExitCode.Success;
   }
 
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
 
   try {
     if (!subcommand) {

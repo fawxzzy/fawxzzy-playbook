@@ -1,6 +1,7 @@
 import { parseOverrideArgs } from "../lib/changeLevelOverride.js";
 import { commandMetadata } from "../lib/commandMetadata.js";
 import { ExitCode } from "../lib/cliContract.js";
+import { firstPositionalArg, withoutFirstPositional } from "../lib/positionalArgs.js";
 
 type CommandContext = {
   cwd: string;
@@ -391,7 +392,7 @@ const commandRunners: Record<
   },
   status: async ({ cwd, ci, format, quiet, commandArgs }) => {
     const { runStatus } = await import("./status.js");
-    const scopeArg = commandArgs.find((arg) => !arg.startsWith("-"));
+    const scopeArg = firstPositionalArg(commandArgs);
     const proofGate = parseFlag(commandArgs, "--proof-gate");
     const scope =
       scopeArg === "fleet"
@@ -451,7 +452,7 @@ const commandRunners: Record<
   },
   diagram: async ({ cwd, commandArgs, format, quiet }) => {
     const { runDiagram } = await import("./diagram.js");
-    const diagramTarget = commandArgs.find((arg) => !arg.startsWith("-"));
+    const diagramTarget = firstPositionalArg(commandArgs, ["--repo"]);
     return runDiagram(cwd, {
       repo: parseOptionValue(commandArgs, "--repo") ?? ".",
       out:
@@ -554,7 +555,7 @@ const commandRunners: Record<
     } = await import("./improve.js");
     const help =
       parseFlag(commandArgs, "--help") || parseFlag(commandArgs, "-h");
-    const subcommand = commandArgs.find((arg) => !arg.startsWith("-"));
+    const subcommand = firstPositionalArg(commandArgs);
 
     if (subcommand === "opportunities") {
       return runImproveOpportunities(cwd, { format, quiet, help });
@@ -593,7 +594,7 @@ const commandRunners: Record<
   learn: async ({ cwd, commandArgs, format, quiet }) => {
     const { runLearnDraft } = await import("./learnDraft.js");
     const { runLearnDoctrine } = await import("./learnDoctrine.js");
-    const subcommand = commandArgs.find((arg) => !arg.startsWith("-"));
+    const subcommand = firstPositionalArg(commandArgs);
 
     if (subcommand !== "draft" && subcommand !== "doctrine") {
       const message =
@@ -612,12 +613,7 @@ const commandRunners: Record<
       return ExitCode.Failure;
     }
 
-    const subcommandArgs = commandArgs.filter((arg, index) => {
-      if (index === 0 && arg === subcommand) {
-        return false;
-      }
-      return true;
-    });
+    const subcommandArgs = withoutFirstPositional(commandArgs);
 
     if (subcommand === "doctrine") {
       return runLearnDoctrine(cwd, subcommandArgs, {

@@ -10,6 +10,7 @@ import {
   replayExecutionOutcomeInput,
   type ExecutionReplayResult,
 } from "./execution/replay.js";
+import { firstPositionalArg } from "../lib/positionalArgs.js";
 
 type ReceiptOptions = { format: "text" | "json"; quiet: boolean };
 
@@ -52,7 +53,7 @@ export const runReceipt = async (
   options: ReceiptOptions,
 ): Promise<number> => {
   try {
-    const subcommand = args.find((arg) => !arg.startsWith("-"));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes("--help") || args.includes("-h")) {
       printHelp();
       return subcommand ? ExitCode.Success : ExitCode.Failure;

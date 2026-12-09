@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { ExitCode } from './lib/cliContract.js';
 import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } from './commands/index.js';
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
+import { firstPositionalArg } from './lib/positionalArgs.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 
 const rawArgs = process.argv.slice(2);
@@ -43,7 +44,7 @@ const globalOutArgs = (): string[] => {
 const commandArgs = commandIndex >= 0 ? [...args.slice(commandIndex + 1), ...globalOutArgs()] : [];
 const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandArgs, '--repo') : undefined;
 
-const isReportOnlyCommand = (): boolean => command === 'learn' && commandArgs.find((arg) => !arg.startsWith('-')) === 'doctrine';
+const isReportOnlyCommand = (): boolean => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';
 
 const ci = parseFlag(args, '--ci');
 const format = formatFromArgs(args);
