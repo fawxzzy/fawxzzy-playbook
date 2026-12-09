@@ -1,38 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import type {
   MemoryCandidateKind,
   MemoryReplayCandidate,
-  MemoryReplayIndex,
+  MemoryReplayCandidateProvenance,
   MemoryReplayResult,
   MemoryReplaySalienceFactors,
+  MemoryReplaySourceId,
+  MemoryReplaySourcesBlock,
   SessionReplayEvidenceArtifact
 } from '../schema/memoryReplay.js';
-import { buildSessionReplayEvidence, normalizeMemoryEvent } from '../memory/index.js';
-import type { MemoryEvent, MemoryIndex, SessionReplayEvidence } from '../memory/types.js';
+import { buildSessionReplayEvidence } from '../memory/index.js';
+import type { SessionReplayEvidence } from '../memory/types.js';
 import { decideAdmission, readCurrentMemoryPressureBand, toAdmissionKey } from '../memory/admission.js';
+import { MEMORY_INDEX_RELATIVE_PATH, readTemporalReplaySource } from './sourceTemporal.js';
+import { compareText, sanitizeReplayText, stableReplayHash } from './text.js';
+import {
+  MAX_PROVENANCE_PER_CANDIDATE,
+  MAX_REPLAY_CANDIDATES,
+  MIN_REPLAY_RECURRENCE,
+  REPLAY_SOURCE_ORDER,
+  clusterReplayUnits,
+  passesReplayGate,
+  type ReplayCluster,
+  type ReplaySeverity,
+  type ReplaySourceRead,
+  type ReplayUnit
+} from './units.js';
 
-const MEMORY_INDEX_RELATIVE_PATH = '.playbook/memory/index.json' as const;
 export const REPLAY_CANDIDATES_RELATIVE_PATH = '.playbook/memory/replay-candidates.json' as const;
 export const MEMORY_CANDIDATES_RELATIVE_PATH = '.playbook/memory/candidates.json' as const;
-
-type ReplayEvent = {
-  eventId: string;
-  sourcePath: string;
-  eventFingerprint: string;
-  createdAt: string;
-  subjectModules: string[];
-  ruleIds: string[];
-  severity: 'low' | 'medium' | 'high' | 'unknown';
-  recurrence: number;
-  blastRadius: number;
-  crossModuleSpread: number;
-  ownershipDocsGap: number;
-  novelSuccessfulRemediationSignal: number;
-};
-
-type ReplayCluster = { key: string; events: ReplayEvent[] };
 
 export type ReplayCandidatesArtifact = MemoryReplayResult & {
   kind: 'playbook-replay-candidates';
@@ -41,88 +38,23 @@ export type ReplayCandidatesArtifact = MemoryReplayResult & {
     mutation: 'read-only';
     promotion: 'review-required';
   };
+  sources: MemoryReplaySourcesBlock;
   replayEvidence: SessionReplayEvidenceArtifact;
 };
 
+/** Every source the funnel reads, in a fixed order. Each reader skips and reports what it cannot read. */
+const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [readTemporalReplaySource];
+
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-const readJson = <T>(filePath: string): T => JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
-const uniqueSorted = (values: string[]): string[] => [...new Set(values.filter((value) => value.length > 0))].sort((a, b) => a.localeCompare(b));
-const safeDate = (value: unknown): string => {
-  if (typeof value !== 'string') return new Date(0).toISOString();
-  const timestamp = Date.parse(value);
-  return Number.isNaN(timestamp) ? new Date(0).toISOString() : new Date(timestamp).toISOString();
-};
-
-// A missing index, or a repository-event-only index (`by_event_type` without `events[]`), means
-// zero temporal events; it is never an error for replay.
-const ensureMemoryIndex = (projectRoot: string): MemoryReplayIndex => {
-  const fullPath = path.join(projectRoot, MEMORY_INDEX_RELATIVE_PATH);
-  if (!fs.existsSync(fullPath)) return { events: [] };
-  const parsed = readJson<Partial<MemoryIndex>>(fullPath);
-  if (!Array.isArray(parsed.events)) return { schemaVersion: parsed.schemaVersion, events: [] };
-  return {
-    schemaVersion: parsed.schemaVersion,
-    events: parsed.events.map((entry) => ({ eventId: entry.eventId, relativePath: entry.relativePath }))
-  };
-};
-
-const levelWeight: Record<ReplayEvent['severity'], number> = { low: 1, medium: 3, high: 6, unknown: 2 };
-const pickSeverity = (event: MemoryEvent): ReplayEvent['severity'] => event.riskSummary.level;
-const hasTruthySignal = (inputs: MemoryEvent['salienceInputs'], keys: string[]): boolean => keys.some((key) => inputs[key] === true || inputs[key] === 'true');
-const getModules = (event: MemoryEvent): string[] => uniqueSorted(event.scope.modules);
-const getRuleIds = (event: MemoryEvent): string[] => uniqueSorted(event.scope.ruleIds);
-
-const toReplayEvent = (sourcePath: string, event: MemoryEvent): ReplayEvent => {
-  const modules = getModules(event);
-  const blastRadius = clamp(Number(event.salienceInputs.blastRadius ?? event.salienceInputs.failureCount ?? modules.length ?? 1), 1, 10);
-  const crossModuleSpread = clamp(Number(event.salienceInputs.crossModuleSpread ?? event.salienceInputs.moduleSpread ?? modules.length ?? 1), 1, 10);
-  const recurrence = clamp(Number(event.salienceInputs.recurrence ?? event.salienceInputs.recurrenceCount ?? 1), 1, 10);
-  const unresolvedOwnership = hasTruthySignal(event.salienceInputs, ['ownershipGap', 'unresolvedOwnership']);
-  const unresolvedDocs = hasTruthySignal(event.salienceInputs, ['docsGap', 'docsCoverageGap']);
-  const remediationSignal = hasTruthySignal(event.salienceInputs, ['novelSuccessfulRemediation', 'successfulRemediation']) ? 1 : event.outcome.status === 'success' ? 1 : 0;
-
-  return {
-    eventId: event.eventInstanceId,
-    sourcePath,
-    eventFingerprint: event.eventFingerprint,
-    createdAt: safeDate(event.createdAt),
-    subjectModules: modules,
-    ruleIds: getRuleIds(event),
-    severity: pickSeverity(event),
-    recurrence,
-    blastRadius,
-    crossModuleSpread,
-    ownershipDocsGap: Number(unresolvedOwnership) + Number(unresolvedDocs),
-    novelSuccessfulRemediationSignal: remediationSignal
-  };
-};
-
-const readReplayEvents = (projectRoot: string, index: MemoryReplayIndex): ReplayEvent[] =>
-  [...index.events]
-    .sort((a, b) => `${a.eventId}:${a.relativePath}`.localeCompare(`${b.eventId}:${b.relativePath}`))
-    .map((entry) => {
-      const fullEventPath = path.join(projectRoot, entry.relativePath);
-      if (!fs.existsSync(fullEventPath)) throw new Error(`playbook memory replay: missing event file ${entry.relativePath}`);
-      return toReplayEvent(entry.relativePath, normalizeMemoryEvent(readJson<Record<string, unknown>>(fullEventPath)));
-    });
-
-const clusterEvents = (events: ReplayEvent[]): ReplayCluster[] => {
-  const buckets = new Map<string, ReplayEvent[]>();
-  for (const event of events) {
-    buckets.set(event.eventFingerprint, [...(buckets.get(event.eventFingerprint) ?? []), event]);
-  }
-  return [...buckets.entries()]
-    .map(([key, bucket]) => ({ key, events: [...bucket].sort((a, b) => `${a.eventId}:${a.sourcePath}`.localeCompare(`${b.eventId}:${b.sourcePath}`)) }))
-    .sort((a, b) => a.key.localeCompare(b.key));
-};
+const levelWeight: Record<ReplaySeverity, number> = { low: 1, medium: 3, high: 6, unknown: 2 };
 
 const scoreCluster = (cluster: ReplayCluster): MemoryReplaySalienceFactors => ({
-  severity: Math.max(...cluster.events.map((event) => levelWeight[event.severity])),
-  recurrenceCount: clamp(cluster.events.reduce((sum, event) => sum + event.recurrence, 0), 1, 10),
-  blastRadius: clamp(Math.max(...cluster.events.map((event) => event.blastRadius)), 1, 10),
-  crossModuleSpread: clamp(new Set(cluster.events.flatMap((event) => event.subjectModules)).size, 1, 10),
-  ownershipDocsGap: clamp(cluster.events.reduce((sum, event) => sum + event.ownershipDocsGap, 0), 0, 10),
-  novelSuccessfulRemediationSignal: cluster.events.some((event) => event.novelSuccessfulRemediationSignal > 0) ? 1 : 0
+  severity: Math.max(...cluster.units.map((unit) => levelWeight[unit.severity])),
+  recurrenceCount: clamp(cluster.units.reduce((sum, unit) => sum + unit.recurrenceWeight, 0), 1, 10),
+  blastRadius: clamp(Math.max(...cluster.units.map((unit) => unit.blastRadius)), 1, 10),
+  crossModuleSpread: clamp(Math.max(new Set(cluster.units.flatMap((unit) => unit.modules)).size, cluster.sources.length), 1, 10),
+  ownershipDocsGap: clamp(cluster.units.reduce((sum, unit) => sum + unit.ownershipDocsGap, 0), 0, 10),
+  novelSuccessfulRemediationSignal: cluster.units.some((unit) => unit.novelSuccessfulRemediationSignal > 0) ? 1 : 0
 });
 
 const computeSalienceScore = (factors: MemoryReplaySalienceFactors): number => Number((
@@ -142,53 +74,85 @@ const chooseCandidateKind = (factors: MemoryReplaySalienceFactors): MemoryCandid
   return 'decision';
 };
 
-const dominantValue = <T extends string>(values: T[], fallback: T): T => {
-  if (values.length === 0) return fallback;
+const dominantValue = <T extends string>(values: T[]): T | null => {
+  if (values.length === 0) return null;
   const counts = new Map<T, number>();
   values.forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1));
-  return [...counts.entries()].sort((a, b) => (b[1] - a[1]) || String(a[0]).localeCompare(String(b[0])))[0]?.[0] ?? fallback;
+  return [...counts.entries()].sort((a, b) => (b[1] - a[1]) || compareText(a[0], b[0]))[0]?.[0] ?? null;
 };
 
 const readPriorCandidates = (projectRoot: string): MemoryReplayCandidate[] => {
   const outPath = path.join(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH);
   if (!fs.existsSync(outPath)) return [];
-  const prior = readJson<Partial<MemoryReplayResult>>(outPath);
-  return Array.isArray(prior.candidates) ? prior.candidates : [];
+  try {
+    const prior = JSON.parse(fs.readFileSync(outPath, 'utf8')) as Partial<MemoryReplayResult>;
+    return Array.isArray(prior.candidates) ? prior.candidates : [];
+  } catch {
+    return [];
+  }
 };
 
-const buildSupersession = (cluster: ReplayCluster, candidateId: string, priorCandidates: MemoryReplayCandidate[]): MemoryReplayCandidate['supersession'] => {
-  const lineage = priorCandidates.filter((candidate) => candidate.fingerprint === cluster.key).map((candidate) => candidate.candidateId);
-  const supersedesCandidateIds = uniqueSorted(lineage).filter((priorId) => priorId !== candidateId);
+const buildSupersession = (clusterKey: string, candidateId: string, priorCandidates: MemoryReplayCandidate[]): MemoryReplayCandidate['supersession'] => {
+  const lineage = priorCandidates.filter((candidate) => candidate.fingerprint === clusterKey).map((candidate) => candidate.candidateId);
+  const supersedesCandidateIds = [...new Set(lineage)].sort(compareText).filter((priorId) => priorId !== candidateId);
   return { evolutionOrdinal: supersedesCandidateIds.length + 1, priorCandidateIds: supersedesCandidateIds, supersedesCandidateIds };
 };
 
+/** Round-robin across sources so a large event cluster cannot crowd the other sources out of provenance. */
+const selectProvenance = (cluster: ReplayCluster): MemoryReplayCandidateProvenance[] => {
+  const perSource = cluster.sources.map((source) => cluster.units.filter((unit) => unit.source === source));
+  const picked = new Set<ReplayUnit>();
+  for (let round = 0; picked.size < MAX_PROVENANCE_PER_CANDIDATE; round += 1) {
+    const before = picked.size;
+    for (const units of perSource) {
+      if (round < units.length && picked.size < MAX_PROVENANCE_PER_CANDIDATE) picked.add(units[round]);
+    }
+    if (picked.size === before) break;
+  }
+  return cluster.units
+    .filter((unit) => picked.has(unit))
+    .map((unit) => ({ eventId: unit.unitId, sourcePath: unit.sourcePath, fingerprint: unit.groupKey, runId: unit.runId }));
+};
+
+const describeSources = (cluster: ReplayCluster): string =>
+  cluster.sources.map((source) => `${source} (${cluster.units.filter((unit) => unit.source === source).length})`).join(', ');
+
 const toCandidate = (cluster: ReplayCluster, priorCandidates: MemoryReplayCandidate[]): MemoryReplayCandidate => {
   const salienceFactors = scoreCluster(cluster);
-  const candidateId = createHash('sha256').update(cluster.key).digest('hex').slice(0, 16);
-  const module = dominantValue(cluster.events.flatMap((event) => event.subjectModules), 'unknown-module');
-  const ruleId = dominantValue(cluster.events.flatMap((event) => event.ruleIds), 'unknown-rule');
-  const lastSeenAt = cluster.events.reduce((latest, event) => (Date.parse(event.createdAt) > Date.parse(latest) ? event.createdAt : latest), new Date(0).toISOString());
-  const kind = chooseCandidateKind(salienceFactors);
+  const representative = cluster.groups[0];
+  const lead = representative.units[0];
+  const candidateId = stableReplayHash(cluster.key);
+  const kind = dominantValue(representative.units.map((unit) => unit.kind).filter((value): value is MemoryCandidateKind => value !== null)) ?? chooseCandidateKind(salienceFactors);
+  const module = dominantValue(representative.units.flatMap((unit) => unit.modules)) ?? (lead.module || dominantValue(cluster.units.flatMap((unit) => unit.modules)) || 'unknown-module');
+  const ruleId = dominantValue(representative.units.flatMap((unit) => unit.ruleIds)) ?? (lead.ruleId || dominantValue(cluster.units.flatMap((unit) => unit.ruleIds)) || 'unknown-rule');
+  const timestamps = cluster.units.map((unit) => unit.createdAt).filter((value): value is string => value !== null);
+  const lastSeenAt = timestamps.length > 0 ? timestamps.reduce((latest, value) => (Date.parse(value) > Date.parse(latest) ? value : latest), new Date(0).toISOString()) : undefined;
+  const baseSummary = lead.summary || `${cluster.units.length} replayed memory events for fingerprint ${cluster.key}.`;
+  const summary = cluster.sources.length > 1 ? `${baseSummary} Joined sources: ${describeSources(cluster)}.` : baseSummary;
+
   return {
     candidateId,
     kind,
-    title: `${kind.replace('_', ' ')}: ${ruleId}`,
-    summary: `${cluster.events.length} replayed memory events for fingerprint ${cluster.key}.`,
+    source: representative.source,
+    sources: [...cluster.sources],
+    title: sanitizeReplayText(lead.title || `${kind.replace('_', ' ')}: ${ruleId}`),
+    summary: sanitizeReplayText(summary),
     clusterKey: cluster.key,
     salienceScore: computeSalienceScore(salienceFactors),
     salienceFactors,
     fingerprint: cluster.key,
     module,
     ruleId,
-    failureShape: cluster.key,
-    eventCount: cluster.events.length,
-    provenance: cluster.events.map((event) => ({ eventId: event.eventId, sourcePath: event.sourcePath, fingerprint: event.eventFingerprint, runId: null })),
-    lastSeenAt,
-    supersession: buildSupersession(cluster, candidateId, priorCandidates)
+    failureShape: lead.failureShape || cluster.key,
+    eventCount: cluster.units.length,
+    provenance: selectProvenance(cluster),
+    ...(lastSeenAt ? { lastSeenAt } : {}),
+    supersession: buildSupersession(cluster.key, candidateId, priorCandidates)
   };
 };
 
-const sortCandidates = (candidates: MemoryReplayCandidate[]): MemoryReplayCandidate[] => [...candidates].sort((left, right) => (right.salienceScore - left.salienceScore) || left.clusterKey.localeCompare(right.clusterKey));
+const sortCandidates = (candidates: MemoryReplayCandidate[]): MemoryReplayCandidate[] =>
+  [...candidates].sort((left, right) => (right.salienceScore - left.salienceScore) || compareText(left.clusterKey, right.clusterKey));
 
 const writeArtifact = (projectRoot: string, relativePath: string, payload: unknown): void => {
   const outPath = path.join(projectRoot, relativePath);
@@ -196,18 +160,41 @@ const writeArtifact = (projectRoot: string, relativePath: string, payload: unkno
   fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 };
 
+const buildSourcesBlock = (reads: ReplaySourceRead[]): MemoryReplaySourcesBlock => {
+  const block = {} as MemoryReplaySourcesBlock;
+  for (const source of REPLAY_SOURCE_ORDER) {
+    const read = reads.find((entry) => entry.source === source);
+    block[source] = read
+      ? read.report
+      : { paths: [], status: 'missing', filesRead: 0, unitsFound: 0, unitsIgnored: 0, skipped: [{ path: '-', reason: 'source reader not available' }] };
+  }
+  return block;
+};
+
+const countEvents = (reads: ReplaySourceRead[], sources: MemoryReplaySourceId[]): number =>
+  reads.filter((read) => sources.includes(read.source)).reduce((total, read) => total + read.report.unitsFound + read.report.unitsIgnored, 0);
+
+/**
+ * Single replay funnel: every evidence source -> deterministic clusters -> recurrence/multi-source gate
+ * -> salience-ranked, capped candidates. Read-only over its inputs; promotion stays human-only.
+ */
 export const buildReplayCandidatesArtifact = (projectRoot: string): ReplayCandidatesArtifact => {
-  const index = ensureMemoryIndex(projectRoot);
-  const events = readReplayEvents(projectRoot, index);
-  const clusters = clusterEvents(events);
+  const reads = SOURCE_READERS.map((reader) => reader(projectRoot));
+  const units = reads.flatMap((read) => read.units);
+  const clusters = clusterReplayUnits(units);
+  const passing = clusters.filter(passesReplayGate);
+  const below = clusters.filter((cluster) => !passesReplayGate(cluster));
   const priorCandidates = readPriorCandidates(projectRoot);
-  const candidates = sortCandidates(clusters.map((cluster) => toCandidate(cluster, priorCandidates)));
-  const replayEvidence: SessionReplayEvidence = buildSessionReplayEvidence(events.map((event) => ({
-    eventId: event.eventId,
-    sourcePath: event.sourcePath,
-    fingerprint: event.eventFingerprint,
+  const ranked = sortCandidates(passing.map((cluster) => toCandidate(cluster, priorCandidates)));
+  const candidates = ranked.slice(0, MAX_REPLAY_CANDIDATES);
+
+  const temporalUnits = reads.find((read) => read.source === 'temporal-events')?.units ?? [];
+  const replayEvidence: SessionReplayEvidence = buildSessionReplayEvidence(temporalUnits.map((unit) => ({
+    eventId: unit.unitId,
+    sourcePath: unit.sourcePath,
+    fingerprint: unit.groupKey,
     runId: null,
-    scope: { modules: event.subjectModules, ruleIds: event.ruleIds }
+    scope: { modules: unit.modules, ruleIds: unit.ruleIds }
   })));
 
   return {
@@ -221,8 +208,16 @@ export const buildReplayCandidatesArtifact = (projectRoot: string): ReplayCandid
       mutation: 'read-only',
       promotion: 'review-required'
     },
-    totalEvents: events.length,
+    totalEvents: countEvents(reads, ['temporal-events', 'repository-events']),
     clustersEvaluated: clusters.length,
+    sources: buildSourcesBlock(reads),
+    threshold: {
+      minRecurrence: MIN_REPLAY_RECURRENCE,
+      maxCandidates: MAX_REPLAY_CANDIDATES,
+      belowThresholdClusters: below.length,
+      belowThresholdUnits: below.reduce((total, cluster) => total + cluster.units.length, 0),
+      overCapClusters: Math.max(0, ranked.length - candidates.length)
+    },
     candidates,
     replayEvidence: replayEvidence as SessionReplayEvidenceArtifact
   };
