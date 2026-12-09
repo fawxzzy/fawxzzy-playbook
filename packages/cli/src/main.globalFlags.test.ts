@@ -1,0 +1,95 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const cliEntrypoint = path.resolve(process.cwd(), 'dist', 'main.js');
+const cliPackageVersion = (JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')) as { version: string }).version;
+const tempRoots: string[] = [];
+
+const createTempRepo = (prefix: string): string => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempRoots.push(root);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'global-flags-fixture', version: '0.0.0' }, null, 2), 'utf8');
+  return root;
+};
+
+const runCli = (cwd: string, args: string[]) =>
+  spawnSync(process.execPath, [cliEntrypoint, ...args], { cwd, encoding: 'utf8', timeout: 60000 });
+
+const git = (cwd: string, args: string[]): string =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+describe('cli global flags', () => {
+  afterEach(() => {
+    while (tempRoots.length > 0) {
+      const root = tempRoots.pop();
+      if (root) fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each([['--version'], ['-V']])('%s prints the real package version', (flag) => {
+    const result = runCli(process.cwd(), [flag]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe(cliPackageVersion);
+    expect(cliPackageVersion).not.toBe('0.1.2');
+  });
+
+  it('the committed cli-wrapper runtime reads the wrapper package version, which ships in lockstep with the cli', () => {
+    const wrapperDir = path.resolve(process.cwd(), '..', 'cli-wrapper');
+    const wrapperVersion = (JSON.parse(fs.readFileSync(path.join(wrapperDir, 'package.json'), 'utf8')) as { version: string }).version;
+    const runtimeMain = fs.readFileSync(path.join(wrapperDir, 'runtime', 'main.js'), 'utf8');
+
+    expect(wrapperVersion).toBe(cliPackageVersion);
+    expect(runtimeMain).toContain("new URL('../package.json', import.meta.url)");
+    expect(runtimeMain).not.toContain("'0.1.2'");
+  });
+
+  it('records the real package version in the runtime cycle manifest', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-cycle-version-');
+
+    const result = runCli(repo, ['rules', '--json']);
+
+    expect(result.status, result.stderr).toBe(0);
+    const cyclesRoot = path.join(repo, '.playbook', 'runtime', 'cycles');
+    const [cycleId] = fs.readdirSync(cyclesRoot);
+    const cycleDir = path.join(cyclesRoot, cycleId);
+    const manifestFile = fs.readdirSync(cycleDir).find((name) => name.includes('manifest'));
+    expect(manifestFile, `cycle files: ${fs.readdirSync(cycleDir).join(', ')}`).toBeDefined();
+    const manifest = JSON.parse(fs.readFileSync(path.join(cycleDir, manifestFile as string), 'utf8')) as { playbook_version?: string };
+    expect(manifest.playbook_version).toBe(cliPackageVersion);
+  });
+
+  it('passes --version after the command through to the command (changelog append)', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-changelog-version-');
+    git(repo, ['init', '-q']);
+    git(repo, ['config', 'user.email', 'bot@example.com']);
+    git(repo, ['config', 'user.name', 'Playbook Bot']);
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'chore: initial']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'feat: add feature file']);
+
+    const result = runCli(repo, ['changelog', 'append', '--base', 'HEAD~1', '--version', '1.2.0', '--date', '2026-01-02', '--file', 'CHANGELOG.md']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).not.toBe(cliPackageVersion);
+    const changelog = fs.readFileSync(path.join(repo, 'CHANGELOG.md'), 'utf8');
+    expect(changelog).toContain('1.2.0');
+    expect(changelog).toContain('add feature file');
+  });
+
+  it('keeps the success exit code when the runtime observability write throws', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-telemetry-failure-');
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.playbook', 'runtime'), 'not a directory\n', 'utf8');
+
+    const result = runCli(repo, ['rules', '--json']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(() => JSON.parse(result.stdout)).not.toThrow();
+  });
+});

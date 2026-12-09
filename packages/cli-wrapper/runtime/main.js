@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import { ExitCode } from './lib/cliContract.js';
 import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } from './commands/index.js';
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
@@ -68,10 +69,26 @@ if (args.length === 0 || (globalHelpRequested && !commandArg)) {
     showHelp();
     process.exit(ExitCode.Success);
 }
-if (parseFlag(args, '--version') || parseFlag(args, '-V')) {
-    console.log('0.1.2');
+const readCliVersion = () => {
+    const packageJson = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    return packageJson.version ?? 'unknown';
+};
+// --version/-V is a global flag only before the command; after it, the option belongs to the command (e.g. changelog append --version).
+const versionFlagIndex = args.findIndex((arg) => arg === '--version' || arg === '-V');
+if (versionFlagIndex >= 0 && (commandIndex < 0 || versionFlagIndex < commandIndex)) {
+    console.log(readCliVersion());
     process.exit(ExitCode.Success);
 }
+// Telemetry must never change a command's outcome or hide its original error.
+const recordRuntimeCycle = (...input) => {
+    try {
+        endRuntimeCycle(...input);
+    }
+    catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`playbook: runtime observability write skipped: ${message}`);
+    }
+};
 const run = async () => {
     if (!hasRegisteredCommand(command)) {
         showHelp();
@@ -86,7 +103,7 @@ const run = async () => {
         console.error(message);
         process.exit(ExitCode.Failure);
     }
-    const playbookVersion = '0.1.2';
+    const playbookVersion = readCliVersion();
     const childCommands = command === 'pilot' ? ['context', 'index', 'query modules', 'verify', 'plan'] : [];
     const runtimeRepoRoot = resolveRuntimeRepoRoot(targetCwd);
     const reportOnly = isReportOnlyCommand();
@@ -111,7 +128,7 @@ const run = async () => {
         });
         if (cycle) {
             cycle.childCommands = commandResult.childCommands;
-            endRuntimeCycle(cycle, {
+            recordRuntimeCycle(cycle, {
                 exitCode: commandResult.exitCode,
                 durationMs: Date.now() - startedAt
             });
@@ -121,7 +138,7 @@ const run = async () => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (cycle) {
-            endRuntimeCycle(cycle, {
+            recordRuntimeCycle(cycle, {
                 exitCode: ExitCode.Failure,
                 durationMs: Date.now() - startedAt,
                 error: message

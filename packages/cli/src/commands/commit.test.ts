@@ -16,7 +16,7 @@ describe('runCommit', () => {
     const exitCode = await runCommit('/repo', ['-m', 'test commit'], { format: 'text', quiet: false });
 
     expect(exitCode).toBe(ExitCode.Success);
-    expect(spawnSyncMock).toHaveBeenNthCalledWith(1, 'pnpm', ['playbook', 'release', 'sync'], { cwd: '/repo', stdio: 'inherit' });
+    expect(spawnSyncMock).toHaveBeenNthCalledWith(1, process.execPath, [process.argv[1], 'release', 'sync'], { cwd: '/repo', stdio: 'inherit' });
     expect(spawnSyncMock).toHaveBeenNthCalledWith(2, 'git', ['add', '-A'], { cwd: '/repo', stdio: 'inherit' });
     expect(spawnSyncMock).toHaveBeenNthCalledWith(3, 'git', ['commit', '-m', 'test commit'], { cwd: '/repo', stdio: 'inherit' });
   });
