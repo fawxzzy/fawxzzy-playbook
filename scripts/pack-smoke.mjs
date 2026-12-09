@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PNPM_BIN, run, runLogged } from './exec-runner.mjs';
 
 const repoRoot = path.resolve('.');
 const nodeBin = process.execPath;
-const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-pack-smoke-'));
-const tarballDir = path.join(tempRoot, 'tarballs');
 const ensureFile = (filePath, label) => {
   if (!fs.existsSync(filePath)) {
     throw new Error(`pack-smoke failed: missing ${label} at ${filePath}`);
@@ -39,12 +38,6 @@ const ensureInstalledCliContract = (projectDir) => {
 
   ensureFile(binPath, 'installed CLI bin target');
   return binPath;
-};
-
-const readPackedPackageJson = (tarballPath) => {
-  // Bare file name + cwd: GNU tar (Git Bash on Windows) reads `C:\...` as host:path.
-  const raw = run('tar', ['-xOf', path.basename(tarballPath), 'package/package.json'], { cwd: path.dirname(tarballPath) });
-  return JSON.parse(raw);
 };
 
 
@@ -84,7 +77,7 @@ const ensureBuilt = () => {
   }
 };
 
-const packPackage = (packageDir) => {
+const packPackage = (packageDir, tarballDir) => {
   const output = run(PNPM_BIN, ['-C', packageDir, 'pack', '--pack-destination', tarballDir], {
     cwd: repoRoot
   });
@@ -105,88 +98,77 @@ const packPackage = (packageDir) => {
   return tarballPath;
 };
 
-const installFromTarballs = (projectDir, tarballs) => {
-  try {
-    runLogged('npm', ['install', '--no-audit', '--no-fund', ...tarballs], { cwd: projectDir });
-    console.log('[pack-smoke] install mode=npm');
-    return;
-  } catch {
-    console.log('[pack-smoke] npm install failed; falling back to local tarball extraction');
-  }
-
-  const nodeModulesDir = path.join(projectDir, 'node_modules');
-  fs.mkdirSync(nodeModulesDir, { recursive: true });
-
-  for (const tarballPath of tarballs) {
-    const pkg = readPackedPackageJson(tarballPath);
-    const [scope, name] = pkg.name.split('/');
-    const packageDir = pkg.name.startsWith('@')
-      ? path.join(nodeModulesDir, scope, name)
-      : path.join(nodeModulesDir, pkg.name);
-
-    fs.mkdirSync(packageDir, { recursive: true });
-    run('tar', ['-xzf', path.basename(tarballPath), '-C', packageDir, '--strip-components=1'], { cwd: path.dirname(tarballPath) });
-  }
-
-  console.log('[pack-smoke] install mode=tar-extract');
+// No tar-extract fallback: a consumer installs with npm, so a failed npm install
+// (for example an unpublished dependency) must fail the smoke test.
+export const installFromTarballs = (projectDir, tarballs) => {
+  runLogged('npm', ['install', '--no-audit', '--no-fund', ...tarballs], { cwd: projectDir });
+  console.log('[pack-smoke] install mode=npm');
 };
 
-fs.mkdirSync(tarballDir, { recursive: true });
+const main = () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-pack-smoke-'));
+  const tarballDir = path.join(tempRoot, 'tarballs');
+  fs.mkdirSync(tarballDir, { recursive: true });
 
-let smokePassed = false;
-try {
-  const nodeVersion = run(nodeBin, ['-v']).trim();
-  const pnpmVersion = run(PNPM_BIN, ['-v']).trim();
-  console.log(`[pack-smoke] node=${nodeVersion} pnpm=${pnpmVersion}`);
-  ensureBuilt();
+  let smokePassed = false;
+  try {
+    const nodeVersion = run(nodeBin, ['-v']).trim();
+    const pnpmVersion = run(PNPM_BIN, ['-v']).trim();
+    console.log(`[pack-smoke] node=${nodeVersion} pnpm=${pnpmVersion}`);
+    ensureBuilt();
 
-  const cliTarball = packPackage('packages/cli');
-  const cliWrapperTarball = packPackage('packages/cli-wrapper');
-  const dependencyTarballs = [
-    packPackage('packages/core'),
-    packPackage('packages/engine'),
-    packPackage('packages/node')
-  ];
+    const cliTarball = packPackage('packages/cli', tarballDir);
+    const cliWrapperTarball = packPackage('packages/cli-wrapper', tarballDir);
+    const dependencyTarballs = [
+      packPackage('packages/core', tarballDir),
+      packPackage('packages/engine', tarballDir),
+      packPackage('packages/node', tarballDir)
+    ];
 
-  const projectDir = path.join(tempRoot, 'project');
-  fs.mkdirSync(projectDir, { recursive: true });
+    const projectDir = path.join(tempRoot, 'project');
+    fs.mkdirSync(projectDir, { recursive: true });
 
-  fs.writeFileSync(
-    path.join(projectDir, 'package.json'),
-    JSON.stringify({ name: 'playbook-pack-smoke', private: true, version: '1.0.0' }, null, 2)
-  );
+    fs.writeFileSync(
+      path.join(projectDir, 'package.json'),
+      JSON.stringify({ name: 'playbook-pack-smoke', private: true, version: '1.0.0' }, null, 2)
+    );
 
-  installFromTarballs(projectDir, [...dependencyTarballs, cliTarball, cliWrapperTarball]);
-  const binPath = ensureInstalledCliContract(projectDir);
+    installFromTarballs(projectDir, [...dependencyTarballs, cliTarball, cliWrapperTarball]);
+    const binPath = ensureInstalledCliContract(projectDir);
 
-  runLogged(nodeBin, [binPath, '--help'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'init'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'ai-context', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'ai-contract', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'context', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'index', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'query', 'modules', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'explain', 'architecture', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'verify', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'plan', '--json'], { cwd: projectDir });
-  runLogged(nodeBin, [binPath, 'pilot', '--repo', projectDir, '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, '--help'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'init'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'ai-context', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'ai-contract', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'context', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'index', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'query', 'modules', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'explain', 'architecture', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'verify', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'plan', '--json'], { cwd: projectDir });
+    runLogged(nodeBin, [binPath, 'pilot', '--repo', projectDir, '--json'], { cwd: projectDir });
 
-  ensureFile(path.join(projectDir, '.playbook', 'findings.json'), '.playbook/findings.json');
-  ensureFile(path.join(projectDir, '.playbook', 'plan.json'), '.playbook/plan.json');
-  ensureFile(path.join(projectDir, '.playbook', 'repo-graph.json'), '.playbook/repo-graph.json');
-  const runArtifactsDir = path.join(projectDir, '.playbook', 'runs');
-  if (!fs.existsSync(runArtifactsDir) || fs.readdirSync(runArtifactsDir).filter((name) => name.endsWith('.json')).length === 0) {
-    throw new Error('pack-smoke failed: expected execution run artifacts under .playbook/runs/*.json');
+    ensureFile(path.join(projectDir, '.playbook', 'findings.json'), '.playbook/findings.json');
+    ensureFile(path.join(projectDir, '.playbook', 'plan.json'), '.playbook/plan.json');
+    ensureFile(path.join(projectDir, '.playbook', 'repo-graph.json'), '.playbook/repo-graph.json');
+    const runArtifactsDir = path.join(projectDir, '.playbook', 'runs');
+    if (!fs.existsSync(runArtifactsDir) || fs.readdirSync(runArtifactsDir).filter((name) => name.endsWith('.json')).length === 0) {
+      throw new Error('pack-smoke failed: expected execution run artifacts under .playbook/runs/*.json');
+    }
+
+    ensureInitScaffoldContract(projectDir);
+
+    smokePassed = true;
+    console.log('[pack-smoke] passed');
+  } finally {
+    if (smokePassed) {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    } else {
+      console.log(`[pack-smoke] retained temp dir for debugging: ${tempRoot}`);
+    }
   }
+};
 
-  ensureInitScaffoldContract(projectDir);
-
-  smokePassed = true;
-  console.log('[pack-smoke] passed');
-} finally {
-  if (smokePassed) {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
-  } else {
-    console.log(`[pack-smoke] retained temp dir for debugging: ${tempRoot}`);
-  }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
 }
