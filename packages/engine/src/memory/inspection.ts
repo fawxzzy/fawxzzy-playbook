@@ -170,7 +170,7 @@ const readKnowledgeArtifact = (projectRoot: string, kind: MemoryKnowledgeKind): 
   readJsonIfExists<MemoryKnowledgeArtifact>(path.join(projectRoot, KNOWLEDGE_PATHS[kind]));
 
 /** Candidate ids a human already decided by promoting them: candidateId plus sourceCandidateIds of every promoted entry. */
-function readPromotedCandidateIds(projectRoot: string): Set<string> {
+export function readPromotedCandidateIds(projectRoot: string): Set<string> {
   const ids = new Set<string>();
   for (const kind of ['decision', 'pattern', 'failure_mode', 'invariant'] as const) {
     const entries = readKnowledgeArtifact(projectRoot, kind)?.entries;

@@ -282,7 +282,7 @@ type MemoryReplayView = {
 type MemoryStatusView = {
   events: { repository: { total: number; byType: Record<string, number>; unreadable: number }; temporal: number };
   noteLessons: { files: number; lessons: number; ignored: number };
-  candidates: { present: boolean; total: number; byKind: Record<string, number> };
+  candidates: { present: boolean; total: number; open: number; promoted: number; byKind: Record<string, number> };
   knowledge: { total: number; byKind: Record<string, number> };
   lastReplay: { at: string | null };
 } & Record<string, unknown>;
@@ -322,7 +322,7 @@ const formatStatusSummary = (status: MemoryStatusView): string => [
   `Repository events: ${status.events.repository.total} (${formatCounts(status.events.repository.byType)})${status.events.repository.unreadable > 0 ? `, ${status.events.repository.unreadable} unreadable` : ''}`,
   `Temporal events: ${status.events.temporal}`,
   `Note lessons: ${status.noteLessons.lessons} in ${status.noteLessons.files} note files (${status.noteLessons.ignored} ignored)`,
-  `Replay candidates: ${status.candidates.present ? `${status.candidates.total} (${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
+  `Replay candidates: ${status.candidates.present ? `${status.candidates.open} open, ${status.candidates.promoted} already promoted (${status.candidates.total} queued: ${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
   `Promoted knowledge: ${status.knowledge.total} (${formatCounts(status.knowledge.byKind)})`,
   `Last replay: ${status.lastReplay.at ?? 'never'}`
 ].join('\n');

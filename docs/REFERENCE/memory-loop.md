@@ -51,4 +51,4 @@ Replay never writes knowledge. Only `memory promote <candidate-id>`, run by a pe
 
 ## Status
 
-`memory status` reports repository events by type (and unreadable files), temporal events, note lessons found, the candidates last written by kind and source, promoted knowledge by kind and status, and the time of the last replay. The JSON shape is published as `packages/contracts/src/memory-status.schema.json`.
+`memory status` reports repository events by type (and unreadable files), temporal events, note lessons found, the candidates last written by kind and source (with `open` = not yet promoted and `promoted` = already promoted by `candidateId` or `sourceCandidateIds`; `total` is the whole queue), promoted knowledge by kind and status, and the time of the last replay. The JSON shape is published as `packages/contracts/src/memory-status.schema.json`.

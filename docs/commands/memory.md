@@ -35,7 +35,7 @@ Replay collected evidence into review candidates and write `.playbook/memory/rep
 
 ### `memory status`
 
-Read-only summary: repository events by type, temporal events, note lessons found, candidates by kind and source, promoted knowledge by kind and status, and the time of the last replay. JSON shape: `packages/contracts/src/memory-status.schema.json`.
+Read-only summary: repository events by type, temporal events, note lessons found, candidates by kind and source (`candidates.open` counts only the ones not yet promoted; `candidates.total` is the whole queue), promoted knowledge by kind and status, and the time of the last replay. JSON shape: `packages/contracts/src/memory-status.schema.json`.
 
 ### `memory candidates`
 

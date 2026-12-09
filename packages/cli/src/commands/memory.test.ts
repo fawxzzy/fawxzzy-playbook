@@ -941,7 +941,7 @@ describe('runMemory', () => {
       command: 'memory-status',
       events: { repository: { total: 3, byType: { execution_outcome: 1, lane_transition: 2 }, unreadable: 1 }, temporal: 0 },
       noteLessons: { files: 2, lessons: 5, ignored: 1 },
-      candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },
+      candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, open: 1, promoted: 1, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },
       knowledge: { total: 1, byKind: { invariant: 1 }, byStatus: { active: 1 } },
       lastReplay: { path: '.playbook/memory/replay-candidates.json', at: '2026-12-09T00:00:00.000Z' }
     });
@@ -954,7 +954,7 @@ describe('runMemory', () => {
       'Repository events: 3 (execution_outcome 1, lane_transition 2), 1 unreadable',
       'Temporal events: 0',
       'Note lessons: 5 in 2 note files (1 ignored)',
-      'Replay candidates: 2 (failure_mode 2)',
+      'Replay candidates: 1 open, 1 already promoted (2 queued: failure_mode 2)',
       'Promoted knowledge: 1 (invariant 1)',
       'Last replay: 2026-12-09T00:00:00.000Z'
     ]);

@@ -64,7 +64,7 @@ describe('memory status', () => {
       command: 'memory-status',
       events: { repository: { total: 0, byType: {}, unreadable: 0 }, temporal: 0 },
       noteLessons: { files: 0, lessons: 0, ignored: 0 },
-      candidates: { path: '.playbook/memory/candidates.json', present: false, total: 0, byKind: {}, bySource: {} },
+      candidates: { path: '.playbook/memory/candidates.json', present: false, total: 0, open: 0, promoted: 0, byKind: {}, bySource: {} },
       knowledge: { total: 0, byKind: {}, byStatus: {} },
       lastReplay: { path: '.playbook/memory/replay-candidates.json', at: null }
     });
@@ -99,11 +99,46 @@ describe('memory status', () => {
       path: '.playbook/memory/candidates.json',
       present: true,
       total: 1,
+      open: 1,
+      promoted: 0,
       byKind: { failure_mode: 1 },
       bySource: { 'repository-events': 1 }
     });
     expect(status.knowledge).toEqual({ total: 2, byKind: { invariant: 2 }, byStatus: { active: 1, retired: 1 } });
     expect(status.lastReplay).toEqual({ path: '.playbook/memory/replay-candidates.json', at: replayAt });
+    expect(schemaErrors(status, statusSchema)).toEqual([]);
+  });
+
+  it('counts a candidate a human already promoted as promoted, not open (by candidateId or sourceCandidateIds)', () => {
+    const root = makeReplayRepo();
+    writeRepoJson(root, '.playbook/memory/candidates.json', {
+      candidates: [
+        { candidateId: 'c-direct', kind: 'pattern', source: 'notes' },
+        { candidateId: 'c-merged', kind: 'pattern', source: 'notes' },
+        { candidateId: 'c-open', kind: 'failure_mode', source: 'repository-events' }
+      ]
+    });
+    writeRepoJson(root, '.playbook/memory/knowledge/patterns.json', {
+      schemaVersion: '1.0',
+      artifact: 'memory-knowledge',
+      kind: 'pattern',
+      generatedAt: '2026-11-01T00:00:00.000Z',
+      entries: [
+        { knowledgeId: 'k-1', candidateId: 'c-direct', sourceCandidateIds: ['c-direct', 'c-merged'], kind: 'pattern', status: 'active', promotedAt: '2026-11-01T00:00:00.000Z', supersedes: [], supersededBy: [] }
+      ]
+    });
+
+    const status = buildMemoryStatus(root);
+
+    expect(status.candidates).toEqual({
+      path: '.playbook/memory/candidates.json',
+      present: true,
+      total: 3,
+      open: 1,
+      promoted: 2,
+      byKind: { failure_mode: 1, pattern: 2 },
+      bySource: { notes: 2, 'repository-events': 1 }
+    });
     expect(schemaErrors(status, statusSchema)).toEqual([]);
   });
 
