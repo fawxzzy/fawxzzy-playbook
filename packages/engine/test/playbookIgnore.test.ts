@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isPlaybookIgnored, parsePlaybookIgnoreContent } from '../src/indexer/playbookIgnore.js';
 import {
   applySafePlaybookIgnoreRecommendations,
   suggestPlaybookIgnore
@@ -284,5 +285,22 @@ describe('playbook ignore workflow', () => {
     expect(secondHistory.safe_default_deferred_total).toBe(1);
     expect(secondHistory.review_first_total).toBe(0);
     expect(secondHistory.last_cycle_id).toBe('cycle-1');
+  });
+});
+
+// A `./` prefix, a doubled leading slash or backslashes used to leave the pattern unable to match any repo path.
+describe('.playbookignore pattern normalisation', () => {
+  it.each([['./dist/'], ['./dist'], ['//dist'], ['.\\dist\\'], ['./dist/**']])('normalises %s', (line) => {
+    const rules = parsePlaybookIgnoreContent(line);
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('src/index.ts', rules)).toBe(false);
+  });
+
+  it('keeps a normalised negation working', () => {
+    const rules = parsePlaybookIgnoreContent('dist/\n!./dist/keep.js\n');
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('dist/keep.js', rules)).toBe(false);
   });
 });

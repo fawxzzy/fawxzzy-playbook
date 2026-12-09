@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
 import { toPosixPath } from '../util/paths.js';
+import { normalizeGlobPattern } from '../util/globs.js';
 
 const DEFAULT_PLAYBOOK_IGNORE = [
   '.git',
@@ -141,8 +142,10 @@ const MANAGED_IGNORE_HEADER = [
   '# Only safe-default recommendations are auto-applied. Review-first and lower-confidence entries stay suggestion-only.'
 ] as const;
 
-const normalizePattern = (value: string): string => {
-  const normalized = toPosixPath(value.trim()).replace(/^\//, '');
+// Exported so the indexer's built-in ignore defaults share one normaliser. `./`, leading `/` and backslashes are
+// normalised the same way as verify config globs; the caller strips the leading `!` of a negation first.
+export const normalizePlaybookIgnorePattern = (value: string): string => {
+  const normalized = normalizeGlobPattern(value.trim());
   if (normalized.length === 0) {
     return normalized;
   }
@@ -225,7 +228,7 @@ const parsePlaybookIgnoreLines = (lines: string[]): PlaybookIgnoreRule[] =>
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => ({
       negated: line.startsWith('!'),
-      pattern: normalizePattern(line.startsWith('!') ? line.slice(1) : line)
+      pattern: normalizePlaybookIgnorePattern(line.startsWith('!') ? line.slice(1) : line)
     }))
     .filter((entry) => entry.pattern.length > 0);
 

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
 import type { DiagramOptions, WorkspaceNode } from './types.js';
+import { normalizeGlobPattern } from '../util/globs.js';
 
 const DEFAULT_EXCLUDES = ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/.next/**'];
 const IMPORT_RE = /from\s+['\"]([^'\"]+)['\"]|import\(['\"]([^'\"]+)['\"]\)/g;
@@ -35,7 +36,7 @@ export const scanImportsForInternalDeps = (
   workspaces: WorkspaceNode[],
   options: DiagramOptions = {}
 ): Array<{ from: string; to: string }> => {
-  const excludes = options.excludeGlobs ?? DEFAULT_EXCLUDES;
+  const excludes = (options.excludeGlobs ?? DEFAULT_EXCLUDES).map(normalizeGlobPattern);
   const edges = new Set<string>();
 
   for (const workspace of workspaces) {

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { generateMermaidDeps } from '../src/diagrams/generateMermaid.js';
+import { scanImportsForInternalDeps } from '../src/diagrams/scanImports.js';
 import { scanRepoStructure } from '../src/diagrams/scanRepoStructure.js';
 import { scanWorkspaceDeps } from '../src/diagrams/scanWorkspaceDeps.js';
 
@@ -108,5 +109,34 @@ describe('diagram generation', () => {
       { name: 'plugin-a', path: 'plugins/plugin-a' },
       { name: 'site', path: 'apps/web/site' }
     ]);
+  });
+
+  // Exclude globs written with `./`, a leading `/` or backslashes used to never match the POSIX relative paths.
+  it.each([['./dist/**'], ['/dist/**'], ['dist\\**']])('normalises the exclude glob %s in the structure and workspace scans', (glob) => {
+    const repo = createRepo('playbook-diagram-normalise');
+    writeJson(path.join(repo, 'package.json'), { workspaces: ['packages/*', 'dist/*'] });
+    writeJson(path.join(repo, 'packages/a/package.json'), { name: 'a' });
+    writeJson(path.join(repo, 'dist/hidden/package.json'), { name: 'hidden' });
+
+    const structure = scanRepoStructure(repo, { includeDirs: ['packages', 'dist'], excludeGlobs: [glob] });
+    const deps = scanWorkspaceDeps(repo, { excludeGlobs: [glob] });
+
+    expect(structure.topLevelDirs).toEqual(['packages']);
+    expect(structure.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
+    expect(deps.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
+  });
+
+  it('normalises exclude globs in the import fallback scan', () => {
+    const repo = createRepo('playbook-diagram-imports');
+    fs.mkdirSync(path.join(repo, 'packages/a/src/generated'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'packages/a/src/generated/client.ts'), "import { b } from 'b';\n");
+    const workspaces = [
+      { name: 'a', path: 'packages/a' },
+      { name: 'b', path: 'packages/b' }
+    ];
+
+    expect(scanImportsForInternalDeps(repo, workspaces, { excludeGlobs: [] })).toEqual([{ from: 'a', to: 'b' }]);
+    expect(scanImportsForInternalDeps(repo, workspaces, { excludeGlobs: ['./packages/a/src/generated/**'] })).toEqual([]);
+    expect(scanImportsForInternalDeps(repo, workspaces, { excludeGlobs: ['packages\\a\\src\\generated\\**'] })).toEqual([]);
   });
 });

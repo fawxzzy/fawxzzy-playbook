@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
+import { normalizeGlobPattern } from '../util/globs.js';
 import type { DependencyModel, DiagramOptions, WorkspaceNode } from './types.js';
 import { toPosixPath } from '../util/paths.js';
 
@@ -81,7 +82,7 @@ const expandWorkspacePattern = (root: string, pattern: string, excludes: string[
 };
 
 export const discoverWorkspaces = (root: string, options: DiagramOptions = {}): WorkspaceNode[] => {
-  const excludes = options.excludeGlobs ?? DEFAULT_EXCLUDES;
+  const excludes = (options.excludeGlobs ?? DEFAULT_EXCLUDES).map(normalizeGlobPattern);
   const patterns = collectWorkspacePatterns(root);
 
   const workspacePaths = sortUnique(
