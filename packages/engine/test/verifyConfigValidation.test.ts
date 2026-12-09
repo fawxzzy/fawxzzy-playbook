@@ -114,6 +114,24 @@ describe('verifyRepo rule config validation', () => {
 });
 
 describe('validateVerifyRulesConfig', () => {
+  it('fails verify on a verify section shape issue reported by loadConfig, whatever the rule selection', async () => {
+    loadConfig.mockReturnValue({
+      config: configWithRules({}),
+      issues: [{ ruleId: null, key: 'verify.rules', message: 'playbook.config.json: verify.rules must be an object (got string); verify uses the defaults for verify.rules until this is fixed.' }]
+    });
+    collectScmContext.mockReturnValue({ diffBase: { baseRef: 'origin/main', baseSha: 'abc123' } });
+    getChangedFiles.mockReturnValue([]);
+    getChangedFileStatuses.mockReturnValue([]);
+
+    const { verifyRepo } = await import('../src/verify/index.js');
+    const report = verifyRepo(createTempRepoRoot(), { ruleIds: ['migrationsAppendOnly'] });
+
+    expect(report.ok).toBe(false);
+    expect(report.failures).toEqual([
+      expect.objectContaining({ id: 'config.invalid', evidence: 'verify.rules', message: expect.stringContaining('verify.rules must be an object (got string)') })
+    ]);
+  });
+
   it('accepts the default config without issues', async () => {
     const { validateVerifyRulesConfig } = await import('../src/config/validateVerifyRules.js');
     expect(validateVerifyRulesConfig(defaultConfig)).toEqual({ config: defaultConfig, issues: [] });

@@ -55,9 +55,10 @@ const filterRulesForExecution = <T extends { id: string }>(rules: T[], options: 
 
 export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): VerifyReport => {
   const warnings: VerifyReport['warnings'] = [];
-  const { config: loadedConfig, warning: cfgWarning } = loadConfig(repoRoot);
+  const { config: loadedConfig, warning: cfgWarning, issues: loadIssues = [] } = loadConfig(repoRoot);
   if (cfgWarning) warnings.push({ id: 'config-missing', message: cfgWarning });
-  const { config, issues: configIssues } = validateVerifyRulesConfig(loadedConfig);
+  const { config, issues: ruleConfigIssues } = validateVerifyRulesConfig(loadedConfig);
+  const configIssues = [...loadIssues, ...ruleConfigIssues];
 
   const scmContext = collectScmContext(repoRoot);
   if (scmContext.diffBase.warning) warnings.push({ id: 'base-selection', message: scmContext.diffBase.warning });
