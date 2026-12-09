@@ -29,6 +29,7 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 import { describePromotedMemoryReadback, formatPromotedMemoryReadback, type PromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 
@@ -180,14 +181,11 @@ type ArchitectureRoleInferenceView = {
 };
 
 // Options whose next argument is a value, not a positional (query field or module).
-const VALUE_OPTIONS = new Set(['--out', '--format', '--id']);
+const QUERY_VALUE_OPTIONS = ['--id'];
 
-const positionalArgs = (args: string[]): string[] =>
-  args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
+const firstPositionalArg = (args: string[]): string | undefined => positionalArgs(args, QUERY_VALUE_OPTIONS)[0];
 
-const firstPositionalArg = (args: string[]): string | undefined => positionalArgs(args)[0];
-
-const secondPositionalArg = (args: string[]): string | undefined => positionalArgs(args)[1];
+const secondPositionalArg = (args: string[]): string | undefined => positionalArgs(args, QUERY_VALUE_OPTIONS)[1];
 
 const printText = (
   field: RepositoryQueryField,

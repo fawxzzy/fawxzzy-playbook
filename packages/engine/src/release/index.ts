@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
 import { resolveScmDiffBase } from '../git/context.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 export type ReleaseBump = 'none' | 'patch' | 'minor' | 'major';
 
@@ -377,14 +378,15 @@ export const readWorkspacePackages = (repoRoot: string, policy: VersionPolicy): 
 
 const resolveHeadSha = (repoRoot: string): string =>
   collectScmContext(repoRoot).git.headSha
-    ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
+    ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
 
 const readPackageVersionAtGitRef = (repoRoot: string, gitRef: string, packagePath: string): string | null => {
   try {
     const previous = execFileSync('git', ['show', `${gitRef}:${packagePath}/package.json`], {
       cwd: repoRoot,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
     const parsed = JSON.parse(previous) as { version?: unknown };
     return typeof parsed.version === 'string' ? parsed.version : null;
@@ -397,7 +399,9 @@ export const readChangedFiles = (repoRoot: string, baseSha: string): Array<{ pat
   // -z: unquoted non-ASCII paths and no whitespace splitting, so "src/my file.ts" is not truncated to "file.ts".
   const output = execFileSync('git', ['diff', '-z', '--name-status', '--find-renames', baseSha, '--'], {
     cwd: repoRoot,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 
   const tokens = output.split('\0');
@@ -664,7 +668,7 @@ export const buildReleasePlan = (repoRoot: string, options: { baseRef?: string; 
 
 const readJsonAtGitRef = <T>(repoRoot: string, gitRef: string, relativePath: string): T | null => {
   try {
-    const raw = execFileSync('git', ['show', `${gitRef}:${relativePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const raw = execFileSync('git', ['show', `${gitRef}:${relativePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: SUBPROCESS_MAX_BUFFER });
     return JSON.parse(raw) as T;
   } catch {
     return null;
@@ -698,7 +702,7 @@ const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean =
     return false;
   }
   try {
-    const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: SUBPROCESS_MAX_BUFFER });
     // The blob is LF while a core.autocrlf working copy is CRLF: compare content, not line endings.
     return normalizeEol(previous) !== normalizeEol(current);
   } catch {
@@ -841,13 +845,35 @@ export const classifyReleaseSyncReconciliation = (assessment: ReleaseSyncAssessm
   };
 };
 
-export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceFailure[] => {
-  const policy = readVersionPolicy(repoRoot);
-  const changedFiles = readChangedFiles(repoRoot, options.baseSha);
-  const changedPaths = new Set(changedFiles.map((file) => file.path));
+/** True when docs/CHANGELOG.md carries both managed release-notes markers, i.e. the repo opted into release governance. */
+export const hasManagedChangelogMarkers = (repoRoot: string): boolean => {
+  const current = readFileText(repoRoot, CHANGELOG_PATH);
+  if (!current) {
+    return false;
+  }
+  const startIndex = current.indexOf(CHANGELOG_START_MARKER);
+  return startIndex >= 0 && current.indexOf(CHANGELOG_END_MARKER, startIndex + CHANGELOG_START_MARKER.length) >= 0;
+};
 
+export type ReleaseGovernanceWarning = { id: string; message: string; evidence?: string };
+
+export type ReleaseGovernanceEvaluation = {
+  failures: ReleaseGovernanceFailure[];
+  /** Explicit skip notes: the check could not run in a repo that has not opted into managed release governance. */
+  warnings: ReleaseGovernanceWarning[];
+};
+
+export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceFailure[] =>
+  evaluateReleaseGovernance(repoRoot, options).failures;
+
+export const evaluateReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceEvaluation => {
+  const policy = readVersionPolicy(repoRoot);
+
+  let changedFiles: Array<{ path: string; status: string }>;
   let plan: ReleasePlan;
   try {
+    // Inside the try: a diff git cannot produce (bad base, ENOBUFS past the buffer cap) is a governance outcome, not a crash.
+    changedFiles = readChangedFiles(repoRoot, options.baseSha);
     const scmContext = collectScmContext(repoRoot, { baseRef: options.baseRef });
     plan = buildReleasePlanFromInputs(repoRoot, {
       generatedAt: new Date().toISOString(),
@@ -868,16 +894,40 @@ export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: st
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('lockstep version group')) {
-      return [{
-        id: 'release.versionGroup.inconsistent',
-        message: 'Release governance requires every configured lockstep version group to stay complete and version-aligned.',
-        evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
-        fix: 'Align the version group members and rerun `pnpm playbook verify --json`.'
-      }];
+      return {
+        failures: [{
+          id: 'release.versionGroup.inconsistent',
+          message: 'Release governance requires every configured lockstep version group to stay complete and version-aligned.',
+          evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
+          fix: 'Align the version group members and rerun `pnpm playbook verify --json`.'
+        }],
+        warnings: []
+      };
     }
-    return [];
+    // A repo with the managed changelog markers opted into release governance: a check that cannot run must not read as a pass.
+    if (hasManagedChangelogMarkers(repoRoot)) {
+      return {
+        failures: [{
+          id: 'release.governance.error',
+          message: `Release governance could not evaluate this change: ${message}`,
+          evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
+          fix: 'Fix the reported release-plan input (package versions, version policy or docs/CHANGELOG.md) and rerun `pnpm playbook verify --json`.'
+        }],
+        warnings: []
+      };
+    }
+    return {
+      failures: [],
+      warnings: [{
+        id: 'release-governance-skipped',
+        message: `Release governance skipped: ${CHANGELOG_PATH} has no managed release-notes markers, so release-relevant changes are not checked (${message}).`,
+        // No base sha: the evidence feeds the warning's finding id, which must stay the same from one base to the next.
+        evidence: `changelog=${CHANGELOG_PATH}; markers=absent`
+      }]
+    };
   }
 
+  const changedPaths = new Set(changedFiles.map((file) => file.path));
   const workspacePackages = readWorkspacePackages(repoRoot, policy);
   const actualBumpByPackage = new Map(workspacePackages.map((pkg) => {
     const previous = readJsonAtGitRef<{ version?: string }>(repoRoot, options.baseSha, `${pkg.path}/package.json`);
@@ -955,7 +1005,7 @@ export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: st
     }
   }
 
-  return failures;
+  return { failures, warnings: [] };
 };
 
 export const assessReleaseSync = (repoRoot: string, options: { baseRef?: string; mode?: 'check' | 'apply' } = {}): ReleaseSyncAssessment => {

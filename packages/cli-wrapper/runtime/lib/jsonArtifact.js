@@ -58,7 +58,14 @@ const writeArtifactPath = (targetPath, payload, envelope = true) => {
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     const tempPath = path.join(path.dirname(targetPath), `.${path.basename(targetPath)}.${process.pid}.${Date.now()}.tmp`);
     fs.writeFileSync(tempPath, stringifyDeterministic(artifactPayload), 'utf8');
-    fs.renameSync(tempPath, targetPath);
+    try {
+        fs.renameSync(tempPath, targetPath);
+    }
+    catch (error) {
+        // A failed rename (target is a directory, locked, read-only) must not leave the temp file behind.
+        fs.rmSync(tempPath, { force: true });
+        throw error;
+    }
     return targetPath;
 };
 export const writeJsonArtifact = (cwd, outFile, payload, command) => {
@@ -83,10 +90,35 @@ export const writeJsonArtifactAbsolute = (targetPath, payload, command, options)
         throw new Error(`playbook ${command}: failed to write JSON artifact to ${targetPath}: ${message}`);
     }
 };
-export const emitJsonOutput = (options) => {
+/** Text mode: write the command's JSON document to `--out` when given, without printing it. */
+export const writeRequestedJsonArtifact = (options) => {
     if (options.outFile) {
         writeJsonArtifact(options.cwd, options.outFile, options.payload, options.command);
     }
+};
+let jsonOutputWriteFailure;
+/** The `--out` write failure emitJsonOutput already reported on stderr, if any; reading it clears it. main.ts exits non-zero on it. */
+export const takeJsonOutputWriteFailure = () => {
+    const failure = jsonOutputWriteFailure;
+    jsonOutputWriteFailure = undefined;
+    return failure;
+};
+/**
+ * JSON mode: print the payload on stdout, then write it to `--out` when given. stdout comes first so a failed
+ * write never loses the result. A write failure is reported once on stderr and recorded instead of thrown: a
+ * throw sent callers into their catch block, which wrote the error payload to the same path a second time.
+ */
+export const emitJsonOutput = (options) => {
     console.log(JSON.stringify(options.payload, null, 2));
+    if (!options.outFile || jsonOutputWriteFailure) {
+        return;
+    }
+    try {
+        writeJsonArtifact(options.cwd, options.outFile, options.payload, options.command);
+    }
+    catch (error) {
+        jsonOutputWriteFailure = error instanceof Error ? error.message : String(error);
+        console.error(jsonOutputWriteFailure);
+    }
 };
 //# sourceMappingURL=jsonArtifact.js.map

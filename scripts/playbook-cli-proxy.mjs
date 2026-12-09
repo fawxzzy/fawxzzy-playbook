@@ -9,27 +9,14 @@ const PLAYBOOK_REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 const targetRepoRoot = process.cwd();
 const forwardedArgs = process.argv.slice(2);
 
-const resolvePnpmCommand = (args) => {
-  if (process.platform === 'win32') {
-    return {
-      command: process.env.ComSpec ?? 'cmd.exe',
-      args: ['/d', '/s', '/c', 'pnpm', ...args]
-    };
-  }
-
-  return {
-    command: 'pnpm',
-    args
-  };
-};
-
-const commandArgs = ['--silent', 'playbook', '--repo', targetRepoRoot, ...forwardedArgs];
-const resolved = resolvePnpmCommand(commandArgs);
-const result = spawnSync(resolved.command, resolved.args, {
+// Same as `pnpm --silent playbook` (root script = node scripts/run-playbook.mjs), without the pnpm hops: on Windows
+// pnpm runs the package script through cmd.exe, which expands `%VAR%` inside a forwarded argument even after the
+// .cmd shim hop escaped it. Spawning node directly needs no shell, so `ask "a & b"` or `"%PATH%"` arrives verbatim.
+const runPlaybookScript = path.join(SCRIPT_DIR, 'run-playbook.mjs');
+const result = spawnSync(process.execPath, [runPlaybookScript, '--repo', targetRepoRoot, ...forwardedArgs], {
   cwd: PLAYBOOK_REPO_ROOT,
   stdio: 'inherit',
-  env: process.env,
-  encoding: 'utf8'
+  env: process.env
 });
 
 process.exit(result.status ?? 1);

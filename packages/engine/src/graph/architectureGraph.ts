@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { compareCodeUnits } from '../util/compareCodeUnits.js';
+import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
 import { readRepositoryGraph, type RepositoryGraph } from './repoGraph.js';
 import { resolveOwningModule } from './graphImpact.js';
 
@@ -82,6 +83,7 @@ const hashFile = (absolutePath: string): string => sha256(fs.readFileSync(absolu
 
 const walkFiles = (root: string): string[] => {
   const found: string[] = [];
+  const ignoreRules = parsePlaybookIgnore(root);
   const visit = (relativeDir: string): void => {
     const absolute = path.join(root, relativeDir);
     let entries: fs.Dirent[];
@@ -93,6 +95,7 @@ const walkFiles = (root: string): string[] => {
     entries.sort((left, right) => compareCodeUnits(left.name, right.name));
     for (const entry of entries) {
       const relative = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
+      if (isPlaybookIgnored(relative, ignoreRules)) continue;
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) visit(relative);
       } else if (entry.isFile()) {

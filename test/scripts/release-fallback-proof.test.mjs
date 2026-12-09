@@ -11,7 +11,7 @@ import {
   resolveCommand,
   run,
   ensureConsumerPackageBaseline
-} from '../scripts/release-fallback-proof.mjs';
+} from '../../scripts/release-fallback-proof.mjs';
 
 const withTempRepo = (fn) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'release-fallback-proof-test-'));
@@ -157,21 +157,19 @@ test('resolveCommand maps npm and npx to cmd executables on Windows only', () =>
   assert.equal(resolveCommand('npx', 'darwin'), 'npx');
 });
 
+// A .cmd shim is parsed by cmd twice (the /c line, then `%*` inside the shim), so each argument is quoted and ^-escaped twice.
 test('createSpawnInvocation uses cmd.exe launcher for Windows npm and npx commands', () => {
   assert.deepEqual(createSpawnInvocation('npm.cmd', ['install'], 'win32'), {
     spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', 'npm.cmd install'],
+    spawnArgs: ['/d', '/s', '/c', '"npm.cmd ^^^"install^^^""'],
+    spawnOptions: { windowsVerbatimArguments: true },
     command: 'npm.cmd install'
   });
-  assert.deepEqual(createSpawnInvocation('npm.cmd', ['install', '@fawxzzy/playbook-cli@9999.0.0'], 'win32'), {
+  assert.deepEqual(createSpawnInvocation('npx.cmd', ['playbook', 'a&b'], 'win32'), {
     spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', 'npm.cmd install @fawxzzy/playbook-cli@9999.0.0'],
-    command: 'npm.cmd install @fawxzzy/playbook-cli@9999.0.0'
-  });
-  assert.deepEqual(createSpawnInvocation('npx.cmd', ['playbook', 'plan', '--out', '.playbook/plan.json'], 'win32'), {
-    spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', 'npx.cmd playbook plan --out .playbook/plan.json'],
-    command: 'npx.cmd playbook plan --out .playbook/plan.json'
+    spawnArgs: ['/d', '/s', '/c', '"npx.cmd ^^^"playbook^^^" ^^^"a^^^&b^^^""'],
+    spawnOptions: { windowsVerbatimArguments: true },
+    command: 'npx.cmd playbook a&b'
   });
 });
 
@@ -179,11 +177,13 @@ test('createSpawnInvocation leaves non-Windows commands unchanged', () => {
   assert.deepEqual(createSpawnInvocation('npm', ['install'], 'linux'), {
     spawnCommand: 'npm',
     spawnArgs: ['install'],
+    spawnOptions: {},
     command: 'npm install'
   });
   assert.deepEqual(createSpawnInvocation('tar.exe', ['-tf', 'asset.tgz'], 'win32'), {
     spawnCommand: 'tar.exe',
     spawnArgs: ['-tf', 'asset.tgz'],
+    spawnOptions: {},
     command: 'tar.exe -tf asset.tgz'
   });
 });
@@ -228,8 +228,8 @@ test('run launches Windows npm commands through cmd.exe while preserving logical
   assert.deepEqual(calls, [
     {
       command: WINDOWS_SHELL,
-      args: ['/d', '/s', '/c', 'npm.cmd install --no-save https://example.com/playbook-cli-0.1.8.tgz'],
-      options: { cwd: 'C:/temp/playbook-test', encoding: 'utf8' }
+      args: ['/d', '/s', '/c', '"npm.cmd ^^^"install^^^" ^^^"--no-save^^^" ^^^"https://example.com/playbook-cli-0.1.8.tgz^^^""'],
+      options: { cwd: 'C:/temp/playbook-test', encoding: 'utf8', windowsVerbatimArguments: true }
     }
   ]);
   assert.equal(result.ok, true);

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isPlaybookIgnored, parsePlaybookIgnoreContent } from '../src/indexer/playbookIgnore.js';
 import {
   applySafePlaybookIgnoreRecommendations,
   suggestPlaybookIgnore
@@ -135,6 +136,19 @@ describe('playbook ignore workflow', () => {
     expect(firstContent).not.toContain('tmp_file.txt');
     expect(second.changed).toBe(false);
     expect(secondContent).toBe(firstContent);
+  });
+
+  it('dry run reports the same change without writing .playbookignore or runtime artifacts', () => {
+    const repo = createRepo();
+    writeRecommendations(repo);
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'coverage/\nnode_modules/\n', 'utf8');
+
+    const preview = applySafePlaybookIgnoreRecommendations(repo, { dryRun: true });
+
+    expect(preview.changed).toBe(true);
+    expect(preview.applied_entries).toEqual(['.git/']);
+    expect(fs.readFileSync(path.join(repo, '.playbookignore'), 'utf8')).toBe('coverage/\nnode_modules/\n');
+    expect(fs.existsSync(path.join(repo, '.playbook', 'runtime', 'current', 'ignore-apply.json'))).toBe(false);
   });
 
   it('normalizes legacy nested-repo recommendation paths during suggest', () => {
@@ -284,5 +298,88 @@ describe('playbook ignore workflow', () => {
     expect(secondHistory.safe_default_deferred_total).toBe(1);
     expect(secondHistory.review_first_total).toBe(0);
     expect(secondHistory.last_cycle_id).toBe('cycle-1');
+  });
+});
+
+// A `./` prefix, a doubled leading slash or backslashes used to leave the pattern unable to match any repo path.
+describe('.playbookignore pattern normalisation', () => {
+  it.each([['./dist/'], ['./dist'], ['//dist'], ['.\\dist\\'], ['./dist/**']])('normalises %s', (line) => {
+    const rules = parsePlaybookIgnoreContent(line);
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('src/index.ts', rules)).toBe(false);
+  });
+
+  it('keeps a normalised negation working', () => {
+    const rules = parsePlaybookIgnoreContent('dist/\n!./dist/keep.js\n');
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('dist/keep.js', rules)).toBe(false);
+  });
+
+  // gitignore escapes a leading `#` or `!` with a backslash; the backslash used to become `/`, so the line matched nothing.
+  it.each([
+    ['\\#notes', '#notes/a.md'],
+    ['\\#drafts/', '#drafts/a.md'],
+    ['\\#*.md', '#todo.md'],
+    ['\\!important', '!important/a.md'],
+    ['\\!keep*.txt', '!keep-me.txt']
+  ])('treats the escaped literal %s as a pattern, not a comment or negation', (line, ignoredPath) => {
+    const rules = parsePlaybookIgnoreContent(`${line}\n`);
+
+    expect(rules).toEqual([expect.objectContaining({ negated: false })]);
+    expect(isPlaybookIgnored(ignoredPath, rules)).toBe(true);
+    expect(isPlaybookIgnored('src/index.ts', rules)).toBe(false);
+  });
+
+  // A leading `/` anchors the pattern to the repo root (gitignore); the slash used to be dropped, so `/build`
+  // became `**/build/**` and also ignored `packages/a/build`.
+  it.each([['/build'], ['/build/'], ['\\build'], ['//build']])('anchors %s to the repo root', (line) => {
+    const rules = parsePlaybookIgnoreContent(`${line}\n`);
+
+    expect(isPlaybookIgnored('build', rules)).toBe(true);
+    expect(isPlaybookIgnored('build/out.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('packages/a/build', rules)).toBe(false);
+    expect(isPlaybookIgnored('packages/a/build/out.js', rules)).toBe(false);
+  });
+
+  it('anchors a leading-slash glob and a nested path', () => {
+    const rules = parsePlaybookIgnoreContent('/*.log\n/docs/_archive\n');
+
+    expect(isPlaybookIgnored('debug.log', rules)).toBe(true);
+    expect(isPlaybookIgnored('packages/a/debug.log', rules)).toBe(false);
+    expect(isPlaybookIgnored('docs/_archive/old.md', rules)).toBe(true);
+    expect(isPlaybookIgnored('packages/docs/_archive/old.md', rules)).toBe(false);
+  });
+
+  it('keeps an unanchored name matching at any depth', () => {
+    const rules = parsePlaybookIgnoreContent('build\n');
+
+    expect(isPlaybookIgnored('build/out.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('packages/a/build/out.js', rules)).toBe(true);
+  });
+
+  // `\*` and `\?` are gitignore escapes for a literal `*` / `?`; the backslash used to become `/`.
+  it.each([
+    ['notes\\*.md', 'notes*.md', 'notes-a.md'],
+    ['src/\\*literal', 'src/*literal', 'src/xliteral'],
+    ['what\\?.txt', 'what?.txt', 'whatX.txt']
+  ])('keeps the escaped %s literal', (line, literalPath, wildcardPath) => {
+    const rules = parsePlaybookIgnoreContent(`${line}\n`);
+
+    expect(isPlaybookIgnored(literalPath, rules)).toBe(true);
+    expect(isPlaybookIgnored(wildcardPath, rules)).toBe(false);
+  });
+
+  it('keeps Windows backslash separators and the last-match-wins negation order', () => {
+    const rules = parsePlaybookIgnoreContent('packages\\a\\dist\\\n!packages\\a\\dist\\keep.js\n/out\n!/out/keep\n');
+
+    expect(isPlaybookIgnored('packages/a/dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('packages/a/dist/keep.js', rules)).toBe(false);
+    expect(isPlaybookIgnored('out/x.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('out/keep/x.js', rules)).toBe(false);
+
+    const reordered = parsePlaybookIgnoreContent('!packages\\a\\dist\\keep.js\npackages\\a\\dist\\\n');
+    expect(isPlaybookIgnored('packages/a/dist/keep.js', reordered)).toBe(true);
   });
 });

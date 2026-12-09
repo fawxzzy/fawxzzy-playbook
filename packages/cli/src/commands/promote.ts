@@ -10,6 +10,9 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitPromotionReceipt, stageWorkflowArtifact } from '../lib/workflowPromotion.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
+
+const PROMOTE_VALUE_OPTIONS = ['--reason', '--by', '--repo', '--story-id', '--pattern-id'];
 
 const isPlaybookHomeRoot = (candidateRoot: string): boolean => {
   const packageJsonPath = path.join(candidateRoot, 'package.json');
@@ -72,8 +75,10 @@ const resolveRepoRootById = (playbookHome: string, cwd: string, repoId: string):
 };
 
 export const runPromote = (cwd: string, args: string[], options: PromoteOptions): number => {
-  const target = args[0];
-  const sourceRef = args[1] as PromotionSourceRef | undefined;
+  // Positionals skip option values, so `promote --format json story <ref>` reads `story` and `<ref>`.
+  const positionals = positionalArgs(args, PROMOTE_VALUE_OPTIONS);
+  const target = positionals[0];
+  const sourceRef = positionals[1] as PromotionSourceRef | undefined;
   const playbookHome = resolvePlaybookHome(cwd);
   const globalPatternStore = resolvePatternKnowledgeStore('global_reusable_pattern_memory', { playbookHome });
 
@@ -89,7 +94,7 @@ export const runPromote = (cwd: string, args: string[], options: PromoteOptions)
   try {
 
     if (target === 'pattern-retire' || target === 'pattern-demote' || target === 'pattern-recall' || target === 'pattern-supersede') {
-      const patternId = args[1];
+      const patternId = positionals[1];
       const reason = readOption(args, '--reason') ?? `${target} requested`;
       if (!patternId) throw new Error(`playbook promote ${target}: missing required <pattern-id> argument`);
       const operation = target.replace('pattern-', '') as 'retire' | 'demote' | 'recall' | 'supersede';

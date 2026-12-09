@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { buildExecutionPlan, routeTask, compileCodexPrompt, recordRouteDecision, safeRecordRepositoryEvent, readStoriesArtifact, findStoryById, buildStoryRouteTask, toStoryPlanningReference, deriveStoryTransitionPreview, linkStoryToPlan, validateStoriesArtifact, STORIES_RELATIVE_PATH, buildStoryPatternContext, } from "@zachariahredfield/playbook-engine";
 import { ExitCode } from "../lib/cliContract.js";
+import { positionalArgs } from "../lib/positionalArgs.js";
 import { createCommandQualityTracker } from "../lib/commandQuality.js";
 import { emitCommandFailure, printCommandHelp } from "../lib/commandSurface.js";
 import { stageWorkflowArtifact } from "../lib/workflowPromotion.js";
@@ -17,23 +18,9 @@ const readOptionValue = (args, optionName) => {
     const prefixed = args.find((arg) => arg.startsWith(`${optionName}=`));
     return prefixed ? prefixed.slice(optionName.length + 1) : undefined;
 };
-const filterOptionArgs = (args) => {
-    const filtered = [];
-    for (let index = 0; index < args.length; index += 1) {
-        const arg = args[index];
-        if (arg === "--story") {
-            index += 1;
-            continue;
-        }
-        if (arg.startsWith("--story=")) {
-            continue;
-        }
-        filtered.push(arg);
-    }
-    return filtered;
-};
+// The task is every positional word, skipping option values (`--story <id>`, `--format json`, `--out <file>`).
 const extractTask = (args) => {
-    const positional = filterOptionArgs(args).filter((arg) => !arg.startsWith("-"));
+    const positional = positionalArgs(args, ["--story"]);
     if (positional.length === 0) {
         return undefined;
     }

@@ -8,6 +8,7 @@ import type { PatternConvergenceArtifact, PatternConvergenceCluster } from '../l
 import { PATTERN_CONVERGENCE_RELATIVE_PATH } from '../learning/patternConvergence.js';
 import { lookupPromotedMemoryKnowledge } from '../memory/inspection.js';
 import { promoteMemoryCandidate } from '../memory/knowledge.js';
+import { readPromotedPatternsView } from './promotedPatternsView.js';
 import type { MemoryReplayCandidate, MemoryReplayResult } from '../schema/memoryReplay.js';
 
 export type ConvergencePrioritySuggestion = {
@@ -118,6 +119,8 @@ export type PromotedPatternsArtifact = {
   schemaVersion: '1.0';
   kind: 'playbook-promoted-patterns';
   promotedPatterns: PromotedPattern[];
+  /** Present only when legacy `.playbook/patterns-promoted.json` entries were read as a fallback. */
+  deprecation?: string;
 };
 
 export type DoctrineCandidate = {
@@ -391,14 +394,9 @@ export const readPatternReviewQueue = (repoRoot: string): PatternReviewQueueArti
   return artifact;
 };
 
-export const readPromotedPatterns = (repoRoot: string): PromotedPatternsArtifact => {
-  const filePath = path.join(repoRoot, PROMOTED_PATTERNS_RELATIVE_PATH);
-  const artifact = readJsonIfExists<PromotedPatternsArtifact>(filePath);
-  if (!artifact) {
-    return { schemaVersion: '1.0', kind: 'playbook-promoted-patterns', promotedPatterns: [] };
-  }
-  return artifact;
-};
+// Derived from the canonical store (.playbook/memory/knowledge/patterns.json); legacy patterns-promoted.json is a
+// read-only fallback that adds a one-line `deprecation` note. Nothing writes patterns-promoted.json any more.
+export const readPromotedPatterns = (repoRoot: string): PromotedPatternsArtifact => readPromotedPatternsView(repoRoot);
 
 type CanonicalPatternSource = {
   reviewCandidateId: string;
@@ -511,14 +509,28 @@ export const findCanonicalPatternKnowledge = (
   return match ? { artifactPath: PATTERN_KNOWLEDGE_RELATIVE_PATH, knowledgeId: match.knowledgeId } : null;
 };
 
-// A rerun of an approval whose candidate already left the queue: re-land it if the canonical entry is missing and
-// return the stored review record without appending another decision.
+// A rerun of an approval whose candidate already left the queue: re-land it if the canonical entry is missing but a
+// legacy patterns-promoted.json still lists it, and return the stored review record without appending another
+// decision. A retired or superseded canonical entry, or an approval with neither store holding it, fails with a
+// message naming the entry and the store instead of the generic unknown-id error.
 const replayRecordedApproval = (repoRoot: string, reviewCandidateId: string): PromotionReviewRecord | null => {
   const recorded = readPatternReviewDecisions(repoRoot).decisions.filter((entry) => entry.candidateId === reviewCandidateId);
   const latest = recorded[recorded.length - 1];
   if (!latest || latest.decision.decision !== 'approve') return null;
   const isPromoted = readPromotedPatterns(repoRoot).promotedPatterns.some((entry) => entry.sourceCandidateId === reviewCandidateId);
-  if (!isPromoted) return null;
+  if (!isPromoted) {
+    const decided = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern', includeSuperseded: true }).find((entry) =>
+      entry.provenance.some((provenance) => provenance.eventId === reviewCandidateId && provenance.sourcePath === REVIEW_QUEUE_RELATIVE_PATH)
+    );
+    if (decided) {
+      throw new Error(
+        `playbook patterns promote: candidate "${reviewCandidateId}" was approved earlier, but its canonical entry ${decided.knowledgeId} in ${PATTERN_KNOWLEDGE_RELATIVE_PATH} is ${decided.status}; a retired or superseded entry is not re-promoted by a rerun.`
+      );
+    }
+    throw new Error(
+      `playbook patterns promote: candidate "${reviewCandidateId}" was approved earlier (${REVIEW_DECISIONS_RELATIVE_PATH}), but no entry for it exists in ${PATTERN_KNOWLEDGE_RELATIVE_PATH} and there is no legacy ${PROMOTED_PATTERNS_RELATIVE_PATH} to re-land it from; re-queue it (playbook verify rebuilds ${REVIEW_QUEUE_RELATIVE_PATH}) and approve it again.`
+    );
+  }
 
   const { sourcePatternId, evidenceFingerprint, ...reviewRecord } = latest;
   landPatternInCanonicalStore(repoRoot, {
@@ -589,33 +601,7 @@ export const promotePatternCandidate = (
   const remaining = queue.candidates.filter((entry) => entry.id !== input.id);
   writePatternReviewQueue(repoRoot, { ...queue, candidates: remaining });
 
-  if (decision.decision === 'approve') {
-    const promoted = readPromotedPatterns(repoRoot);
-    const promotedPattern: PromotedPattern = {
-      id: candidate.sourcePatternId,
-      sourceCandidateId: candidate.id,
-      canonicalPatternName: candidate.canonicalPatternName,
-      whyItExists: candidate.whyItExists,
-      examples: candidate.examples,
-      confidence: candidate.confidence,
-      reusableEngineeringMeaning: candidate.reusableEngineeringMeaning,
-      promotedAt: decision.decidedAt,
-      reviewRecord
-    };
-
-    const nextPromotedPatterns = [...promoted.promotedPatterns.filter((entry) => entry.id !== promotedPattern.id), promotedPattern].sort(
-      (left, right) => left.id.localeCompare(right.id)
-    );
-
-    const outputPath = path.join(repoRoot, PROMOTED_PATTERNS_RELATIVE_PATH);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(
-      outputPath,
-      `${JSON.stringify({ schemaVersion: '1.0', kind: 'playbook-promoted-patterns', promotedPatterns: nextPromotedPatterns }, null, 2)}\n`,
-      'utf8'
-    );
-  }
-
+  // The approval already landed in the canonical store above; the legacy patterns-promoted.json is not written.
   return reviewRecord;
 };
 

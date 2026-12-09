@@ -3,14 +3,31 @@ import fs from 'node:fs';
 import { ExitCode } from './lib/cliContract.js';
 import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } from './commands/index.js';
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
+import { firstPositionalArg } from './lib/positionalArgs.js';
+import { withoutGitOptionValues } from './commands/commit.js';
+import { takeJsonOutputWriteFailure } from './lib/jsonArtifact.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
+import { exitAfterFlush, formatFatalError } from './lib/processExit.js';
 const rawArgs = process.argv.slice(2);
 const parseFlag = (allArgs, flag) => allArgs.includes(flag);
 const parseOptionValue = (allArgs, name) => {
     const index = allArgs.indexOf(name);
     return index >= 0 && allArgs[index + 1] ? String(allArgs[index + 1]) : undefined;
 };
-const { args, repo } = stripGlobalRepoOption(rawArgs);
+const stripped = stripGlobalRepoOption(rawArgs);
+const repo = stripped.repo;
+// Global options whose next argument is a value, not the command name (`--format json rules`).
+const GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
+const findCommandIndex = (list) => list.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_OPTIONS.has(list[index - 1])));
+// Commands whose arguments go to another program as-is (`commit -m "--out=x"` is a message, not an option).
+const PASS_THROUGH_COMMANDS = new Set(['commit']);
+const rawCommandIndex = findCommandIndex(stripped.args);
+const passThroughFrom = rawCommandIndex >= 0 && PASS_THROUGH_COMMANDS.has(stripped.args[rawCommandIndex]) ? rawCommandIndex : stripped.args.length;
+// Command parsers read `--format X` / `--out X` as two arguments; split the documented `--format=json` form.
+const args = stripped.args.flatMap((arg, index) => {
+    const match = index <= passThroughFrom ? /^(--format|--out)=(.*)$/.exec(arg) : null;
+    return match ? [match[1], match[2]] : [arg];
+});
 const formatFromArgs = (allArgs) => {
     if (parseFlag(allArgs, '--json')) {
         return 'json';
@@ -18,16 +35,30 @@ const formatFromArgs = (allArgs) => {
     const format = parseOptionValue(allArgs, '--format');
     return format === 'json' ? 'json' : 'text';
 };
-const commandArg = args.find((arg) => !arg.startsWith('-'));
-const commandIndex = commandArg ? args.indexOf(commandArg) : -1;
+const commandIndex = findCommandIndex(args);
+const commandArg = commandIndex >= 0 ? args[commandIndex] : undefined;
 const command = commandArg ?? '';
-const commandArgs = commandIndex >= 0 ? args.slice(commandIndex + 1) : [];
+// Commands read --out from their own arguments; carry a global --out given before the command along.
+const globalOutArgs = () => {
+    const before = commandIndex >= 0 ? args.slice(0, commandIndex) : [];
+    const index = before.indexOf('--out');
+    return index >= 0 ? before.slice(index, index + 2) : [];
+};
+// Not for a pass-through command: appended after its `--`, the global --out would reach git as a pathspec.
+const commandArgs = commandIndex >= 0
+    ? [...args.slice(commandIndex + 1), ...(PASS_THROUGH_COMMANDS.has(command) ? [] : globalOutArgs())]
+    : [];
 const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandArgs, '--repo') : undefined;
-const isReportOnlyCommand = () => command === 'learn' && commandArgs.find((arg) => !arg.startsWith('-')) === 'doctrine';
-const ci = parseFlag(args, '--ci');
-const format = formatFromArgs(args);
-const quiet = parseFlag(args, '--quiet') || ci;
-const explain = parseFlag(args, '--explain');
+const isReportOnlyCommand = () => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';
+// Playbook flags are read from every argument, except git option values after a pass-through command:
+// `commit -m "--json"` is a commit message, not JSON mode.
+const flagArgs = commandIndex >= 0 && PASS_THROUGH_COMMANDS.has(command)
+    ? [...args.slice(0, commandIndex + 1), ...withoutGitOptionValues(args.slice(commandIndex + 1))]
+    : args;
+const ci = parseFlag(flagArgs, '--ci');
+const format = formatFromArgs(flagArgs);
+const quiet = parseFlag(flagArgs, '--quiet') || ci;
+const explain = parseFlag(flagArgs, '--explain');
 const resolveRuntimeRepoRoot = (fallbackRoot) => {
     if (command !== 'pilot') {
         return fallbackRoot;
@@ -64,7 +95,7 @@ Global options:
   --help                      Show help
   --version                   Show version`);
 };
-const globalHelpRequested = parseFlag(args, '--help') || parseFlag(args, '-h');
+const globalHelpRequested = parseFlag(flagArgs, '--help') || parseFlag(flagArgs, '-h');
 if (args.length === 0 || (globalHelpRequested && !commandArg)) {
     showHelp();
     process.exit(ExitCode.Success);
@@ -92,7 +123,8 @@ const recordRuntimeCycle = (...input) => {
 const run = async () => {
     if (!hasRegisteredCommand(command)) {
         showHelp();
-        process.exit(ExitCode.Failure);
+        exitAfterFlush(ExitCode.Failure);
+        return;
     }
     let targetCwd = '';
     try {
@@ -101,7 +133,8 @@ const run = async () => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(message);
-        process.exit(ExitCode.Failure);
+        exitAfterFlush(ExitCode.Failure);
+        return;
     }
     const playbookVersion = readCliVersion();
     const childCommands = command === 'pilot' ? ['context', 'index', 'query modules', 'verify', 'plan'] : [];
@@ -126,14 +159,18 @@ const run = async () => {
             format,
             quiet
         });
+        // A JSON result whose --out write failed was printed and reported already; the run still must not exit 0.
+        const exitCode = takeJsonOutputWriteFailure() !== undefined && commandResult.exitCode === ExitCode.Success
+            ? ExitCode.Failure
+            : commandResult.exitCode;
         if (cycle) {
             cycle.childCommands = commandResult.childCommands;
             recordRuntimeCycle(cycle, {
-                exitCode: commandResult.exitCode,
+                exitCode,
                 durationMs: Date.now() - startedAt
             });
         }
-        process.exit(commandResult.exitCode);
+        exitAfterFlush(exitCode);
     }
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -147,5 +184,9 @@ const run = async () => {
         throw error;
     }
 };
-void run();
+// A command that throws gets one readable line and exit 1, not an unhandled-rejection stack trace.
+run().catch((error) => {
+    console.error(formatFatalError(error));
+    exitAfterFlush(ExitCode.Failure);
+});
 //# sourceMappingURL=main.js.map

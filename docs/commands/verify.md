@@ -42,6 +42,7 @@ pnpm playbook verify --local-only --json
 `verify` can now run a deterministic low-cost subset before the full repository gate.
 
 - `--phase preflight` currently selects only `release.version-governance`.
+- `release.version-governance` fails closed in a repo whose `docs/CHANGELOG.md` has the managed `PLAYBOOK:CHANGELOG_RELEASE_NOTES` markers: when the release plan cannot be built (for example a prerelease package version) verify fails with `release.governance.error` naming the error. In a repo without the markers it keeps passing and adds one `release-governance-skipped` warning instead.
 - `--rule <id>` restricts execution to explicit rule ids without teaching CI any workflow-local semver logic.
 - JSON output includes `phase` and `selectedRules` so `.playbook/verify-preflight.json` stays machine-auditable.
 - The full later `pnpm playbook verify --json` run remains the final merge authority.
@@ -74,9 +75,11 @@ pnpm playbook verify --phase preflight --json --out .playbook/verify-preflight.j
 
 `--policy` evaluates verify findings against `verify.policy.rules` in `playbook.config.json`.
 
+- A wrong-type rule list, entry or policy list in `playbook.config.json` fails verify with `config.invalid` naming the key. The same applies when the config itself, `verify`, `verify.rules`, `verify.policy`, `verify.local`, `docs`, `analyze`, `memory`, `memory.pressurePolicy` or `memory.pressurePolicy.watermarks` is not an object; Playbook then uses the defaults for that key. A config file that is not valid JSON still stops verify with exit 1.
 - Configured policy rules are treated as enforcement gates.
-- Violations return exit code `3`.
-- Non-policy verify failures remain informational in policy output.
+- An id in `verify.policy.rules` that is neither a registered verify rule (`pnpm playbook rules`) nor a declared policy id fails `--policy` with a `config.invalid` finding: `playbook.config.json: unknown rule id(s) in verify.policy.rules: <ids>. Valid rule ids: <ids>.` JSON, SARIF and `--out` are still produced.
+- Violations and `config.invalid` failures return exit code `3`.
+- In policy output, policy violations and `config.invalid` are errors; other verify failures remain informational.
 - JSON responses include a `policyViolations` array.
 
 ## Contract notes

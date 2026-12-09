@@ -186,6 +186,21 @@ describe('runChangelog', () => {
     expect(String(stdoutSpy.mock.calls[0]?.[0])).toContain('# Changelog');
   });
 
+  // Only the arguments after the subcommand were parsed, so a global --out given before it was silently dropped.
+  it('honours --out given before the subcommand', async () => {
+    const repoRoot = createTempRepo();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    const exitCode = await runChangelog(repoRoot, ['--out', 'out/CHANGES.md', 'generate', '--base', 'HEAD~1'], {
+      format: 'text',
+      quiet: false
+    });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(fs.readFileSync(path.join(repoRoot, 'out', 'CHANGES.md'), 'utf8')).toContain('# Changelog');
+  });
+
   it('returns failure when validation status is fail', async () => {
     const repoRoot = createTempRepo();
     validateChangelogGenerationSpy.mockReturnValue({

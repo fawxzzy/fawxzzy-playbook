@@ -4,6 +4,43 @@
 
 ### WHAT
 
+- Retired or superseded patterns stay out of the legacy `patterns-promoted.json` fallback (promoted-pattern reads, convergence, `--with-memory` hits); re-running an approval whose canonical entry is gone fails with a message naming the candidate, the knowledge store and how to re-queue, and a retired or superseded entry is not re-promoted.
+- `playbook commit` reads git's arguments the way git does: a short cluster such as `-am "--json"`, `--opt=value` and everything after `--` reach git unchanged and are never read as Playbook flags; a global `--out` before `commit` is not appended to git's arguments.
+- `patterns list` also lists legacy-only promoted patterns (`legacyPromotedPatterns`) with the deprecation note.
+- `--json --out` (`deps`, `explain`, `ask`, `graph`) prints the JSON before writing the file; a failed write is reported once on stderr and exits 1, and no `.tmp` file is left behind.
+- git output is captured with the shared 64 MiB `SUBPROCESS_MAX_BUFFER` (core scm, engine diff, release, changelog collector, analyze-pr, node context); a diff git cannot produce during release governance gives `release.governance.error` (or the skip warning in an unmanaged repo).
+- `scripts/exec-runner.mjs` resolves `pnpm.cmd`/`npm.cmd` from the PATH in the env the child gets.
+- `pnpm pr:sync-metadata -- <number>` skips the leading `--`.
+- `memory replay` counts an improve proposal once per distinct source event it cites (`event:` / `memory-event:` refs); related runs and other refs never add a recurrence.
+- `scripts/playbook-cli-proxy.mjs` runs `scripts/run-playbook.mjs` with node directly instead of `pnpm playbook`.
+- `--with-memory` `memorySources` always lists `promoted-knowledge` and `memory-candidates`; `promoted-patterns` and `knowledge-candidates` appear only when those legacy files exist and carry `deprecation` (`knowledge-candidates` only while `.playbook/memory/candidates.json` is absent). `knowledgeHits` come from `promoted-knowledge` and `memory-candidate`, plus `promoted-pattern` / `knowledge-candidate` only from those legacy files.
+- improve's JSON keys keep the word "promotion" (`doctrine_promotions`, `promotion_rationale`, `.playbook/knowledge-promotions.json`, `no_promotable_candidates`) although the stage they describe is now `proposed`.
+- Global `--format` and `--out` work before the command, before the subcommand and in `=` form (`packages/cli/src/main.ts`); every command reads its subcommand and positionals past option values through the shared `packages/cli/src/lib/positionalArgs.ts` (memory, patterns, improve approve, receipt ingest, route, session pin, story, promote, interop, lanes, workers, security, changelog and more).
+- `--out` writes the JSON document for `deps`, `explain`, `ask` and `graph` (also in text mode); `graph build --out` is accepted.
+- Release governance fails closed (`release.governance.error`) when `docs/CHANGELOG.md` has the managed markers and gives one `release-governance-skipped` warning with a stable id otherwise.
+- An id in `verify.policy.rules` that is not a registered verify rule or declared policy id is a `config.invalid` finding (exit 3 under `verify --policy`, with the normal JSON, SARIF and `--out` outputs); a non-object verify, docs, analyze, memory, `memory.pressurePolicy` or watermarks section, and a top-level config that is not an object, is dropped, defaults kept, and reported as `config.invalid`. In `verify --policy` output every `config.invalid` finding is now level `error` (was `info`).
+- Exclude globs are normalised (`./`, leading `/`, backslashes). In `.playbookignore` a leading `/` anchors the line to the repository root, `\*` and `\?` are literal characters and other backslashes are separators; the file is honoured by graph build, the diagram import and structure scans, workspace discovery (index topology, diagram deps) and improve opportunity analysis. Gitignore `\#` and `\!` escapes work.
+- `pnpm-workspace.yaml` parsing reads only the `packages` list (block, inline or column-0 items, comments, CRLF, `!` excludes); version policy uses the same parser.
+- `index` deletes digests of modules that no longer exist, and its text output says when the system map was not written.
+- Git path lists (doctor hygiene, node `getChangedFiles`) and core scm status and renames are read from `-z` output.
+- PB012 dry run previews the real change and reports skipped when nothing would change.
+- Windows: the test runners no longer pass argument arrays with `shell:true`; new `scripts/windows-spawn.mjs` quotes cmd metacharacters for `.cmd`/`.bat` shims (exec-runner, release-fallback-proof, demo-repo-utils, pack-release-fallback-asset), errors name the requested command, and command lookup reads the PATH spelling the child process gets.
+- `upgrade` fails with "pass --to <version>" when the CLI version is unreadable; the release fallback proof treats only a registry not-found answer (E404, ETARGET, No matching version) as a package miss.
+- `playbook commit` passes no Playbook flags to git (`--json`, `--format`, `--out` and their `=` forms are filtered; a commit message such as `-m "--help"` or `-m "--json"` stays a message and no longer switches Playbook modes), and says "could not start <cmd>" when git cannot start.
+- `patterns promote` writes only `.playbook/memory/knowledge/patterns.json`; `.playbook/patterns-promoted.json` is a read-only fallback with a deprecation note.
+- improve's strongest automated stage is `proposed` (a legacy `promoted` is read as a proposal) and feeds the memory candidates queue.
+- `memory replay` acts on the admission decision, reports `admission`, and excludes cause-less `outcome:<status>` clusters with `excludedCauselessClusters`/`excludedCauselessUnits` counts; in the warm, pressure and critical bands an empty unchanged queue is not rewritten (`written: false`). `consolidateReplayCandidates` honours admission the same way.
+- Event `duplicateCount` counts identical content or fingerprints only.
+- `patterns list` exits 0 with an empty list and a message when there is no store.
+- The query schema owns the `--with-memory` shape (`memory`, `architectureRoleInference`, `graphNeighborhood`); the memory-index schema requires `kind` and `events`; the pattern-convergence `sourceArtifacts` enum gains the canonical store.
+- `memory candidates` hides promoted candidates by default (`--include-promoted`, `excludedPromoted`), and ask, query and explain never list a promoted candidate (matched by `candidateId` or `sourceCandidateIds`) as still open.
+- `memory status` reports `candidates.open` and `candidates.promoted` next to the raw total (`memory-status.schema.json` updated) and prints open and promoted counts in text mode.
+- The ai-context ask example uses `--with-memory`, and the docs name the canonical knowledge store.
+- The CLI flushes stdout and stderr before it exits (`packages/cli/src/lib/processExit.ts`), and an error a command throws prints as one `playbook: <message>` line with exit 1; the stack is shown only with `PLAYBOOK_DEBUG` set.
+- Child processes whose output Playbook captures (verify local, test-autofix, worker adapters, `apply` commands, bootstrap proof, doctor) get a 64 MiB output cap (`SUBPROCESS_MAX_BUFFER`) instead of Node's 1 MiB default.
+- `playbook observer serve` refuses requests whose Host is not a local name (403 `non-local-host-rejected`), mutating requests whose Origin is not its own (403 `cross-origin-request-rejected`), and request bodies over 1 MiB (413 `request-body-too-large`). Requests with no Origin (CLI, curl) and the dashboard still work.
+- `pnpm pr:sync-metadata` needs the PR number (`pnpm pr:sync-metadata <number>`) and syncs nothing without one.
+- `scripts/validate-roadmap-contract.mjs` reports a non-object feature or a non-array list field as a contract error; the release fallback proof tests now run in `pnpm test` (`test/scripts`).
 - Added `playbook memory replay` and `playbook memory status` (`packages/cli/src/commands/memory.ts`, engine `packages/engine/src/replay/candidates.ts`). Replay reads five sources (repository events, temporal events, written note lessons, knowledge-promotions, learn draft) into review candidates: a cluster needs recurrence >= 2 or two sources, the list is capped at 50, and every skipped input is reported in a `sources` block. Published `memory-status.schema.json`. The two writers of `.playbook/memory/index.json` now carry each other's keys through (`sharedIndex.ts`), `queryRepositoryEvents` no longer returns temporal events, memory pressure counts repository events, and repository-event admission reads `outcome` for execution outcomes and `success_status` for command events (`packages/engine/src/memory/events.ts`), so failed runs are no longer deduplicated away as low signal. Promotion stays human-only.
 - Approved review-queue patterns now land in the canonical store `.playbook/memory/knowledge/patterns.json` (`packages/engine/src/compaction/promotionQueue.ts`); reject writes nothing and reruns are idempotent. `patterns list`, `ask|explain|query --with-memory` (one flag; the old mode-scoped flags stay as aliases; each adds a `memory` block with `available` and `reason`) and `ai-context` (new `memoryState` counts per kind plus pending candidates) read them back.
 - Verify config is validated: an unknown or out-of-phase `--rule` id fails verify and names the valid ids; a wrong-type rule or policy config gives a `config.invalid` failure naming the key (new `packages/engine/src/config/validateVerifyRules.ts`); a wrong-type `version-policy.json` throws; config globs written with `\`, `./` or a leading `/` are normalised (a backslash is now always a path separator).
@@ -68,6 +105,43 @@
 
 ### WHY
 
+- The fallback was deduped only against active canonical entries, so retiring a pattern brought its legacy copy back, and a rerun said only "unknown candidate id".
+- Only a standalone `-m` was recognised, so `commit -am "--json"` switched Playbook to JSON mode and git lost its message.
+- A repo promoted by v0.79.0 (legacy file only) printed "No promoted patterns yet".
+- The file was written before printing and a write error threw, so nothing was printed, the error payload was written to the same path again and the run died.
+- With Node's 1 MiB default a large diff killed git with ENOBUFS, which read as "no changes" or crashed verify.
+- A caller that put a different pnpm on the child's PATH ran the parent's pnpm.
+- `pnpm` can hand the script a literal `--`, which failed the number check and made the run a no-op.
+- improve cites one run per event, so a single observation counted twice and passed the recurrence gate alone.
+- pnpm runs the package script through cmd.exe, which expanded `%VAR%` inside a forwarded argument (`ask "%PATH%"`).
+- Legacy stores are read only as a fallback and are marked so readers can move off them.
+- Renaming the keys would break consumers that read these artifacts; the stage value, not the key names, carries the meaning.
+- `playbook --format json rules` ran a command named "json", and a flag before a subcommand or id was read as the subcommand or id (`lanes --format json start x` silently ran `status`).
+- `--out` was silently ignored by those commands.
+- Release governance passed silently when the release plan could not be built, and the skip warning's id changed with every base sha.
+- A typo in a policy rule id disabled the check without notice (and a first fix threw, so the run gave no JSON or SARIF), and a wrong-type section was dropped silently or, for a top-level string, passed verify.
+- Patterns with `./`, `/` or backslashes never matched, `/build` also ignored `packages/a/build`, `\*` became a path separator, ignored paths showed up in graphs, diagrams, workspace lists and improve findings, and a literal `#` or `!` pattern could not be written.
+- Other keys in the workspace file were read as packages, and a valid column-0 list read as empty.
+- Outputs pointed at stale digests and at a system map that was never written.
+- Paths with spaces or non-ASCII characters were cut or quoted, renames were cut at spaces, and unstaged edits or worktree renames read as staged.
+- The dry run always said "applied".
+- Arguments were re-split by the shell, and `&`, `|` or `%` in an argument ran as a command, and with both `Path` and `PATH` in an env object a shim on the new PATH was not found.
+- An unreadable version targeted a made-up 0.1.2, and any npm error counted as a package miss.
+- git rejected `--json`, a commit message that looked like a flag changed Playbook's behaviour, and a missing git exited silently.
+- Two promoted stores disagreed, and some readers never saw entries in the other one.
+- Only a human promote command may produce promoted knowledge.
+- The admission result was computed and then ignored, and bare `outcome:partial` clusters filled the queue with candidates nobody could act on.
+- Distinct same-type events were counted as duplicates.
+- A fresh repo is not an error.
+- Valid `--with-memory` output failed its own schema.
+- Promoted items kept showing up as awaiting review.
+- The raw total counted promoted candidates, so digests reported "awaiting promote/reject" numbers that were too high.
+- The docs pointed at a store nothing writes now.
+- Large JSON output could be cut short when the CLI exited right after writing it, and a thrown error printed a raw stack trace.
+- A passing command that printed more than 1 MiB was killed with ENOBUFS and reported as failed.
+- The server binds to 127.0.0.1, but any web page in the browser could add a local folder to the registry with a simple POST, a DNS-rebinding page could read responses, and bodies were buffered without limit.
+- `gh pr edit` with no number edits the current branch's PR, so metadata left over from an earlier branch overwrote that PR's title and body.
+- A malformed roadmap crashed the validator with a TypeError, and the fallback proof tests never ran in the main suite.
 - The memory loop had no CLI entry, the two index writers clobbered each other (replay crashed on real data), evidence was dropped silently, and no candidate could ever be produced from notes or real repository failures.
 - Approvals were written only to `patterns-promoted.json`, which no reader used, so promoted knowledge never reached retrieval.
 - A typo in a rule id ran zero rules and passed; a wrong-type config switched a rule off silently; globs with backslashes never matched, so rules silently did nothing.

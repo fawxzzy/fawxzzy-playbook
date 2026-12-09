@@ -89,10 +89,23 @@ const writeJson = (filePath: string, value: Record<string, unknown>): void => {
   fs.writeFileSync(filePath, serialized, 'utf8');
 };
 
+const readCurrentCliVersion = (): string | undefined => {
+  try {
+    const cliPackagePath = new URL('../../package.json', import.meta.url);
+    const packageJson = JSON.parse(fs.readFileSync(cliPackagePath, 'utf8')) as { version?: unknown };
+    return typeof packageJson.version === 'string' && packageJson.version.length > 0 ? packageJson.version : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// No made-up fallback: a guessed version would steer the upgrade to the wrong release. Fail and ask for --to instead.
 const getCurrentCliVersion = (): string => {
-  const cliPackagePath = new URL('../../package.json', import.meta.url);
-  const packageJson = JSON.parse(fs.readFileSync(cliPackagePath, 'utf8')) as { version?: string };
-  return packageJson.version ?? '0.1.2';
+  const version = readCurrentCliVersion();
+  if (!version) {
+    throw new Error('Cannot read the Playbook CLI version from its package.json; pass --to <version>.');
+  }
+  return version;
 };
 
 const extractDependencyVersion = (pkg: Record<string, unknown>): { version: string; section: string } | undefined => {
@@ -567,7 +580,7 @@ export const runUpgrade = async (cwd: string, options: UpgradeOptions): Promise<
         options,
         integration: { mode: 'unknown' },
         packageManager: { manager: 'unknown', status: 'unsupported', details: 'Unable to detect package manager state.' },
-        targetVersion: options.to ?? getCurrentCliVersion(),
+        targetVersion: options.to ?? readCurrentCliVersion() ?? 'unknown',
         migrationsNeeded: [],
         exitCode: ExitCode.Failure,
         status: 'upgrade_blocked',

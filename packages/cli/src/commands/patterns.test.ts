@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { queryPromotedPatterns } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { runPatterns } from './patterns.js';
 
@@ -595,6 +596,37 @@ describe('runPatterns', () => {
     logSpy.mockRestore();
   });
 
+  // `args[0]` was the subcommand and `args[1]` the id, so an option value before either was read in their place
+  // (`patterns --format json related <id>` was unsupported, `patterns candidates --json` and `patterns verta --format json` failed).
+  it('reads the subcommand and ids past option values', async () => {
+    const repo = createRepo('playbook-cli-patterns-option-values');
+    writePatternKnowledge(repo);
+    writeVertaDerivativeDocs(repo);
+    writeContractPatternGraph(repo);
+    writePatternOutcomes(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const run = async (args: string[]) => {
+      logSpy.mockClear();
+      const exitCode = await runPatterns(repo, args, { format: 'json', quiet: false });
+      return { exitCode, payload: JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as Record<string, unknown> };
+    };
+
+    try {
+      expect(await run(['--format', 'json', 'related', 'pattern-2'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'related', id: 'pattern-2' } });
+      expect(await run(['show', '--format', 'json', 'pattern-1'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'show' } });
+      expect(await run(['candidates', '--json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'candidates' } });
+      expect(await run(['candidates', '--format', 'json', 'show', 'cand-x'])).toMatchObject({ payload: { error: expect.stringContaining('candidate not found: cand-x') } });
+      expect(await run(['verta', '--format', 'json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'verta' } });
+      expect(await run(['proposals', '--format', 'json', 'promote'])).toMatchObject({ exitCode: ExitCode.Failure, payload: { action: 'proposals-promote' } });
+      expect(await run(['outcomes', '--format', 'json', 'pattern.modularity'])).toMatchObject({ exitCode: ExitCode.Success, payload: { patternId: 'pattern.modularity' } });
+      expect(await run(['--json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { subcommands: expect.arrayContaining(['list']) } });
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
   it('lists admitted verta derivative doctrine through a read-only lookup surface', async () => {
     const repo = createRepo('playbook-cli-patterns-verta');
     writeVertaDerivativeDocs(repo);
@@ -938,9 +970,122 @@ describe('runPatterns', () => {
     const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(payload.action).toBe('promote');
     expect(payload.reviewRecord.decision.decision).toBe('approve');
-    expect(fs.existsSync(path.join(repo, '.playbook', 'patterns-promoted.json'))).toBe(true);
+    // One promoted store: approval lands only in .playbook/memory/knowledge/patterns.json; the legacy file is no longer written.
+    expect(fs.existsSync(path.join(repo, '.playbook', 'patterns-promoted.json'))).toBe(false);
+    expect(fs.existsSync(path.join(repo, '.playbook', 'memory', 'knowledge', 'patterns.json'))).toBe(true);
     const approvals = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'pattern-review-decisions.json'), 'utf8'));
     expect(approvals.decisions.map((entry: { decision: { decision: string } }) => entry.decision.decision)).toEqual(['approve']);
+
+    // The promoted-patterns view (query promoted-patterns, runtime memory, convergence) is derived from the canonical store.
+    const view = queryPromotedPatterns(repo);
+    expect(view.deprecation).toBeUndefined();
+    expect(view.promotedPatterns).toHaveLength(1);
+    expect(view.promotedPatterns[0]).toMatchObject({
+      id: 'MODULE_TEST_ABSENCE',
+      sourceCandidateId: 'candidate-module_test_absence',
+      canonicalPatternName: 'module test absence',
+      reviewRecord: { decision: { decision: 'approve' } }
+    });
+
+    logSpy.mockRestore();
+  });
+
+  it('reads a legacy patterns-promoted.json as a fallback with a deprecation note and re-lands it on a rerun approval', async () => {
+    const repo = createRepo('playbook-cli-patterns-legacy-promoted');
+    writePatternReviewQueue(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    const decided = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'pattern-review-decisions.json'), 'utf8'));
+    // Simulate a repo promoted by v0.79.0 or earlier: legacy file present, canonical entry missing.
+    fs.rmSync(path.join(repo, '.playbook', 'memory'), { recursive: true, force: true });
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'patterns-promoted.json'),
+      JSON.stringify({
+        schemaVersion: '1.0',
+        kind: 'playbook-promoted-patterns',
+        promotedPatterns: [{
+          id: 'MODULE_TEST_ABSENCE',
+          sourceCandidateId: 'candidate-module_test_absence',
+          canonicalPatternName: 'module test absence',
+          whyItExists: 'why',
+          examples: ['module lacks tests'],
+          confidence: 0.9,
+          reusableEngineeringMeaning: 'meaning',
+          promotedAt: decided.decisions[0].decision.decidedAt,
+          reviewRecord: decided.decisions[0]
+        }]
+      })
+    );
+
+    const legacyView = queryPromotedPatterns(repo);
+    expect(legacyView.promotedPatterns.map((entry) => entry.id)).toEqual(['MODULE_TEST_ABSENCE']);
+    expect(legacyView.deprecation).toContain('.playbook/patterns-promoted.json');
+
+    const rerun = await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    expect(rerun).toBe(ExitCode.Success);
+    expect(JSON.parse(String(logSpy.mock.calls[1]?.[0])).canonicalKnowledge.artifactPath).toBe('.playbook/memory/knowledge/patterns.json');
+
+    logSpy.mockRestore();
+  });
+
+  it('returns an empty list with a clear message when the promoted pattern store is missing', async () => {
+    const repo = createRepo('playbook-cli-patterns-list-missing');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload).toMatchObject({ command: 'patterns', action: 'list', patterns: [] });
+    expect(payload.message).toContain('.playbook/memory/knowledge/patterns.json');
+
+    logSpy.mockClear();
+    const textExit = await runPatterns(repo, ['list'], { format: 'text', quiet: false });
+    expect(textExit).toBe(ExitCode.Success);
+    expect(logSpy.mock.calls.map((call) => String(call[0])).join('\n')).toContain('No promoted patterns yet');
+
+    logSpy.mockRestore();
+  });
+
+  // `patterns list` read only the canonical store, so a repo promoted by v0.79.0 (legacy file only) printed "No promoted patterns yet".
+  it('lists legacy-only promoted patterns through the fallback view with the deprecation note', async () => {
+    const repo = createRepo('playbook-cli-patterns-list-legacy-only');
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'patterns-promoted.json'),
+      JSON.stringify({
+        schemaVersion: '1.0',
+        kind: 'playbook-promoted-patterns',
+        promotedPatterns: [{
+          id: 'LEGACY_ONLY',
+          sourceCandidateId: 'candidate-legacy_only',
+          canonicalPatternName: 'legacy only',
+          whyItExists: 'why',
+          examples: [],
+          confidence: 0.8,
+          reusableEngineeringMeaning: 'meaning',
+          promotedAt: '2026-01-01T00:00:00.000Z',
+          reviewRecord: { candidateId: 'candidate-legacy_only' }
+        }]
+      })
+    );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload).toMatchObject({ command: 'patterns', action: 'list', patterns: [] });
+    expect(payload.legacyPromotedPatterns.map((entry: { id: string }) => entry.id)).toEqual(['LEGACY_ONLY']);
+    expect(payload.deprecation).toContain('.playbook/patterns-promoted.json');
+
+    logSpy.mockClear();
+    const textExit = await runPatterns(repo, ['list'], { format: 'text', quiet: false });
+    expect(textExit).toBe(ExitCode.Success);
+    const text = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(text).toContain('LEGACY_ONLY');
+    expect(text).toContain('Deprecated: .playbook/patterns-promoted.json');
+    expect(text).not.toContain('No promoted patterns yet');
 
     logSpy.mockRestore();
   });

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { WorkflowProviderKind, WorkflowStatusAuthority } from '../contracts/localVerification.js';
+import { SUBPROCESS_MAX_BUFFER } from '../subprocess.js';
 
 type GitRef = string;
 
@@ -56,7 +57,8 @@ const git = (repoRoot: string, args: string[]): string =>
   execFileSync('git', args, {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   }).trim();
 
 const tryGit = (repoRoot: string, args: string[]): string | undefined => {
@@ -101,30 +103,36 @@ const resolveDefaultDiffBase = (repoRoot: string, headRef: GitRef, headSha: stri
   return { warning: 'Unable to determine diff base; treating as no changes.' };
 };
 
+// Raw `-z` output: no trimming, because leading spaces are significant in porcelain status codes.
+const tryGitRaw = (repoRoot: string, args: string[]): string | undefined => {
+  try {
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: SUBPROCESS_MAX_BUFFER });
+  } catch {
+    return undefined;
+  }
+};
+
+// Parses `diff --name-status -z` output (status NUL path NUL [path NUL] ...). -z keeps non-ASCII paths unquoted and
+// paths with spaces whole; renames (R) and copies (C) carry two paths.
 const parseRenameEntries = (output: string): ScmRenameEntry[] => {
-  const entries = output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const parts = line.split(/\s+/u);
-      const status = parts[0] ?? '';
-      if (!status.startsWith('R')) {
-        return null;
-      }
-      const from = parts[1];
-      const to = parts[2];
-      if (!from || !to) {
-        return null;
-      }
-      return {
-        status,
-        from: toPosixPath(from),
-        to: toPosixPath(to)
-      } satisfies ScmRenameEntry;
-    })
-    .filter((value): value is ScmRenameEntry => value !== null)
-    .sort((left, right) => {
+  const tokens = output.split('\0');
+  const renames: ScmRenameEntry[] = [];
+  for (let index = 0; index < tokens.length; ) {
+    const status = tokens[index]?.replace(/^[\r\n]+/, '') ?? '';
+    if (!status) {
+      index += 1;
+      continue;
+    }
+    const pathCount = status.startsWith('R') || status.startsWith('C') ? 2 : 1;
+    const from = tokens[index + 1];
+    const to = tokens[index + 2];
+    index += 1 + pathCount;
+    if (status.startsWith('R') && from && to) {
+      renames.push({ status, from: toPosixPath(from), to: toPosixPath(to) });
+    }
+  }
+
+  const entries = renames.sort((left, right) => {
       const byTo = left.to.localeCompare(right.to);
       if (byTo !== 0) {
         return byTo;
@@ -144,14 +152,14 @@ const resolveRenameSummary = (repoRoot: string, baseSha: string | undefined, hea
     return { count: 0, entries: [] };
   }
 
-  const output = tryGit(repoRoot, ['diff', '--name-status', '--find-renames', `${baseSha}..${headRef}`, '--']) ?? '';
+  const output = tryGitRaw(repoRoot, ['diff', '--name-status', '-z', '--find-renames', `${baseSha}..${headRef}`, '--']) ?? '';
   const entries = parseRenameEntries(output);
   return { count: entries.length, entries };
 };
 
 const resolveDirtyState = (repoRoot: string): ScmContext['workingTree'] => {
-  const status = tryGit(repoRoot, ['status', '--porcelain']) ?? '';
-  if (!status) {
+  const status = tryGitRaw(repoRoot, ['status', '--porcelain', '-z']) ?? '';
+  if (!status.replace(/\0/g, '')) {
     return {
       dirty: false,
       stagedChanges: false,
@@ -160,7 +168,19 @@ const resolveDirtyState = (repoRoot: string): ScmContext['workingTree'] => {
     };
   }
 
-  const lines = status.split('\n').filter(Boolean);
+  // `XY path` entries separated by NUL; a rename or copy entry is followed by its original path as its own field.
+  const fields = status.split('\0');
+  const lines: string[] = [];
+  for (let index = 0; index < fields.length; index += 1) {
+    const field = fields[index] ?? '';
+    if (field.length < 3) {
+      continue;
+    }
+    lines.push(field);
+    if (field[0] === 'R' || field[0] === 'C' || field[1] === 'R' || field[1] === 'C') {
+      index += 1;
+    }
+  }
   let stagedChanges = false;
   let unstagedChanges = false;
   let untrackedChanges = false;

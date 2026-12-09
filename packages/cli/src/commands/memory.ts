@@ -17,6 +17,7 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 
 type MemoryOptions = {
   format: 'text' | 'json';
@@ -113,6 +114,7 @@ Options:
   --subject <value>            Query filter for normalized subject
   --related-artifact <path>    Query filter for normalized related artifact path
   --view <name>                Query summary view (recent-routes|lane-transitions|worker-assignments|artifact-improvements)
+  --include-promoted           Include candidates a human already promoted in memory candidates
   --include-stale              Include stale candidates in memory candidates
   --source <name>              Filter candidates by source (replay|interop-followup)
   --include-superseded         Include superseded knowledge in memory knowledge
@@ -166,43 +168,19 @@ const parseOrderOption = (raw: string | null): 'asc' | 'desc' => {
   throw new Error(`playbook memory: invalid --order value \"${raw}\"; expected asc or desc`);
 };
 
-const resolveSubcommandArgument = (args: string[]): string | null => {
-  const positional = args.filter((arg) => !arg.startsWith('-'));
-  if (positional.length < 2) {
-    return null;
-  }
-  return positional[1] ?? null;
-};
+// memory options whose next argument is a value: never the subcommand or an id (`memory retire --reason "dup" <id>`).
+const MEMORY_VALUE_OPTIONS = [
+  '--action', '--band', '--bucket', '--by', '--class', '--decision', '--event-type', '--fingerprint', '--from-candidate', '--kind',
+  '--limit', '--module', '--order', '--reason', '--related-artifact', '--rule', '--run-id', '--source', '--state', '--subject', '--subsystem', '--view'
+];
 
-const resolvePositionalsWithoutOptionValues = (args: string[], valueOptions: string[]): string[] => {
-  const positional: string[] = [];
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index] as string;
-    if (valueOptions.includes(arg)) {
-      index += 1;
-      continue;
-    }
-    if (!arg.startsWith('-')) {
-      positional.push(arg);
-    }
-  }
-  return positional;
-};
+const memoryPositionals = (args: string[]): string[] => positionalArgs(args, MEMORY_VALUE_OPTIONS);
 
-const resolvePressureNestedSubcommand = (args: string[]): string | null => {
-  const pressureIndex = args.findIndex((arg) => arg === 'pressure');
-  if (pressureIndex < 0) {
-    return null;
-  }
-  const nested = args[pressureIndex + 1];
-  if (!nested || nested.startsWith('-')) {
-    return null;
-  }
-  return nested;
-};
+/** The argument after the subcommand (`memory show <id>`, `memory pressure followups`), skipping option values. */
+const resolveSubcommandArgument = (args: string[]): string | null => memoryPositionals(args)[1] ?? null;
 
 const parseSubcommand = (args: string[]): MemorySubcommand | null => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = memoryPositionals(args)[0];
   if (!subcommand) {
     return null;
   }
@@ -297,13 +275,14 @@ type MemoryReplayView = {
   totalEvents: number;
   clustersEvaluated: number;
   sources?: Record<string, MemoryReplaySourceView>;
-  threshold?: { minRecurrence: number; belowThresholdClusters: number; belowThresholdUnits: number; overCapClusters: number };
+  threshold?: { minRecurrence: number; belowThresholdClusters: number; belowThresholdUnits: number; overCapClusters: number; excludedCauselessClusters?: number; excludedCauselessUnits?: number };
+  admission?: { band: string; action: string; reason: string; written: boolean };
   candidates: Array<{ candidateId: string; kind: string; title: string; salienceScore: number; sources?: string[]; lastSeenAt?: string }>;
 } & Record<string, unknown>;
 type MemoryStatusView = {
   events: { repository: { total: number; byType: Record<string, number>; unreadable: number }; temporal: number };
   noteLessons: { files: number; lessons: number; ignored: number };
-  candidates: { present: boolean; total: number; byKind: Record<string, number> };
+  candidates: { present: boolean; total: number; open: number; promoted: number; byKind: Record<string, number> };
   knowledge: { total: number; byKind: Record<string, number> };
   lastReplay: { at: string | null };
 } & Record<string, unknown>;
@@ -319,7 +298,11 @@ const formatReplaySummary = (artifact: MemoryReplayView): string => {
   const threshold = artifact.threshold;
   const lines = [
     `Replayed memory into ${artifact.candidates.length} candidates (${MEMORY_CANDIDATES_PATH}).` +
-      (threshold ? ` ${threshold.belowThresholdClusters} clusters (${threshold.belowThresholdUnits} items) stayed below the recurrence gate of ${threshold.minRecurrence}; ${threshold.overCapClusters} over the cap.` : ''),
+      (threshold ? ` ${threshold.belowThresholdClusters} clusters (${threshold.belowThresholdUnits} items) stayed below the recurrence gate of ${threshold.minRecurrence}; ${threshold.overCapClusters} over the cap.` : '') +
+      (threshold?.excludedCauselessClusters ? ` ${threshold.excludedCauselessClusters} clusters (${threshold.excludedCauselessUnits ?? 0} items) excluded: outcome with no cause.` : ''),
+    ...(artifact.admission && !artifact.admission.written
+      ? [`Memory pressure ${artifact.admission.band}: admission ${artifact.admission.action} (${artifact.admission.reason}); the stored queue was left unchanged.`]
+      : []),
     ...(stale > 0 ? [`${stale} candidates were last seen over ${STALE_CANDIDATE_DAYS} days ago; memory candidates shows them with --include-stale.`] : []),
     'Sources:',
     ...Object.entries(artifact.sources ?? {}).flatMap(([source, report]) => [
@@ -339,7 +322,7 @@ const formatStatusSummary = (status: MemoryStatusView): string => [
   `Repository events: ${status.events.repository.total} (${formatCounts(status.events.repository.byType)})${status.events.repository.unreadable > 0 ? `, ${status.events.repository.unreadable} unreadable` : ''}`,
   `Temporal events: ${status.events.temporal}`,
   `Note lessons: ${status.noteLessons.lessons} in ${status.noteLessons.files} note files (${status.noteLessons.ignored} ignored)`,
-  `Replay candidates: ${status.candidates.present ? `${status.candidates.total} (${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
+  `Replay candidates: ${status.candidates.present ? `${status.candidates.open} open, ${status.candidates.promoted} already promoted (${status.candidates.total} queued: ${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
   `Promoted knowledge: ${status.knowledge.total} (${formatCounts(status.knowledge.byKind)})`,
   `Last replay: ${status.lastReplay.at ?? 'never'}`
 ].join('\n');
@@ -371,7 +354,7 @@ const emitMemoryError = (options: MemoryOptions, subcommand: string, error: unkn
 };
 
 export const runMemory = async (cwd: string, args: string[], options: MemoryOptions): Promise<number> => {
-  const requestedSubcommand = args.find((arg) => !arg.startsWith('-'));
+  const requestedSubcommand = memoryPositionals(args)[0];
   const subcommand = parseSubcommand(args);
 
   if (!requestedSubcommand || args.includes('--help') || args.includes('-h')) {
@@ -496,10 +479,15 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
     if (subcommand === 'candidates') {
       const sourceFilter = parseMemoryCandidateSourceOption(readOptionValue(args, '--source'));
       const interopMetadataById = readInteropDerivedCandidateMetadata(cwd);
-      const candidates = lookupMemoryCandidateKnowledge(cwd, {
+      const includePromoted = args.includes('--include-promoted');
+      const lookupOptions = {
         kind: (readOptionValue(args, '--kind') as 'decision' | 'pattern' | 'failure_mode' | 'invariant' | 'open_question' | null) ?? undefined,
         includeStale: args.includes('--include-stale')
-      })
+      };
+      // The review queue lists open candidates only: one a human already promoted is decided (--include-promoted shows it).
+      const listed = lookupMemoryCandidateKnowledge(cwd, { ...lookupOptions, excludePromoted: !includePromoted });
+      const excludedPromoted = includePromoted ? 0 : lookupMemoryCandidateKnowledge(cwd, lookupOptions).length - listed.length;
+      const candidates = listed
         .map((candidate) => {
           const interop = interopMetadataById.get(candidate.candidateId);
           return {
@@ -530,10 +518,17 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
         schemaVersion: '1.0',
         command: 'memory-candidates',
         ...(sourceFilter ? { filters: { source: sourceFilter } } : {}),
+        ...(excludedPromoted > 0 ? { excludedPromoted } : {}),
         candidates
       };
 
-      emitMemoryResult(cwd, options, 'memory candidates', payload, `Found ${payload.candidates.length} memory candidates.`);
+      emitMemoryResult(
+        cwd,
+        options,
+        'memory candidates',
+        payload,
+        `Found ${payload.candidates.length} memory candidates.${excludedPromoted > 0 ? ` ${excludedPromoted} already promoted (shown with --include-promoted).` : ''}`
+      );
       return ExitCode.Success;
     }
 
@@ -763,7 +758,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
     }
 
     if (subcommand === 'pressure') {
-      const pressureSubcommand = resolvePressureNestedSubcommand(args);
+      const pressureSubcommand = resolveSubcommandArgument(args);
       if (pressureSubcommand && pressureSubcommand !== 'followups') {
         throw new Error('playbook memory pressure: unsupported nested subcommand. Use followups or omit nested subcommand.');
       }
@@ -1114,8 +1109,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
       return ExitCode.Success;
     }
     if (subcommand === 'supersede') {
-      const positional = resolvePositionalsWithoutOptionValues(args, ['--by']);
-      const supersededId = positional[1];
+      const supersededId = resolveSubcommandArgument(args);
       if (!supersededId) {
         throw new Error('playbook memory supersede: missing required <knowledge-id> argument');
       }

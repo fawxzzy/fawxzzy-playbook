@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { lookupMemoryCandidateKnowledge } from '../src/memory/inspection.js';
 import { replayMemoryToCandidates } from '../src/memory/replay.js';
 import {
   blockedLane,
@@ -58,6 +61,78 @@ describe('replay funnel: knowledge promotions source', () => {
       unitsFound: 1,
       skipped: [{ path: '.playbook/knowledge-promotions.json', reason: expect.stringMatching(/^invalid JSON: /) }]
     });
+    expect(replay.candidates).toEqual([]);
+    expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
+  });
+
+  it.each(['proposed', 'promoted'] as const)(
+    'queues an improve item labelled %s with repeated evidence as a candidate proposal, never as promoted knowledge',
+    (stage) => {
+      const root = makeReplayRepo();
+      writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage, evidence: ['run-a', 'run-b', 'run-c'], family: 'routing' }]);
+
+      const replay = replayMemoryToCandidates(root);
+
+      expect(replay.candidates).toHaveLength(1);
+      const [candidate] = replay.candidates;
+      expect(candidate.title).toBe('Knowledge proposed by improve: docs route');
+      expect(candidate.summary).toContain('needs a human "playbook memory promote"');
+      expect(candidate.summary).not.toMatch(/labelled promoted/);
+      expect(lookupMemoryCandidateKnowledge(root, { includeStale: true }).map((entry) => entry.candidateId)).toEqual([candidate.candidateId]);
+      expect(fs.existsSync(path.join(root, '.playbook', 'memory', 'knowledge'))).toBe(false);
+    }
+  );
+
+  // Recurrence counts distinct source events. It used to count every evidence ref, so one event plus the run improve
+  // derives from it (or a router item's synthetic refs) passed the recurrence >= 2 gate on a single observation.
+  it('leaves a proposal citing one event and its run below the gate', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage: 'proposed', evidence: ['evt-1'], runs: ['run-1'], family: 'routing' }]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 1 });
+    expect(replay.candidates).toEqual([]);
+    expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
+  });
+
+  it('does not count non-event refs or related runs as recurrences', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [
+      {
+        id: 'router_docs_route',
+        stage: 'proposed',
+        sourceEvidence: ['router:docs_route', 'docs_route:evidence:1', 'docs_route:evidence:2'],
+        runs: ['run-1', 'run-2'],
+        family: 'routing'
+      }
+    ]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 1 });
+    expect(replay.candidates).toEqual([]);
+  });
+
+  it('counts each distinct source event of a proposal once', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [
+      { id: 'improvement_routing_docs_route', stage: 'proposed', evidence: ['evt-1', 'evt-2'], runs: ['run-1'], family: 'routing' }
+    ]);
+
+    const replay = replayMemoryToCandidates(root);
+
+    expect(replay.sources['knowledge-promotions']).toMatchObject({ unitsFound: 2 });
+    expect(replay.candidates).toHaveLength(1);
+    expect(replay.candidates[0].eventCount).toBe(2);
+  });
+
+  it('keeps a compacted improve item as evidence only below the gate', () => {
+    const root = makeReplayRepo();
+    writeKnowledgeCandidates(root, [{ id: 'improvement_routing_docs_route', stage: 'compacted', evidence: ['run-a', 'run-b', 'run-c'] }]);
+
+    const replay = replayMemoryToCandidates(root);
+
     expect(replay.candidates).toEqual([]);
     expect(replay.threshold).toMatchObject({ belowThresholdClusters: 1, belowThresholdUnits: 1 });
   });

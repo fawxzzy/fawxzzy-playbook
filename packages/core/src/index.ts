@@ -2,6 +2,7 @@ import { createAnalyzeReport, detectAnalyzeDependencies, renderAnalyzeArchitectu
 export { createAnalyzeReport, detectAnalyzeDependencies, renderAnalyzeArchitecture } from './analyzePolicy.js';
 export type { AnalyzePackageJson, AnalyzeDetectedItem } from './analyzePolicy.js';
 
+export { SUBPROCESS_MAX_BUFFER } from './subprocess.js';
 export type { ScmContext, ScmDiffBase, ScmRenameEntry } from './scm/context.js';
 export { collectScmContext } from './scm/context.js';
 export type {

@@ -13,6 +13,7 @@ Summarize the machine-readable repository knowledge graph from `.playbook/repo-g
 - Read-only. It does not regenerate the graph; run `pnpm playbook index` first to produce `.playbook/repo-graph.json`.
 - Fails (non-zero exit) when the artifact is missing, has the wrong `kind`, or has a `schemaVersion` other than the one the CLI supports (`1.1`).
 - Text mode prints kind, schema version, generation time, node and edge counts, node and edge kinds, and the top dependency hubs. `--quiet` suppresses text output.
+- `--out <file>` writes the same JSON document (wrapped in the standard artifact envelope) to `<file>`, in text and JSON mode; with `--json` it is also printed. This applies to every `graph` subcommand.
 
 ## JSON contract
 

@@ -7,6 +7,7 @@ import { resolveDiffAskContext, resolveDiffModuleRoots } from '../ask/diffContex
 import { listIndexedPathModules } from '../indexer/modulePath.js';
 import { execFileSync } from 'node:child_process';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 import { resolveScmDiffBase } from '../git/context.js';
 import { captureMemoryEventSafe } from '../memory/index.js';
 import { expandMemoryProvenance, lookupPromotedMemoryKnowledge } from '../memory/inspection.js';
@@ -154,7 +155,8 @@ const resolveChangedLineMap = (projectRoot: string, baseRef: string, changedFile
       const patch = execFileSync('git', ['diff', '--unified=0', `${baseSha}..HEAD`, '--', file], {
         cwd: projectRoot,
         encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: SUBPROCESS_MAX_BUFFER
       });
 
       const addedLine = parseAddedLineFromPatch(patch);

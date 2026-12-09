@@ -12,7 +12,7 @@ Lifecycle note:
 
 ### `patterns list`
 
-List all repo-local promoted pattern nodes from `.playbook/memory/knowledge/patterns.json`. Use the scope-first storage contract below to distinguish repo-local memory from global reusable pattern memory.
+List all repo-local promoted pattern nodes from `.playbook/memory/knowledge/patterns.json`. Entries that exist only in a legacy `.playbook/patterns-promoted.json` (v0.79.0 and earlier) and not in the canonical store in any status are listed separately as `legacyPromotedPatterns`, with a `deprecation` note. With neither store, the command prints "No promoted patterns yet" and exits 0. Use the scope-first storage contract below to distinguish repo-local memory from global reusable pattern memory.
 
 ### `patterns show <id>`
 
@@ -44,7 +44,7 @@ Show highest-ranked patterns by the latest attractor score (`--limit <n>` option
 
 Apply explicit local promotion decisions for compacted pattern candidates.
 
-- `approve` lands the pattern in the canonical promoted store `.playbook/memory/knowledge/patterns.json` (provenance points at the review-queue candidate and its evidence fingerprint), so `patterns list` and `ask|explain|query --with-memory` read it back; it also keeps writing the legacy receipt `.playbook/patterns-promoted.json`. The JSON payload reports `canonicalKnowledge: { artifactPath, knowledgeId }`. `reject` writes nothing to either store. Both remove the candidate from `.playbook/pattern-review-queue.json`.
+- `approve` lands the pattern in the canonical promoted store `.playbook/memory/knowledge/patterns.json` (provenance points at the review-queue candidate and its evidence fingerprint), so `patterns list` and `ask|explain|query --with-memory` read it back. The legacy receipt `.playbook/patterns-promoted.json` is no longer written; an existing one (v0.79.0 and earlier) is read as a fallback and the output then carries a `deprecation` note. The JSON payload reports `canonicalKnowledge: { artifactPath, knowledgeId }`. `reject` writes nothing to either store. Both remove the candidate from `.playbook/pattern-review-queue.json`.
 - Re-running an approve is idempotent: the same pattern and evidence produce one knowledge entry; changed evidence supersedes the previous entry for that pattern.
 - Both outcomes are appended to the decision log `.playbook/pattern-review-decisions.json` (decision, candidate id, `decidedAt`, `decidedBy`, rationale, `sourcePatternId`, `evidenceFingerprint`). The log is append-only and not a registered schema.
 - A rejected candidate does not reappear in `playbook query pattern-review` after the next `verify` unless its evidence (examples or recurrence count) changes.

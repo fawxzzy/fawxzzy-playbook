@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 const DEFAULT_OWNER = 'fawxzzy';
 const DEFAULT_REPO = 'playbook';
@@ -24,20 +25,18 @@ const WINDOWS_SHELL = process.env.ComSpec || 'cmd.exe';
 // `--no-install`: never let npx download the unrelated public `playbook` package when the fallback install is missing.
 export const CONSUMER_PLAYBOOK_NPX_ARGS = ['--no-install', 'playbook'];
 
-export const createSpawnInvocation = (cmd, args, platform = process.platform) => {
-  if (platform !== 'win32') return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
+export const createSpawnInvocation = (cmd, args, platform = process.platform, env = process.env) => {
+  const command = `${cmd} ${args.join(' ')}`.trim();
+  if (platform !== 'win32') return { spawnCommand: cmd, spawnArgs: args, spawnOptions: {}, command };
 
-  const lowerCommand = cmd.toLowerCase();
+  const lowerCommand = path.win32.basename(cmd).toLowerCase();
   if (lowerCommand !== 'npm' && lowerCommand !== 'npm.cmd' && lowerCommand !== 'npx' && lowerCommand !== 'npx.cmd') {
-    return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
+    return { spawnCommand: cmd, spawnArgs: args, spawnOptions: {}, command };
   }
 
-  // Separate argv entries: Node quotes each one for cmd. A pre-quoted single string gets its quotes escaped as \" and npm sees them literally.
-  return {
-    spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', cmd, ...args],
-    command: `${cmd} ${args.join(' ')}`.trim()
-  };
+  // cmd parses the line itself, so each argument is quoted and ^-escaped (spaces, &, |, %, ^ reach npm intact).
+  const plan = createSpawnPlan(cmd, args, { platform, env, comspec: WINDOWS_SHELL });
+  return { spawnCommand: plan.file, spawnArgs: plan.args, spawnOptions: plan.options, command };
 };
 
 const parseArgs = () => {
@@ -105,7 +104,7 @@ export const ensureConsumerPackageBaseline = (consumerRepo) => {
 export const run = (cmd, args, cwd = process.cwd(), spawnImpl = spawnSync, platform = process.platform) => {
   const startedAt = Date.now();
   const invocation = createSpawnInvocation(cmd, args, platform);
-  const child = spawnImpl(invocation.spawnCommand, invocation.spawnArgs, { cwd, encoding: 'utf8' });
+  const child = spawnImpl(invocation.spawnCommand, invocation.spawnArgs, { cwd, encoding: 'utf8', ...invocation.spawnOptions });
   const endedAt = Date.now();
   const spawnError = child.error ?? null;
 
@@ -126,6 +125,12 @@ export const run = (cmd, args, cwd = process.cwd(), spawnImpl = spawnSync, platf
     errorSpawnargs: Array.isArray(spawnError?.spawnargs) ? spawnError.spawnargs : undefined
   };
 };
+
+// The negative "package miss" check passes only when the registry answered not found (E404) or no such version
+// (ETARGET). Any other failure (network down, auth, npm missing) proves nothing about the package and fails the check.
+const PACKAGE_MISS_PATTERN = /\bE404\b|\b404 Not Found\b|\bETARGET\b|No matching version found/i;
+export const isExpectedPackageMiss = (result) =>
+  !result.ok && PACKAGE_MISS_PATTERN.test(`${result.stdout ?? ''}\n${result.stderr ?? ''}`);
 
 const createCheck = (name, ok, command, extras = {}) => ({
   name,
@@ -263,6 +268,8 @@ const main = async () => {
   const assetPath = options.assetPath ? path.resolve(options.assetPath) : '';
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'playbook-release-fallback-proof-'));
+  // On every exit path, including a thrown error that skips the normal end of main().
+  process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
   const tarPath = assetPath || path.join(tmp, `playbook-cli-${options.version}.tgz`);
 
   const sourceCheck = assetPath
@@ -291,7 +298,7 @@ const main = async () => {
       name: 'consumer package acquisition attempt fails as expected',
       ...(() => {
         const result = run(NPM_COMMAND, ['install', '@fawxzzy/playbook-cli@9999.0.0'], consumerRepo);
-        return { ...result, ok: !result.ok };
+        return { ...result, ok: isExpectedPackageMiss(result) };
       })()
     };
     const fallbackInstall = {
@@ -395,7 +402,6 @@ const main = async () => {
     if (assetPath) process.stdout.write(`Asset path: ${assetPath}\n`);
   }
 
-  rmSync(tmp, { recursive: true, force: true });
   if (!ok) process.exit(1);
 };
 

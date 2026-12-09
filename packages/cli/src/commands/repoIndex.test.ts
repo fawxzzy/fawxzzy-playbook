@@ -32,6 +32,26 @@ const writeArchitectureRegistry = (repo: string): void => {
 };
 
 describe('runIndex', () => {
+  // The system map is only written when .playbook/architecture/subsystems.json exists; text output used to name it anyway.
+  it('does not print the system map path when the system map was not written', async () => {
+    const repo = createRepo('playbook-cli-index-no-system-map');
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({}, null, 2));
+    fs.mkdirSync(path.join(repo, 'src', 'features'), { recursive: true });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const exitCode = await runIndex(repo, { format: 'text', quiet: false });
+
+      expect(exitCode).toBe(ExitCode.Success);
+      expect(fs.existsSync(path.join(repo, '.playbook', 'system-map.json'))).toBe(false);
+      const output = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+      expect(output).not.toContain('System map file: .playbook/system-map.json');
+      expect(output).toContain('System map file: not written (needs .playbook/architecture/subsystems.json)');
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
   it('creates .playbook/repo-index.json and prints a JSON contract', async () => {
     const repo = createRepo('playbook-cli-index');
     fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({}, null, 2));

@@ -175,4 +175,47 @@ describe('artifact hygiene diagnostics', () => {
     }
   }, 20000);
 
+  // PB012's dry run used to answer "applied" without looking, even when .playbookignore needed no change.
+  it('PB012 dry run reports skipped when nothing would change and applied when it would, without writing', async () => {
+    const repo = createRepo('playbook-artifact-hygiene-pb012-dry');
+    execSync('git add .', { cwd: repo });
+    execSync('git commit -m "seed"', { cwd: repo, stdio: 'ignore' });
+    const task = { id: 'pb012', ruleId: 'PB012', file: '.playbookignore', action: 'Add .playbookignore', autoFix: true };
+    const { applyExecutionPlan } = await import('../src/index.js');
+
+    const before = await applyExecutionPlan(repo, [task], { dryRun: true });
+    expect(before.results[0]?.status).toBe('applied');
+    expect(fs.existsSync(path.join(repo, '.playbookignore'))).toBe(false);
+    expect(fs.existsSync(path.join(repo, '.playbook', 'runtime', 'current', 'ignore-apply.json'))).toBe(false);
+
+    await applyExecutionPlan(repo, [task], { dryRun: false });
+    const content = fs.readFileSync(path.join(repo, '.playbookignore'), 'utf8');
+
+    const after = await applyExecutionPlan(repo, [task], { dryRun: true });
+    expect(after.results[0]).toMatchObject({ status: 'skipped', message: expect.stringMatching(/already/) });
+    expect(fs.readFileSync(path.join(repo, '.playbookignore'), 'utf8')).toBe(content);
+  }, 20000);
+
+  // Without -z, git quotes non-ASCII paths ("caf\303\251") and trimming changes names, so findings named a path
+  // that does not exist and the large-file and frequent-change checks never matched the file.
+  it('reports non-ASCII and space-containing artifact paths exactly as tracked', () => {
+    const repo = createRepo('playbook-artifact-hygiene-unicode');
+    const relative = '.playbook/my café.json';
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, relative), JSON.stringify({ blob: 'x'.repeat(600_000) }));
+    execSync('git add .', { cwd: repo });
+    execSync('git commit -m "seed"', { cwd: repo, stdio: 'ignore' });
+    for (let index = 0; index < 5; index += 1) {
+      fs.writeFileSync(path.join(repo, relative), JSON.stringify({ blob: 'x'.repeat(600_000), index }));
+      execSync('git add .', { cwd: repo });
+      execSync(`git commit -m "change ${index}"`, { cwd: repo, stdio: 'ignore' });
+    }
+
+    const findings = generateRepositoryHealth(repo).artifactHygiene.findings;
+    const byType = (type: string) => findings.filter((finding) => finding.type === type).map((finding) => finding.path);
+
+    expect(byType('runtime-artifact-committed')).toEqual([relative]);
+    expect(byType('large-generated-json')).toEqual([relative]);
+    expect(byType('frequently-modified-generated-artifact')).toEqual([relative]);
+  }, 30000);
 });

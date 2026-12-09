@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1936,5 +1937,98 @@ describe("observer pattern context surfaces", () => {
         server.close((error) => (error ? reject(error) : resolve())),
       );
     }
+  });
+});
+
+// A web page in the user's browser could send a simple text/plain POST /repos (no preflight) and add any local
+// folder to the registry, and a DNS-rebinding page could read every GET response; request bodies were unbounded.
+describe("observer server request guards", () => {
+  const send = (
+    port: number,
+    options: { method: string; path: string; headers?: Record<string, string>; body?: string },
+  ): Promise<{ status: number; body: string }> =>
+    new Promise((resolve, reject) => {
+      const request = http.request(
+        { host: "127.0.0.1", port, method: options.method, path: options.path, headers: options.headers },
+        (response) => {
+          const chunks: Buffer[] = [];
+          response.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+          response.on("end", () => resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+        },
+      );
+      request.on("error", reject);
+      request.end(options.body);
+    });
+
+  const withServer = async (run: (port: number, root: string) => Promise<void>): Promise<void> => {
+    const root = makeTempDir();
+    const server = createObserverServer(root);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      await run(port, root);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
+  };
+
+  it("rejects a cross-origin POST /repos and leaves the registry unchanged", async () => {
+    await withServer(async (port, root) => {
+      const target = makeTempDir();
+      const result = await send(port, {
+        method: "POST",
+        path: "/repos",
+        headers: { host: `127.0.0.1:${port}`, origin: "https://evil.example", "content-type": "text/plain" },
+        body: JSON.stringify({ path: target }),
+      });
+
+      expect(result.status).toBe(403);
+      expect(JSON.parse(result.body).error).toBe("cross-origin-request-rejected");
+      expect(fs.existsSync(path.join(root, OBSERVER_REPO_REGISTRY_RELATIVE_PATH))).toBe(false);
+    });
+  });
+
+  it("accepts a same-origin POST /repos from the dashboard and one with no Origin (CLI, curl)", async () => {
+    await withServer(async (port) => {
+      const sameOrigin = await send(port, {
+        method: "POST",
+        path: "/repos",
+        headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" },
+        body: JSON.stringify({ path: makeTempDir(), id: "same-origin" }),
+      });
+      expect(sameOrigin.status).toBe(200);
+
+      const noOrigin = await send(port, {
+        method: "POST",
+        path: "/repos",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: makeTempDir(), id: "no-origin" }),
+      });
+      expect(noOrigin.status).toBe(200);
+    });
+  });
+
+  it("rejects a request whose Host is not a local name (DNS rebinding)", async () => {
+    await withServer(async (port) => {
+      const result = await send(port, { method: "GET", path: "/repos", headers: { host: `evil.example:${port}` } });
+
+      expect(result.status).toBe(403);
+      expect(JSON.parse(result.body).error).toBe("non-local-host-rejected");
+    });
+  });
+
+  it("rejects a request body over the size limit", async () => {
+    await withServer(async (port) => {
+      const result = await send(port, {
+        method: "POST",
+        path: "/repos",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: "x".repeat(2 * 1024 * 1024) }),
+      });
+
+      expect(result.status).toBe(413);
+      expect(JSON.parse(result.body).error).toBe("request-body-too-large");
+    });
   });
 });

@@ -15,8 +15,12 @@ import {
   queryPatternReviewQueue,
   queryPromotedPatterns,
   promotePatternCandidate,
+  retirePromotedKnowledge,
+  supersedePromotedKnowledge,
+  buildPatternConvergenceArtifact,
   writePatternReviewQueue
 } from '../src/index.js';
+import { readRuntimeMemoryEnvelope } from '../src/intelligence/runtimeMemory.js';
 import type { PatternCompactionArtifact } from '../src/compaction/compactPatterns.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
@@ -435,5 +439,111 @@ describe('pattern promotion queue', () => {
       proposalOnly: true,
       matchedClusterId: 'cluster:module-test-governance'
     });
+  });
+});
+
+// A v0.79.0 approval wrote both stores; the legacy copy must never resurrect an entry a human retired or superseded.
+describe('legacy patterns-promoted.json fallback after retire / supersede', () => {
+  const twoPatterns = (): PatternCompactionArtifact => ({
+    schemaVersion: '1.0',
+    command: 'pattern-compaction',
+    patterns: [
+      { id: 'MODULE_TEST_ABSENCE', bucket: 'testing', occurrences: 3, examples: ['module lacks tests'] },
+      { id: 'DOCS_DRIFT', bucket: 'documentation', occurrences: 3, examples: ['docs drift from code'] }
+    ]
+  });
+
+  const approveBothAndWriteLegacyCopy = (name: string): string => {
+    const repo = createRepo(name);
+    writePatternReviewQueue(repo, buildPatternReviewQueue(twoPatterns(), '2026-01-01T00:00:00.000Z'));
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+    promotePatternCandidate(repo, { id: 'candidate-docs_drift', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+    const legacyEntries = queryPromotedPatterns(repo).promotedPatterns;
+    expect(legacyEntries.map((entry) => entry.id)).toEqual(['DOCS_DRIFT', 'MODULE_TEST_ABSENCE']);
+    fs.writeFileSync(
+      path.join(repo, '.playbook', 'patterns-promoted.json'),
+      JSON.stringify({ schemaVersion: '1.0', kind: 'playbook-promoted-patterns', promotedPatterns: legacyEntries }, null, 2)
+    );
+    return repo;
+  };
+
+  const knowledgeIdFor = (repo: string, ruleId: string): string => {
+    const entry = lookupPromotedMemoryKnowledge(repo, { kind: 'pattern' }).find((item) => item.ruleId === ruleId);
+    expect(entry).toBeDefined();
+    return entry!.knowledgeId;
+  };
+
+  const expectAbsentEverywhere = (repo: string, ruleId: string): void => {
+    const view = queryPromotedPatterns(repo);
+    expect(view.promotedPatterns.map((entry) => entry.id)).not.toContain(ruleId);
+    expect(view.deprecation).toBeUndefined();
+
+    const convergence = buildPatternConvergenceArtifact(repo);
+    const promotedMembers = convergence.clusters.flatMap((cluster) => cluster.members).filter((member) => member.source === 'promoted');
+    expect(promotedMembers.map((member) => member.id)).not.toContain(ruleId);
+    expect(convergence.sourceArtifacts).not.toContain('.playbook/patterns-promoted.json');
+
+    const envelope = readRuntimeMemoryEnvelope(repo, { limit: 10 });
+    expect(envelope.knowledgeHits.filter((hit) => hit.source === 'promoted-pattern').map((hit) => hit.id)).not.toContain(ruleId);
+    expect(envelope.memorySources.find((source) => source.kind === 'promoted-patterns')).toMatchObject({ records: 0, available: false });
+  };
+
+  it('keeps a retired canonical entry out of the view, convergence and ask --with-memory sources', () => {
+    const repo = approveBothAndWriteLegacyCopy('playbook-pattern-legacy-retired');
+    retirePromotedKnowledge(repo, knowledgeIdFor(repo, 'MODULE_TEST_ABSENCE'), { reason: 'No longer true.' });
+
+    expectAbsentEverywhere(repo, 'MODULE_TEST_ABSENCE');
+    expect(queryPromotedPatterns(repo).promotedPatterns.map((entry) => entry.id)).toEqual(['DOCS_DRIFT']);
+  });
+
+  it('keeps a superseded canonical entry out of the view, convergence and ask --with-memory sources', () => {
+    const repo = approveBothAndWriteLegacyCopy('playbook-pattern-legacy-superseded');
+    supersedePromotedKnowledge(repo, knowledgeIdFor(repo, 'MODULE_TEST_ABSENCE'), knowledgeIdFor(repo, 'DOCS_DRIFT'));
+
+    expectAbsentEverywhere(repo, 'MODULE_TEST_ABSENCE');
+    expect(queryPromotedPatterns(repo).promotedPatterns.map((entry) => entry.id)).toEqual(['DOCS_DRIFT']);
+  });
+
+  it('still reads a legacy-only entry (no canonical entry in any status) as a fallback', () => {
+    const repo = approveBothAndWriteLegacyCopy('playbook-pattern-legacy-only');
+    fs.rmSync(path.join(repo, '.playbook', 'memory'), { recursive: true, force: true });
+
+    const view = queryPromotedPatterns(repo);
+    expect(view.promotedPatterns.map((entry) => entry.id)).toEqual(['DOCS_DRIFT', 'MODULE_TEST_ABSENCE']);
+    expect(view.deprecation).toContain('.playbook/patterns-promoted.json');
+  });
+});
+
+describe('rerun approval when the canonical entry is gone', () => {
+  it('fails with a message naming the candidate and the store path when no canonical entry and no legacy file exist', () => {
+    const repo = createRepo('playbook-pattern-replay-missing');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+    fs.rmSync(path.join(repo, '.playbook', 'memory'), { recursive: true, force: true });
+
+    let message = '';
+    try {
+      promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve' });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toContain('candidate-module_test_absence');
+    expect(message).toContain(PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH);
+    expect(message).toContain(PATTERN_REVIEW_DECISIONS_RELATIVE_PATH);
+    expect(message).not.toContain('unknown candidate id');
+    expect(readPatternReviewDecisions(repo).decisions).toHaveLength(1);
+  });
+
+  it('fails with a message saying the entry was retired instead of re-landing it', () => {
+    const repo = createRepo('playbook-pattern-replay-retired');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+    const [entry] = lookupPromotedMemoryKnowledge(repo, { kind: 'pattern' });
+    retirePromotedKnowledge(repo, entry!.knowledgeId, { reason: 'Stale.' });
+
+    expect(() => promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve' })).toThrow(
+      new RegExp(`${entry!.knowledgeId}.*retired`)
+    );
+    expect(lookupPromotedMemoryKnowledge(repo, { kind: 'pattern', includeSuperseded: true }).map((item) => item.status)).toEqual(['retired']);
   });
 });

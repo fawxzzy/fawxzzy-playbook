@@ -3,6 +3,7 @@ import path from "node:path";
 import { ExitCode } from "../lib/cliContract.js";
 import { parseExecutionResults, persistExecutionControlLoop, } from "./execution/receiptIngest.js";
 import { loadReplayExecutionOutcomeInput, replayExecutionOutcomeInput, } from "./execution/replay.js";
+import { firstPositionalArg, positionalArgs } from "../lib/positionalArgs.js";
 const readOptionValue = (args, optionName) => {
     const exactIndex = args.findIndex((arg) => arg === optionName);
     if (exactIndex >= 0)
@@ -15,7 +16,7 @@ const printHelp = () => {
 };
 export const runReceipt = async (cwd, args, options) => {
     try {
-        const subcommand = args.find((arg) => !arg.startsWith("-"));
+        const subcommand = firstPositionalArg(args);
         if (!subcommand || args.includes("--help") || args.includes("-h")) {
             printHelp();
             return subcommand ? ExitCode.Success : ExitCode.Failure;
@@ -51,10 +52,10 @@ export const runReceipt = async (cwd, args, options) => {
                 ? ExitCode.Failure
                 : ExitCode.Success;
         }
-        const ingestArgs = args
-            .slice(args.indexOf("ingest") + 1)
-            .filter((arg) => !arg.startsWith("--"));
-        const fileArg = ingestArgs[0] ?? readOptionValue(args, "--file");
+        // The input file is the positional after `ingest`, skipping option values (`--format json`).
+        const positionals = positionalArgs(args, ["--file", "--input"]);
+        const fileArg = positionals[positionals.indexOf("ingest") + 1] ??
+            readOptionValue(args, "--file");
         if (!fileArg)
             throw new Error("playbook receipt ingest: missing <file> argument");
         const absoluteInput = path.isAbsolute(fileArg)

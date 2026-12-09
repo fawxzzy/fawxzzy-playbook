@@ -16,10 +16,14 @@ type GraphImpactReport = {
   graph: { schemaVersion: string; generatedAt: string };
 };
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { firstPositionalIndex, GLOBAL_VALUE_OPTIONS } from '../lib/positionalArgs.js';
 
 type GraphOptions = {
   format: 'text' | 'json';
   quiet: boolean;
+  /** `--out <file>`: also write the JSON document as an artifact (any format). */
+  outFile?: string;
   /** Raw arguments after `graph`; only the `impact`, `boundaries`, `risks` and `build` subcommands are interpreted. */
   args?: string[];
 };
@@ -52,10 +56,9 @@ const printText = (result: GraphSummaryResult): void => {
 const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--out'] as const;
 
 // Global options whose next argument is a value, not the subcommand.
-const GLOBAL_VALUE_FLAGS = new Set(['--format', '--out']);
+const GLOBAL_VALUE_FLAGS = new Set<string>(GLOBAL_VALUE_OPTIONS);
 
-const subcommandIndex = (args: string[]): number =>
-  args.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_FLAGS.has(args[index - 1])));
+const subcommandIndex = (args: string[]): number => firstPositionalIndex(args);
 
 type ImpactArgs = { target: string; depth?: number; direction?: GraphImpactDirection; limit?: number };
 
@@ -139,11 +142,14 @@ const runGraphImpact = async (cwd: string, args: string[], options: GraphOptions
       limit: parsed.limit
     }) as GraphImpactReport;
 
+    const { schemaVersion, ...rest } = report;
+    const payload = { schemaVersion, command: 'graph', subcommand: 'impact', ...rest };
     if (options.format === 'json') {
-      const { schemaVersion, ...rest } = report;
-      console.log(JSON.stringify({ schemaVersion, command: 'graph', subcommand: 'impact', ...rest }, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
 
     if (!options.quiet) {
       printImpactText(report);
@@ -152,7 +158,7 @@ const runGraphImpact = async (cwd: string, args: string[], options: GraphOptions
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (options.format === 'json') {
-      console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand: 'impact', error: message }, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand: 'impact', error: message }, outFile: options.outFile });
     } else {
       console.error(message);
     }
@@ -281,11 +287,14 @@ const runGraphReport = async (cwd: string, subcommand: ReportSubcommand, args: s
         ? (readGraphBoundaries(cwd, { limit }) as GraphBoundariesReport)
         : (readGraphRisks(cwd, { limit }) as GraphRisksReport);
 
+    const { schemaVersion, ...rest } = report;
+    const payload = { schemaVersion, command: 'graph', subcommand, ...rest };
     if (options.format === 'json') {
-      const { schemaVersion, ...rest } = report;
-      console.log(JSON.stringify({ schemaVersion, command: 'graph', subcommand, ...rest }, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
 
     if (!options.quiet) {
       if (subcommand === 'boundaries') {
@@ -300,7 +309,7 @@ const runGraphReport = async (cwd: string, subcommand: ReportSubcommand, args: s
     // Graph read errors are prefixed "playbook graph:"; name the subcommand that failed.
     const message = raw.startsWith('playbook graph: ') ? `playbook graph ${subcommand}: ${raw.slice('playbook graph: '.length)}` : raw;
     if (options.format === 'json') {
-      console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand, error: message }, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand, error: message }, outFile: options.outFile });
     } else {
       console.error(message);
     }
@@ -324,30 +333,27 @@ const runGraphBuild = async (cwd: string, args: string[], options: GraphOptions)
   try {
     const extra = args.filter(
       (arg, index) =>
-        arg !== 'build' && arg !== '--json' && arg !== '--quiet' && arg !== '--format' && args[index - 1] !== '--format'
+        arg !== 'build' && arg !== '--json' && arg !== '--quiet' && !GLOBAL_VALUE_FLAGS.has(arg) && !GLOBAL_VALUE_FLAGS.has(args[index - 1])
     );
     if (extra.length > 0) {
       throw new Error(`playbook graph build: unexpected argument "${extra[0]}". Usage: playbook graph build [--json]`);
     }
     const result = writeArchitectureGraph(cwd) as GraphBuildResult;
     const { graph } = result;
+    const payload = {
+      schemaVersion: '1.0',
+      command: 'graph',
+      subcommand: 'build',
+      status: result.status,
+      artifact: result.path,
+      graph: { schemaVersion: graph.schemaVersion, kind: graph.kind, inputs: graph.inputs, stats: graph.stats }
+    };
     if (options.format === 'json') {
-      console.log(
-        JSON.stringify(
-          {
-            schemaVersion: '1.0',
-            command: 'graph',
-            subcommand: 'build',
-            status: result.status,
-            artifact: result.path,
-            graph: { schemaVersion: graph.schemaVersion, kind: graph.kind, inputs: graph.inputs, stats: graph.stats }
-          },
-          null,
-          2
-        )
-      );
+      emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
     if (!options.quiet) {
       console.log(`Architecture graph ${result.status}: ${result.path}`);
       console.log(`Nodes: ${graph.stats.nodeCount}; edges: ${graph.stats.edgeCount}; scanned files: ${graph.inputs.scannedFiles}`);
@@ -356,7 +362,7 @@ const runGraphBuild = async (cwd: string, args: string[], options: GraphOptions)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (options.format === 'json') {
-      console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand: 'build', error: message }, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand: 'build', error: message }, outFile: options.outFile });
     } else {
       console.error(message);
     }
@@ -386,9 +392,11 @@ export const runGraph = async (cwd: string, options: GraphOptions): Promise<numb
     };
 
     if (options.format === 'json') {
-      console.log(JSON.stringify(result, null, 2));
+      emitJsonOutput({ cwd, command: 'graph', payload: result, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'graph', payload: result, outFile: options.outFile });
 
     if (!options.quiet) {
       printText(result);
@@ -399,17 +407,7 @@ export const runGraph = async (cwd: string, options: GraphOptions): Promise<numb
     const message = error instanceof Error ? error.message : String(error);
 
     if (options.format === 'json') {
-      console.log(
-        JSON.stringify(
-          {
-            schemaVersion: '1.1',
-            command: 'graph',
-            error: message
-          },
-          null,
-          2
-        )
-      );
+      emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.1', command: 'graph', error: message }, outFile: options.outFile });
     } else {
       console.error(message);
     }

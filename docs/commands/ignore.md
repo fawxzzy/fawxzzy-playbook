@@ -12,6 +12,8 @@ Suggest and safely apply ranked `.playbookignore` recommendations from Playbook 
 
 ## Behavior
 
+`.playbookignore` lines are matched as repo-relative POSIX globs: a leading `./` and backslashes are normalised, so `./dist/` and `.\dist\` both ignore `dist/`. A leading `/` anchors the line to the repo root, as in `.gitignore`: `/build` ignores `build/` but not `packages/a/build/`. A line with no `*`, no `/` and no leading `/` matches that folder name at any depth; a line ending in `/` or containing a `/` matches that path (from the repo root) and everything under it. `\*` and `\?` match a literal `*` or `?`, and `\#` / `\!` at the start of a line are a literal `#` / `!`. `!` re-includes a path, and the last matching line wins.
+
 `ignore suggest` reads `.playbook/runtime/current/ignore-recommendations.json` (written when any Playbook command finishes in the target repository, for example `pnpm playbook --repo "<target-repo-path>" index` or `pnpm playbook pilot --repo "<target-repo-path>"`; the command fails if it is missing) and reports:
 
 - ranked recommendations

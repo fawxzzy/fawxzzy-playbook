@@ -1,6 +1,7 @@
 import { runDocsAudit, runDocsConsolidation, runDocsConsolidationPlan } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { renderBriefOutput } from '../lib/briefOutput.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type DocsOptions = {
   ci: boolean;
@@ -89,7 +90,7 @@ const printHumanReport = (result: ReturnType<typeof runDocsAudit>): void => {
 };
 
 export const runDocs = async (cwd: string, commandArgs: string[], options: DocsOptions): Promise<number> => {
-  const subcommand = commandArgs.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(commandArgs);
 
   if (subcommand === 'consolidate') {
     const result = runDocsConsolidation(cwd);

@@ -11,6 +11,7 @@ declare module "@zachariahredfield/playbook-core" {
   export const resolveRepoProfile: (repoRoot: string) => { profile: 'product' | 'consumer'; source: 'config' | 'product-layout' | 'consumer-evidence' | 'fail-closed'; reason: string };
   export const LOCAL_VERIFICATION_RECEIPT_RELATIVE_PATH: '.playbook/local-verification-receipt.json';
   export const LOCAL_VERIFICATION_RECEIPT_LOG_RELATIVE_PATH: '.playbook/local-verification-receipts.json';
+  export const SUBPROCESS_MAX_BUFFER: number;
   export type CommandExecutionQualityArtifact = any;
   export const TEST_AUTOFIX_ARTIFACT_KIND: any;
   export const TEST_AUTOFIX_SCHEMA_VERSION: any;
@@ -454,6 +455,7 @@ declare module "@zachariahredfield/playbook-engine" {
   export type CsiaFrameworkArtifact = any;
   export const queryPatternReviewQueue: (...args: any[]) => any;
   export const queryPromotedPatterns: (...args: any[]) => any;
+  export const readPromotedPatternsWithSources: (...args: any[]) => any;
   export const listOrchestrationExecutionRuns: (...args: any[]) => any;
   export const readOrchestrationExecutionRun: (...args: any[]) => any;
   export const promotePatternCandidate: (...args: any[]) => any;
@@ -493,6 +495,7 @@ declare module "@zachariahredfield/playbook-engine" {
   export const SUPPORTED_QUERY_FIELDS: readonly string[];
   export type RepositoryQueryField = string;
   export const generateArchitectureDiagrams: (...args: any[]) => Promise<any>;
+  export const parsePnpmWorkspacePackages: (content: string) => string[];
   export const verifyRepo: (...args: any[]) => any;
   export const loadRuleCatalog: (...args: any[]) => any;
   export const loadRuleRegistry: (...args: any[]) => any;

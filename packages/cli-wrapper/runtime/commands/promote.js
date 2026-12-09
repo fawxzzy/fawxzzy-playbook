@@ -3,6 +3,8 @@ import path from 'node:path';
 import { GLOBAL_PATTERNS_RELATIVE_PATH, materializePatternFromCandidate, resolvePatternKnowledgeStore, materializeStoryFromSource, transitionPatternLifecycle } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitPromotionReceipt, stageWorkflowArtifact } from '../lib/workflowPromotion.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
+const PROMOTE_VALUE_OPTIONS = ['--reason', '--by', '--repo', '--story-id', '--pattern-id'];
 const isPlaybookHomeRoot = (candidateRoot) => {
     const packageJsonPath = path.join(candidateRoot, 'package.json');
     if (!fs.existsSync(packageJsonPath))
@@ -60,8 +62,10 @@ const resolveRepoRootById = (playbookHome, cwd, repoId) => {
     return match.root;
 };
 export const runPromote = (cwd, args, options) => {
-    const target = args[0];
-    const sourceRef = args[1];
+    // Positionals skip option values, so `promote --format json story <ref>` reads `story` and `<ref>`.
+    const positionals = positionalArgs(args, PROMOTE_VALUE_OPTIONS);
+    const target = positionals[0];
+    const sourceRef = positionals[1];
     const playbookHome = resolvePlaybookHome(cwd);
     const globalPatternStore = resolvePatternKnowledgeStore('global_reusable_pattern_memory', { playbookHome });
     if ((target !== 'story' && target !== 'pattern' && target !== 'pattern-retire' && target !== 'pattern-demote' && target !== 'pattern-recall' && target !== 'pattern-supersede') || (!sourceRef && !['pattern-retire', 'pattern-demote', 'pattern-recall', 'pattern-supersede'].includes(target ?? ''))) {
@@ -74,7 +78,7 @@ export const runPromote = (cwd, args, options) => {
     }
     try {
         if (target === 'pattern-retire' || target === 'pattern-demote' || target === 'pattern-recall' || target === 'pattern-supersede') {
-            const patternId = args[1];
+            const patternId = positionals[1];
             const reason = readOption(args, '--reason') ?? `${target} requested`;
             if (!patternId)
                 throw new Error(`playbook promote ${target}: missing required <pattern-id> argument`);

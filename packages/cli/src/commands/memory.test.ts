@@ -130,6 +130,29 @@ describe('runMemory', () => {
     logSpy.mockRestore();
   });
 
+  it('lists only open candidates by default and shows promoted ones with --include-promoted', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-memory-candidates-promoted-'));
+    lookupMemoryCandidateKnowledge.mockImplementation((_root: string, options: { excludePromoted?: boolean }) =>
+      options?.excludePromoted
+        ? [{ candidateId: 'cand-open', title: 'Open' }]
+        : [{ candidateId: 'cand-open', title: 'Open' }, { candidateId: 'cand-promoted', title: 'Promoted' }]
+    );
+
+    expect(await runMemory(repoRoot, ['candidates'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    const open = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(open.candidates.map((entry: { candidateId: string }) => entry.candidateId)).toEqual(['cand-open']);
+    expect(open.excludedPromoted).toBe(1);
+
+    expect(await runMemory(repoRoot, ['candidates', '--include-promoted'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    const all = JSON.parse(String(logSpy.mock.calls[1]?.[0]));
+    expect(all.candidates.map((entry: { candidateId: string }) => entry.candidateId)).toEqual(['cand-open', 'cand-promoted']);
+    expect(all).not.toHaveProperty('excludedPromoted');
+    lookupMemoryCandidateKnowledge.mockReset();
+    logSpy.mockRestore();
+  });
+
   it('supports memory candidates source filtering for interop-derived candidates', async () => {
     const { runMemory } = await import('./memory.js');
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -918,7 +941,7 @@ describe('runMemory', () => {
       command: 'memory-status',
       events: { repository: { total: 3, byType: { execution_outcome: 1, lane_transition: 2 }, unreadable: 1 }, temporal: 0 },
       noteLessons: { files: 2, lessons: 5, ignored: 1 },
-      candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },
+      candidates: { path: '.playbook/memory/candidates.json', present: true, total: 2, open: 1, promoted: 1, byKind: { failure_mode: 2 }, bySource: { 'repository-events': 2 } },
       knowledge: { total: 1, byKind: { invariant: 1 }, byStatus: { active: 1 } },
       lastReplay: { path: '.playbook/memory/replay-candidates.json', at: '2026-12-09T00:00:00.000Z' }
     });
@@ -931,11 +954,48 @@ describe('runMemory', () => {
       'Repository events: 3 (execution_outcome 1, lane_transition 2), 1 unreadable',
       'Temporal events: 0',
       'Note lessons: 5 in 2 note files (1 ignored)',
-      'Replay candidates: 2 (failure_mode 2)',
+      'Replay candidates: 1 open, 1 already promoted (2 queued: failure_mode 2)',
       'Promoted knowledge: 1 (invariant 1)',
       'Last replay: 2026-12-09T00:00:00.000Z'
     ]);
     expect(buildMemoryStatus).toHaveBeenCalledWith('/repo');
+    logSpy.mockRestore();
+  });
+
+  // An option value before or after the subcommand was read as the subcommand or the id
+  // (`memory --format json status` ran nothing; `memory retire --reason "dup" k-1` retired "dup").
+  it('reads the subcommand and ids past option values', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    buildMemoryStatus.mockReturnValue({
+      events: { repository: { total: 0, byType: {}, unreadable: 0 }, temporal: 0 },
+      noteLessons: { files: 0, lessons: 0, ignored: 0 },
+      candidates: { present: false, total: 0, byKind: {} },
+      knowledge: { total: 0, byKind: {} },
+      lastReplay: { at: null }
+    });
+    lookupMemoryCandidateKnowledge.mockReturnValue([{ candidateId: 'cand-1', title: 'Candidate 1', provenance: [] }]);
+    expandMemoryProvenance.mockReturnValue([]);
+    retirePromotedKnowledge.mockReturnValue({ knowledgeId: 'k-1' });
+    promoteMemoryCandidate.mockReturnValue({ artifactPath: '.playbook/memory/knowledge/patterns.json' });
+    const lastPayload = () => JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+
+    expect(await runMemory('/repo', ['--format', 'json', 'status'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(buildMemoryStatus).toHaveBeenCalledWith('/repo');
+
+    expect(await runMemory('/repo', ['show', '--format', 'json', 'cand-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(lastPayload()).toMatchObject({ command: 'memory-show', id: 'cand-1' });
+
+    retirePromotedKnowledge.mockClear();
+    expect(await runMemory('/repo', ['retire', '--reason', 'duplicate entry', 'k-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(retirePromotedKnowledge).toHaveBeenCalledWith('/repo', 'k-1', { reason: 'duplicate entry' });
+
+    promoteMemoryCandidate.mockClear();
+    expect(await runMemory('/repo', ['promote', '--out', 'x.json', 'cand-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(promoteMemoryCandidate).toHaveBeenCalledWith('/repo', 'cand-1');
+
+    expect(await runMemory('/repo', ['pressure', '--format', 'json', 'followups'], { format: 'json', quiet: false })).toBe(ExitCode.Failure);
+    expect(lastPayload().error).toContain('followups: missing required artifact');
     logSpy.mockRestore();
   });
 

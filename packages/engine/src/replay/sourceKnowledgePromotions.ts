@@ -7,7 +7,12 @@ export const KNOWLEDGE_CANDIDATES_RELATIVE_PATH = '.playbook/knowledge-candidate
 export const KNOWLEDGE_PROMOTIONS_RELATIVE_PATH = '.playbook/knowledge-promotions.json' as const;
 
 /** Stages that count as evidence. These labels are written by automation; they are not owner approval. */
-const EVIDENCE_STAGES = new Set(['promoted', 'compacted']);
+const EVIDENCE_STAGES = new Set(['proposed', 'promoted', 'compacted']);
+/**
+ * Stages that are improve's proposals for the candidate queue. 'promoted' is the label v0.79.0 and earlier wrote for
+ * the same automated threshold; it is read as a proposal too, because only a human promote command promotes.
+ */
+const PROPOSAL_STAGES = new Set(['proposed', 'promoted']);
 
 type KnowledgeEntry = {
   id: string;
@@ -16,6 +21,8 @@ type KnowledgeEntry = {
   family: string | null;
   rationale: string | null;
   evidence: string[];
+  /** Event ids cited as `event:<id>` or `memory-event:<id>` in source_evidence: the observations recurrence counts. */
+  sourceEvents: string[];
 };
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -39,7 +46,11 @@ const readEntries = (relativePath: string, payload: unknown): KnowledgeEntry[] =
         sourcePath: relativePath,
         family: asString(entry.pattern_family),
         rationale: asString(entry.promotion_rationale),
-        evidence: [...asStringList(entry.source_evidence), ...asStringList(entry.related_runs)]
+        evidence: [...asStringList(entry.source_evidence), ...asStringList(entry.related_runs)],
+        sourceEvents: asStringList(entry.source_evidence).flatMap((ref) => {
+          const match = /^(?:memory-)?event:(.+)$/.exec(ref);
+          return match ? [match[1]] : [];
+        })
       }];
     });
   }
@@ -47,7 +58,7 @@ const readEntries = (relativePath: string, payload: unknown): KnowledgeEntry[] =
     const entry = asRecord(raw);
     const id = asString(entry?.candidate_id);
     if (!entry || !id) return [];
-    return [{ id, stage: asString(entry.to_stage), sourcePath: relativePath, family: null, rationale: asString(entry.rationale), evidence: [] }];
+    return [{ id, stage: asString(entry.to_stage), sourcePath: relativePath, family: null, rationale: asString(entry.rationale), evidence: [], sourceEvents: [] }];
   });
 };
 
@@ -56,7 +67,7 @@ const describeId = (id: string, family: string | null): string => {
   return family && withoutPrefix.startsWith(`${family}_`) ? withoutPrefix.slice(family.length + 1) : withoutPrefix;
 };
 
-/** Source d: items labelled promoted or compacted in the knowledge candidate and promotion artifacts. */
+/** Source d: items improve labelled proposed (legacy: promoted) or compacted in the knowledge candidate and promotion artifacts. */
 export const readKnowledgePromotionReplaySource = (projectRoot: string): ReplaySourceRead => {
   const paths = [KNOWLEDGE_CANDIDATES_RELATIVE_PATH, KNOWLEDGE_PROMOTIONS_RELATIVE_PATH];
   const report = emptySourceReport(paths);
@@ -89,33 +100,46 @@ export const readKnowledgePromotionReplaySource = (projectRoot: string): ReplayS
     const evidence = [...new Set(entries.flatMap((entry) => entry.evidence).map((value) => value.replace(/^event:/, '')))].sort(compareText);
     const description = describeId(id, family);
     const sourcePath = entries[0].sourcePath;
-    units.push({
-      source: 'knowledge-promotions',
-      unitId: `knowledge-candidate:${id}`,
-      sourcePath,
-      groupKey: `knowledge:${id}`,
-      recurrenceKey: id,
-      runId: null,
-      createdAt: null,
-      modules: [],
-      ruleIds: [],
-      kind: 'pattern',
-      title: sanitizeReplayText(`Knowledge labelled ${evidenceEntry.stage}: ${description.replace(/_/g, ' ')}`),
-      summary: sanitizeReplayText(
-        `Knowledge candidate ${id} is labelled ${evidenceEntry.stage} in ${evidenceEntry.sourcePath}${rationale ? ` (${rationale})` : ''}. Automation label: evidence only, not owner approval.`
-      ),
-      module: family ?? 'knowledge',
-      ruleId: `knowledge-promotion.${family ?? 'unknown-family'}`,
-      failureShape: description,
-      tokens: tokenizeReplayText(description.replace(/_/g, ' ')),
-      linkIds: evidence,
-      severity: 'low',
-      recurrenceWeight: 1,
-      blastRadius: 1,
-      crossModuleSpread: 1,
-      ownershipDocsGap: 0,
-      novelSuccessfulRemediationSignal: 0
-    });
+    const isProposal = PROPOSAL_STAGES.has(evidenceEntry.stage as string);
+    // A proposal counts one recurrence per distinct source event it cites, so improve's repeated observations reach
+    // the candidate queue (the replay gate needs two). Related runs (improve derives one per event) and non-event refs
+    // (router, route, signal and synthetic evidence counters) are not separate observations and never add a unit.
+    // A compacted item stays one unit: evidence only.
+    const sourceEvents = [...new Set(entries.flatMap((entry) => entry.sourceEvents))].sort(compareText);
+    const recurrenceRefs = isProposal && sourceEvents.length > 1 ? sourceEvents : [null];
+    const title = isProposal
+      ? `Knowledge proposed by improve: ${description.replace(/_/g, ' ')}`
+      : `Knowledge labelled ${evidenceEntry.stage}: ${description.replace(/_/g, ' ')}`;
+    const summary = isProposal
+      ? `Knowledge candidate ${id} is proposed by improve in ${evidenceEntry.sourcePath}${evidenceEntry.stage === 'promoted' ? ' (legacy label "promoted")' : ''}${rationale ? ` (${rationale})` : ''}. Proposal only: needs a human "playbook memory promote".`
+      : `Knowledge candidate ${id} is labelled ${evidenceEntry.stage} in ${evidenceEntry.sourcePath}${rationale ? ` (${rationale})` : ''}. Automation label: evidence only, not owner approval.`;
+    for (const ref of recurrenceRefs) {
+      units.push({
+        source: 'knowledge-promotions',
+        unitId: ref === null ? `knowledge-candidate:${id}` : `knowledge-candidate:${id}@${ref}`,
+        sourcePath,
+        groupKey: `knowledge:${id}`,
+        recurrenceKey: ref === null ? id : `${id}@${ref}`,
+        runId: null,
+        createdAt: null,
+        modules: [],
+        ruleIds: [],
+        kind: 'pattern',
+        title: sanitizeReplayText(title),
+        summary: sanitizeReplayText(summary),
+        module: family ?? 'knowledge',
+        ruleId: `knowledge-promotion.${family ?? 'unknown-family'}`,
+        failureShape: description,
+        tokens: tokenizeReplayText(description.replace(/_/g, ' ')),
+        linkIds: evidence,
+        severity: 'low',
+        recurrenceWeight: 1,
+        blastRadius: 1,
+        crossModuleSpread: 1,
+        ownershipDocsGap: 0,
+        novelSuccessfulRemediationSignal: 0
+      });
+    }
   }
 
   report.unitsFound = units.length;

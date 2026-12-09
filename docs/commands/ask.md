@@ -22,6 +22,7 @@ pnpm playbook ask "summarize risk for this diff" --diff-context --with-memory
 - `--base <ref>`: optional base ref when `--diff-context` is enabled.
 - `--with-memory`: read promoted memory back from the canonical store (`.playbook/memory/knowledge/*.json`) for the active context mode and report the store state in `context.memory`.
 - `--with-repo-context-memory`, `--with-diff-context-memory`: legacy aliases for `--with-memory`, applied only to `--repo-context` / `--diff-context` prompts respectively.
+- `--out <file>`: writes the same JSON document (wrapped in the standard artifact envelope) to `<file>`, in text and JSON mode; with `--json` it is also printed.
 
 `--module` and `--diff-context` are mutually exclusive.
 

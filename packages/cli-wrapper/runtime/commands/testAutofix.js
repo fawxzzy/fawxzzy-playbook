@@ -5,7 +5,7 @@ import { TEST_AUTOFIX_ARTIFACT_KIND, TEST_AUTOFIX_SCHEMA_VERSION } from '@zachar
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeJsonArtifact } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
-import { runSpawnSync } from '../lib/processRunner.js';
+import { runSpawnSync, SUBPROCESS_MAX_BUFFER } from '../lib/processRunner.js';
 import { runApply } from './apply.js';
 const engine = engineRuntime;
 const DEFAULT_RESULT_FILE = '.playbook/test-autofix.json';
@@ -82,7 +82,7 @@ const captureJsonConsoleOutput = async (run) => {
         console.log = originalLog;
     }
 };
-const runVerificationCommand = (command, cwd) => runSpawnSync(command, { cwd, shell: true, encoding: 'utf8' });
+const runVerificationCommand = (command, cwd) => runSpawnSync(command, { cwd, shell: true, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
 const runVerificationPlan = (commands, cwd) => {
     const results = [];
     for (const command of commands) {

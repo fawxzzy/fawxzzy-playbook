@@ -5,10 +5,17 @@ export type RuleFailure = {
   fix?: string;
 };
 
+export type RuleWarning = {
+  id: string;
+  message: string;
+  evidence?: string;
+};
+
 export type Rule = {
   id: string;
   description: string;
-  check(context: { repoRoot: string; changedFiles: string[]; baseRef?: string; baseSha?: string }): { failures: RuleFailure[] };
+  /** `warnings` carries non-failing notes, such as an explicit skip line when a rule cannot apply to the repo. */
+  check(context: { repoRoot: string; changedFiles: string[]; baseRef?: string; baseSha?: string }): { failures: RuleFailure[]; warnings?: RuleWarning[] };
 };
 
 export type DocsWritePreconditions = {

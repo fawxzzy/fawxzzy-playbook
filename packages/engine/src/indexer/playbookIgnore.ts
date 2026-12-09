@@ -141,25 +141,43 @@ const MANAGED_IGNORE_HEADER = [
   '# Only safe-default recommendations are auto-applied. Review-first and lower-confidence entries stay suggestion-only.'
 ] as const;
 
-const normalizePattern = (value: string): string => {
-  const normalized = toPosixPath(value.trim()).replace(/^\//, '');
+// Stands in for the backslash of a `\*` / `\?` escape while the other backslashes become `/`.
+const ESCAPE_MARK = '';
+
+// Exported so the indexer's built-in ignore defaults share one normaliser; the caller strips the leading `!` of a
+// negation first. gitignore rules kept:
+// - `\*` and `\?` escape a literal `*` / `?` (neither can appear in a Windows file name, so they are never a
+//   Windows separator before a real name); every other backslash is a Windows separator and becomes `/`.
+// - A leading `/` anchors the pattern to the repo root: `/build` ignores `build` but not `packages/a/build`.
+// - `./` and repeated leading slashes are dropped. A bare name with no `/` and no `*` matches at any depth; a name
+//   with a `/` or a trailing `/` is relative to the repo root.
+export const normalizePlaybookIgnorePattern = (value: string): string => {
+  const withSlashes = value
+    .trim()
+    .replace(/\\([*?])/g, `${ESCAPE_MARK}$1`)
+    .replace(/\\/g, '/');
+  const anchored = withSlashes.startsWith('/');
+  const normalized = withSlashes.replace(/^(?:\.\/|\/)+/, '');
   if (normalized.length === 0) {
     return normalized;
   }
 
+  const hasWildcard = /(^|[^])\*/.test(normalized);
+  const restoreEscapes = (pattern: string): string => pattern.split(ESCAPE_MARK).join('\\');
+
   if (normalized.endsWith('/')) {
-    return `${normalized}**`;
+    return restoreEscapes(`${normalized}**`);
   }
 
-  if (!normalized.includes('*') && !normalized.includes('/')) {
-    return `**/${normalized}/**`;
+  if (!hasWildcard && !normalized.includes('/') && !anchored) {
+    return restoreEscapes(`**/${normalized}/**`);
   }
 
-  if (!normalized.includes('*') && normalized.includes('/')) {
-    return `${normalized}/**`;
+  if (!hasWildcard) {
+    return restoreEscapes(`${normalized}/**`);
   }
 
-  return normalized;
+  return restoreEscapes(normalized);
 };
 
 const normalizeIgnoreEntryValue = (value: string): string => toPosixPath(value.trim()).replace(/^\//, '');
@@ -219,14 +237,21 @@ const readJsonFile = <T>(targetPath: string): T | undefined => {
 const dedupeSortedEntries = (entries: string[]): string[] =>
   Array.from(new Set(entries.filter((entry) => entry.length > 0))).sort((left, right) => left.localeCompare(right));
 
+// gitignore escapes: `\#name` and `\!name` are literal patterns, not a comment or a negation. The backslash is
+// dropped here, before the normaliser turns backslashes into `/`.
 const parsePlaybookIgnoreLines = (lines: string[]): PlaybookIgnoreRule[] =>
   lines
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'))
-    .map((line) => ({
-      negated: line.startsWith('!'),
-      pattern: normalizePattern(line.startsWith('!') ? line.slice(1) : line)
-    }))
+    .map((line) => {
+      if (line.startsWith('\\#') || line.startsWith('\\!')) {
+        return { negated: false, pattern: normalizePlaybookIgnorePattern(line.slice(1)) };
+      }
+      return {
+        negated: line.startsWith('!'),
+        pattern: normalizePlaybookIgnorePattern(line.startsWith('!') ? line.slice(1) : line)
+      };
+    })
     .filter((entry) => entry.pattern.length > 0);
 
 const splitManagedBlock = (content: string, repoRoot: string): {
@@ -479,7 +504,8 @@ export const suggestPlaybookIgnore = (repoRoot: string): PlaybookIgnoreSuggestRe
 const renderManagedIgnoreBlock = (entries: string[]): string =>
   [...MANAGED_IGNORE_HEADER, ...entries, PLAYBOOK_IGNORE_MANAGED_END].join('\n');
 
-export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): PlaybookIgnoreApplyResult => {
+// `dryRun` computes the same result without writing .playbookignore or the runtime outcome artifacts.
+export const applySafePlaybookIgnoreRecommendations = (repoRoot: string, options: { dryRun?: boolean } = {}): PlaybookIgnoreApplyResult => {
   const suggestionResult = suggestPlaybookIgnore(repoRoot);
   const recommendationArtifact = requireIgnoreRecommendationArtifact(repoRoot);
   const ignorePath = path.join(repoRoot, '.playbookignore');
@@ -518,7 +544,7 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
       : (userContent.length > 0 ? `${userContent}\n\n${managedBlock}\n` : `${managedBlock}\n`);
 
   const changed = nextContent !== currentContent.replace(/\r\n/g, '\n');
-  if (changed) {
+  if (changed && !options.dryRun) {
     fs.writeFileSync(ignorePath, nextContent, 'utf8');
   }
   const outcome: PlaybookIgnoreApplyOutcomeArtifact = {
@@ -538,11 +564,13 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
     deferred_count: reviewFirstEntries.length,
     deferred_paths: reviewFirstEntries
   };
-  const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
-  writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
-  const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
-  writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
-  writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  if (!options.dryRun) {
+    const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
+    writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
+    const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
+    writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
+    writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  }
 
   return {
     schemaVersion: '1.0',
@@ -571,9 +599,11 @@ export const isPlaybookIgnored = (relativePath: string, rules: PlaybookIgnoreRul
   const candidate = toPosixPath(relativePath).replace(/^\.\//, '');
   const candidateAsDir = candidate.endsWith('/') ? candidate : `${candidate}/`;
 
+  // Negation is carried by `rule.negated`; a pattern's own leading `#` or `!` is literal (from a `\#` / `\!` escape).
+  const options = { dot: true, nocomment: true, nonegate: true };
   let ignored = false;
   for (const rule of rules) {
-    const matched = minimatch(candidate, rule.pattern, { dot: true }) || minimatch(candidateAsDir, rule.pattern, { dot: true });
+    const matched = minimatch(candidate, rule.pattern, options) || minimatch(candidateAsDir, rule.pattern, options);
     if (!matched) {
       continue;
     }

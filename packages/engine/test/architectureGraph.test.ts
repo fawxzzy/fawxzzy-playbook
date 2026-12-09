@@ -87,6 +87,18 @@ describe('architecture graph v2 builder', () => {
     expect(validateArchitectureGraph(graph)).toBeUndefined();
   });
 
+  it('skips files and folders listed in .playbookignore', () => {
+    const root = makeRepo();
+    write(root, '.playbookignore', 'generated/\nsrc/auth/*.snap.test.ts\n');
+    write(root, 'generated/huge.test.ts', 'export {};\n');
+    write(root, 'src/auth/auth.snap.test.ts', 'export {};\n');
+    const ids = buildArchitectureGraph(root, readRepositoryGraph(root)).nodes.map((node) => node.id);
+
+    expect(ids).not.toContain('test:generated/huge.test.ts');
+    expect(ids).not.toContain('test:src/auth/auth.snap.test.ts');
+    expect(ids).toContain('test:src/auth/auth.test.ts');
+  });
+
   it('is deterministic: identical bytes across rebuilds and across CRLF versus LF checkouts, with no timestamps', () => {
     const root = makeRepo();
     const first = writeArchitectureGraph(root);

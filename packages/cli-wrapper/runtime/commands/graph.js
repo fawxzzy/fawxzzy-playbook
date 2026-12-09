@@ -1,5 +1,7 @@
 import { readGraphBoundaries, readGraphImpact, readGraphRisks, readRepositoryGraph, summarizeRepositoryGraph, writeArchitectureGraph } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { firstPositionalIndex, GLOBAL_VALUE_OPTIONS } from '../lib/positionalArgs.js';
 const printText = (result) => {
     console.log('Repository Knowledge Graph');
     console.log('──────────────────────────');
@@ -19,8 +21,8 @@ const printText = (result) => {
 };
 const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--out'];
 // Global options whose next argument is a value, not the subcommand.
-const GLOBAL_VALUE_FLAGS = new Set(['--format', '--out']);
-const subcommandIndex = (args) => args.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_FLAGS.has(args[index - 1])));
+const GLOBAL_VALUE_FLAGS = new Set(GLOBAL_VALUE_OPTIONS);
+const subcommandIndex = (args) => firstPositionalIndex(args);
 const readFlagValue = (args, flag) => {
     const inline = args.find((arg) => arg.startsWith(`${flag}=`));
     if (inline)
@@ -99,11 +101,13 @@ const runGraphImpact = async (cwd, args, options) => {
             direction: parsed.direction,
             limit: parsed.limit
         });
+        const { schemaVersion, ...rest } = report;
+        const payload = { schemaVersion, command: 'graph', subcommand: 'impact', ...rest };
         if (options.format === 'json') {
-            const { schemaVersion, ...rest } = report;
-            console.log(JSON.stringify({ schemaVersion, command: 'graph', subcommand: 'impact', ...rest }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
         if (!options.quiet) {
             printImpactText(report);
         }
@@ -112,7 +116,7 @@ const runGraphImpact = async (cwd, args, options) => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (options.format === 'json') {
-            console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand: 'impact', error: message }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand: 'impact', error: message }, outFile: options.outFile });
         }
         else {
             console.error(message);
@@ -207,11 +211,13 @@ const runGraphReport = async (cwd, subcommand, args, options) => {
         const report = subcommand === 'boundaries'
             ? readGraphBoundaries(cwd, { limit })
             : readGraphRisks(cwd, { limit });
+        const { schemaVersion, ...rest } = report;
+        const payload = { schemaVersion, command: 'graph', subcommand, ...rest };
         if (options.format === 'json') {
-            const { schemaVersion, ...rest } = report;
-            console.log(JSON.stringify({ schemaVersion, command: 'graph', subcommand, ...rest }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
         if (!options.quiet) {
             if (subcommand === 'boundaries') {
                 printBoundariesText(report);
@@ -227,7 +233,7 @@ const runGraphReport = async (cwd, subcommand, args, options) => {
         // Graph read errors are prefixed "playbook graph:"; name the subcommand that failed.
         const message = raw.startsWith('playbook graph: ') ? `playbook graph ${subcommand}: ${raw.slice('playbook graph: '.length)}` : raw;
         if (options.format === 'json') {
-            console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand, error: message }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand, error: message }, outFile: options.outFile });
         }
         else {
             console.error(message);
@@ -238,23 +244,25 @@ const runGraphReport = async (cwd, subcommand, args, options) => {
 // `graph build`: derive the semantic architecture graph and write .playbook/arch-graph.v2.json (only when inputs changed).
 const runGraphBuild = async (cwd, args, options) => {
     try {
-        const extra = args.filter((arg, index) => arg !== 'build' && arg !== '--json' && arg !== '--quiet' && arg !== '--format' && args[index - 1] !== '--format');
+        const extra = args.filter((arg, index) => arg !== 'build' && arg !== '--json' && arg !== '--quiet' && !GLOBAL_VALUE_FLAGS.has(arg) && !GLOBAL_VALUE_FLAGS.has(args[index - 1]));
         if (extra.length > 0) {
             throw new Error(`playbook graph build: unexpected argument "${extra[0]}". Usage: playbook graph build [--json]`);
         }
         const result = writeArchitectureGraph(cwd);
         const { graph } = result;
+        const payload = {
+            schemaVersion: '1.0',
+            command: 'graph',
+            subcommand: 'build',
+            status: result.status,
+            artifact: result.path,
+            graph: { schemaVersion: graph.schemaVersion, kind: graph.kind, inputs: graph.inputs, stats: graph.stats }
+        };
         if (options.format === 'json') {
-            console.log(JSON.stringify({
-                schemaVersion: '1.0',
-                command: 'graph',
-                subcommand: 'build',
-                status: result.status,
-                artifact: result.path,
-                graph: { schemaVersion: graph.schemaVersion, kind: graph.kind, inputs: graph.inputs, stats: graph.stats }
-            }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'graph', payload, outFile: options.outFile });
         if (!options.quiet) {
             console.log(`Architecture graph ${result.status}: ${result.path}`);
             console.log(`Nodes: ${graph.stats.nodeCount}; edges: ${graph.stats.edgeCount}; scanned files: ${graph.inputs.scannedFiles}`);
@@ -264,7 +272,7 @@ const runGraphBuild = async (cwd, args, options) => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (options.format === 'json') {
-            console.log(JSON.stringify({ schemaVersion: '1.0', command: 'graph', subcommand: 'build', error: message }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.0', command: 'graph', subcommand: 'build', error: message }, outFile: options.outFile });
         }
         else {
             console.error(message);
@@ -292,9 +300,10 @@ export const runGraph = async (cwd, options) => {
             graph: summarizeRepositoryGraph(graph)
         };
         if (options.format === 'json') {
-            console.log(JSON.stringify(result, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload: result, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'graph', payload: result, outFile: options.outFile });
         if (!options.quiet) {
             printText(result);
         }
@@ -303,11 +312,7 @@ export const runGraph = async (cwd, options) => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (options.format === 'json') {
-            console.log(JSON.stringify({
-                schemaVersion: '1.1',
-                command: 'graph',
-                error: message
-            }, null, 2));
+            emitJsonOutput({ cwd, command: 'graph', payload: { schemaVersion: '1.1', command: 'graph', error: message }, outFile: options.outFile });
         }
         else {
             console.error(message);

@@ -28,11 +28,12 @@ const withSpacedFixture = (fn) => {
   }
 };
 
-test('release-fallback-proof passes Windows npm args to cmd as separate argv entries without hand-added quotes', () => {
+test('release-fallback-proof builds one quoted, ^-escaped cmd line for Windows npm (verbatim, no Node re-quoting)', () => {
   const tarball = 'C:\\Users\\a b\\dist\\playbook-cli-1.0.0.tgz';
   assert.deepEqual(createSpawnInvocation('npm.cmd', ['install', '--no-save', tarball], 'win32'), {
     spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', 'npm.cmd', 'install', '--no-save', tarball],
+    spawnArgs: ['/d', '/s', '/c', '"npm.cmd ^^^"install^^^" ^^^"--no-save^^^" ^^^"C:\\Users\\a^^^ b\\dist\\playbook-cli-1.0.0.tgz^^^""'],
+    spawnOptions: { windowsVerbatimArguments: true },
     command: `npm.cmd install --no-save ${tarball}`
   });
 });
@@ -62,6 +63,18 @@ test('exec-runner npm and pnpm reach a spaced, backslashed Windows path intact',
     // Last line only: some pnpm shims echo the command line first.
     assert.equal(execRunnerRun('pnpm', ['--dir', fixtureDir, 'exec', 'node', '-p', 'process.cwd()']).trim().split(/\r?\n/).at(-1), fixtureDir);
   });
+});
+
+// The shim must be resolved from the PATH the child gets (options.env), not the parent's process.env.
+test('exec-runner resolves a Windows shim from the PATH passed in options.env', { skip: !IS_WINDOWS }, () => {
+  const shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook exec-runner env '));
+  try {
+    fs.writeFileSync(path.join(shimDir, 'pnpm.cmd'), '@echo stub-pnpm %*\r\n', 'utf8');
+    const output = execRunnerRun('pnpm', ['hello'], { env: { PATH: `${shimDir};${process.env.SystemRoot ?? 'C:\\Windows'}\\System32` } });
+    assert.match(output, /stub-pnpm\s+"?hello"?/);
+  } finally {
+    fs.rmSync(shimDir, { recursive: true, force: true });
+  }
 });
 
 // Pattern guard: a bare package-manager name is a .cmd shim on Windows, so spawning it without a shell (or ComSpec) is ENOENT.

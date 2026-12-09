@@ -1,5 +1,6 @@
 import { ExitCode } from '../../lib/cliContract.js';
 import { runSecurityBaseline } from './baseline.js';
+import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
 const printSecurityHelp = () => {
     console.log(`Usage: playbook security <subcommand>
 
@@ -9,7 +10,7 @@ Subcommands:
   baseline summary            Show categorized baseline summary`);
 };
 export const runSecurity = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printSecurityHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;
@@ -24,7 +25,7 @@ export const runSecurity = async (cwd, args, options) => {
         }
         return ExitCode.Failure;
     }
-    const baselineArgs = args.filter((arg, index) => !(index === 0 && arg === 'baseline'));
+    const baselineArgs = withoutFirstPositional(args);
     return runSecurityBaseline(cwd, baselineArgs, options);
 };
 //# sourceMappingURL=index.js.map

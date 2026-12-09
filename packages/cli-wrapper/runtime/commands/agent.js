@@ -1,6 +1,7 @@
 import { listRuntimeLogRecords, listRuntimeRuns, listRuntimeTasks, readRuntimeControlPlaneStatus, readRuntimeRun, runAgentPlanDryRun, writeControlPlaneState } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg, positionalArgs } from '../lib/positionalArgs.js';
 const printAgentHelp = () => {
     console.log(`Usage: playbook agent <subcommand> [options]
 
@@ -41,7 +42,7 @@ const requireRunId = (args, command) => {
     return runId;
 };
 const resolvePositionalRunId = (args) => {
-    const positional = args.filter((arg) => !arg.startsWith('-'));
+    const positional = positionalArgs(args, ['--run-id']);
     return positional.length > 1 ? positional[1] ?? null : null;
 };
 const safeControlPlaneState = (cwd) => {
@@ -53,7 +54,7 @@ const safeControlPlaneState = (cwd) => {
     }
 };
 export const runAgent = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printAgentHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;

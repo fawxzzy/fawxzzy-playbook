@@ -31,6 +31,80 @@ describe('runCommit', () => {
     expect(spawnSyncMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps Playbook-only global flags out of git commit', async () => {
+    const { runCommit } = await import('./commit.js');
+    spawnSyncMock.mockReset();
+    spawnSyncMock.mockReturnValue({ status: 0 });
+
+    const exitCode = await runCommit(
+      '/repo',
+      ['--json', '-m', 'test commit', '--ci', '--format', 'json', '--explain', '--out', 'x.json', '--quiet'],
+      { format: 'json', quiet: true }
+    );
+
+    expect(exitCode).toBe(ExitCode.Success);
+    // --quiet is a real git commit flag with the same meaning, so it still reaches git.
+    expect(spawnSyncMock).toHaveBeenNthCalledWith(3, 'git', ['commit', '-m', 'test commit', '--quiet'], { cwd: '/repo', stdio: 'inherit' });
+  });
+
+  it('keeps a git option value that looks like a Playbook flag', async () => {
+    const { toGitCommitArgs } = await import('./commit.js');
+    expect(toGitCommitArgs(['-m', '--json', '--json', '--author', '--ci <a@b.c>'])).toEqual(['-m', '--json', '--author', '--ci <a@b.c>']);
+  });
+
+  it('drops git option values before Playbook reads its own flags', async () => {
+    const { withoutGitOptionValues } = await import('./commit.js');
+    expect(withoutGitOptionValues(['-m', '--json', '--ci', '--message', '--help', '--author', '-h <a@b.c>', '--explain'])).toEqual(['--ci', '--explain']);
+  });
+
+  // Only standalone value options were recognised, so `-am "--json"` turned on JSON mode and git lost its message.
+  it.each([
+    [['-am', '--json'], ['-am', '--json'], []],
+    [['-sm', '--out', 'x'], ['-sm', '--out', 'x'], ['x']],
+    [['-m--json'], ['-m--json'], []],
+    [['-m"--json"'], ['-m"--json"'], []],
+    [['--message=--json'], ['--message=--json'], []],
+    [['-aF', '--help'], ['-aF', '--help'], []],
+    [['-C', '--ci'], ['-C', '--ci'], []],
+    [['-vc', '--explain'], ['-vc', '--explain'], []],
+    [['-qt', '--format', 'json'], ['-qt', '--format', 'json'], ['json']],
+    [['-m', 'msg', '--', '--json', '--out', 'x', '--format=json'], ['-m', 'msg', '--', '--json', '--out', 'x', '--format=json'], []],
+    // -S and -u take an optional value only when attached: `-Sm` is key "m", so the next --json is a Playbook flag.
+    [['-Sm', '--json'], ['-Sm'], ['-Sm', '--json']],
+    [['-uno', '--json', '-m', 'msg'], ['-uno', '-m', 'msg'], ['-uno', '--json']]
+  ])('git gets %j unchanged where it holds a value or a pathspec', async (commitArgs, gitArgs, flagArgs) => {
+    const { toGitCommitArgs, withoutGitOptionValues } = await import('./commit.js');
+    expect(toGitCommitArgs(commitArgs)).toEqual(gitArgs);
+    expect(withoutGitOptionValues(commitArgs)).toEqual(flagArgs);
+  });
+
+  it('passes a short-cluster message that looks like a Playbook flag to git (runner)', async () => {
+    const { runCommit } = await import('./commit.js');
+    spawnSyncMock.mockReset();
+    spawnSyncMock.mockReturnValue({ status: 0 });
+
+    const exitCode = await runCommit('/repo', ['-am', '--json', '--', '--out'], { format: 'text', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(spawnSyncMock).toHaveBeenNthCalledWith(3, 'git', ['commit', '-am', '--json', '--', '--out'], { cwd: '/repo', stdio: 'inherit' });
+  });
+
+  it('reports a child that could not start instead of failing silently', async () => {
+    const { runCommit } = await import('./commit.js');
+    spawnSyncMock.mockReset();
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0 })
+      .mockReturnValueOnce({ status: null, error: Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' }) });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const exitCode = await runCommit('/repo', ['-m', 'test commit'], { format: 'text', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Failure);
+    expect(spawnSyncMock).toHaveBeenCalledTimes(2);
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('could not start git: spawnSync git ENOENT');
+    errorSpy.mockRestore();
+  });
+
   it('registers commit command', () => {
     const command = listRegisteredCommands().find((entry) => entry.name === 'commit');
     expect(command).toBeDefined();

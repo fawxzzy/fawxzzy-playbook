@@ -4,15 +4,19 @@ import { minimatch } from 'minimatch';
 import type { DiagramOptions, StructureModel } from './types.js';
 import { discoverWorkspaces } from './scanWorkspaceDeps.js';
 import { toPosixPath } from '../util/paths.js';
+import { normalizeGlobPattern } from '../util/globs.js';
+import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
 
 const DEFAULT_INCLUDE_DIRS = ['apps', 'packages', 'tools', 'src'];
 const DEFAULT_EXCLUDES = ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/.next/**'];
 
 export const scanRepoStructure = (root: string, options: DiagramOptions = {}): StructureModel => {
   const includeDirs = options.includeDirs ?? DEFAULT_INCLUDE_DIRS;
-  const excludes = options.excludeGlobs ?? DEFAULT_EXCLUDES;
+  const excludes = (options.excludeGlobs ?? DEFAULT_EXCLUDES).map(normalizeGlobPattern);
+  const ignoreRules = parsePlaybookIgnore(root);
   const isExcluded = (value: string): boolean =>
-    excludes.some((glob) => minimatch(value, glob, { dot: true }) || minimatch(`${value}/`, glob, { dot: true }));
+    excludes.some((glob) => minimatch(value, glob, { dot: true }) || minimatch(`${value}/`, glob, { dot: true })) ||
+    isPlaybookIgnored(value, ignoreRules);
 
   const topLevelDirs = includeDirs
     .filter((dir) => fs.existsSync(path.join(root, dir)))

@@ -4,6 +4,9 @@ import * as engineRuntime from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
+
+const INTEROP_VALUE_OPTIONS = ['--action', '--action-input-json', '--capability', '--from-draft', '--from-proposal', '--runtime', '--surface', '--type'];
 
 type InteropOptions = { format: 'text' | 'json'; quiet: boolean; help?: boolean };
 type InteropFollowupType = 'memory-candidate' | 'next-plan-hint' | 'review-cue' | 'docs-story-followup';
@@ -376,7 +379,8 @@ export const runInterop = async (cwd: string, commandArgs: string[], options: In
     return ExitCode.Success;
   }
 
-  const sub = commandArgs[0] ?? 'health';
+  // Skip option values, so `interop --format json health` reads `health`, not `--format`.
+  const sub = firstPositionalArg(commandArgs, INTEROP_VALUE_OPTIONS) ?? 'health';
   const valueFor = (name: string): string | undefined => {
     const index = commandArgs.indexOf(name);
     return index >= 0 ? commandArgs[index + 1] : undefined;

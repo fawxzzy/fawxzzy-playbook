@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+// playbook-node has no workspace dependencies, so it keeps its own copy of core's SUBPROCESS_MAX_BUFFER (64 MiB):
+// Node's 1 MB default killed git with ENOBUFS on a large diff and the catch below read that as "no changes".
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
 export type ProjectContext = {
   repoRoot: string;
   readTextFile(pathFromRoot: string): string | undefined;
@@ -14,7 +18,7 @@ export type ProjectContext = {
 
 const tryGit = (cwd: string, args: string[]): string | undefined => {
   try {
-    const out = execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const out = execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: GIT_MAX_BUFFER }).trim();
     return out || undefined;
   } catch {
     return undefined;
@@ -65,8 +69,9 @@ export const createNodeContext = (options?: { cwd?: string }): ProjectContext =>
     },
     getChangedFiles: (baseSha: string) => {
       try {
-        const output = execFileSync('git', ['diff', '--name-only', `${baseSha}..HEAD`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-        return output.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => line.replace(/\\/g, '/'));
+        // -z: git would otherwise quote non-ASCII paths ("src/caf\303\251.ts"); NUL splitting keeps spaces intact.
+        const output = execFileSync('git', ['diff', '--name-only', '-z', `${baseSha}..HEAD`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: GIT_MAX_BUFFER });
+        return output.split('\0').filter(Boolean);
       } catch {
         return [];
       }

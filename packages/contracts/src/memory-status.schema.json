@@ -45,11 +45,13 @@
     "candidates": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "present", "total", "byKind", "bySource"],
+      "required": ["path", "present", "total", "open", "promoted", "byKind", "bySource"],
       "properties": {
         "path": { "const": ".playbook/memory/candidates.json" },
         "present": { "type": "boolean" },
         "total": { "$ref": "#/$defs/count" },
+        "open": { "$ref": "#/$defs/count" },
+        "promoted": { "$ref": "#/$defs/count" },
         "byKind": { "$ref": "#/$defs/countMap" },
         "bySource": { "$ref": "#/$defs/countMap" }
       }

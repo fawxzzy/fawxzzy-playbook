@@ -7,6 +7,7 @@ import { ExitCode } from '../lib/cliContract.js';
 import { writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
 import { loadVerifyRules } from '../lib/loadVerifyRules.js';
 import { warn } from '../lib/output.js';
+import { SUBPROCESS_MAX_BUFFER } from '../lib/processRunner.js';
 import {
   buildPlanRemediation,
   deriveVerifyFailureFacts,
@@ -1205,7 +1206,7 @@ export const runApply = async (cwd: string, options: ApplyOptions, refusalWindow
       }
 
       try {
-        execSync(executionTask.command, { cwd, stdio: 'pipe' });
+        execSync(executionTask.command, { cwd, stdio: 'pipe', maxBuffer: SUBPROCESS_MAX_BUFFER });
         outcomes.push({
           taskId: executionTask.id,
           maintenanceId: executionTask.maintenanceId,

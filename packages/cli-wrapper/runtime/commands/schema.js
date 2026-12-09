@@ -1,6 +1,6 @@
 import { CLI_SCHEMA_COMMANDS, getCliSchema, getCliSchemas, isCliSchemaCommand } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-const firstPositionalArg = (args) => args.find((arg) => !arg.startsWith('-'));
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 const printUsage = () => {
     console.error('Usage: playbook schema [rules|explain|index|graph|verify|plan|context|ai-context|ai-contract|ai-propose|doctor|analyze-pr|query|knowledge|docs|contracts|ignore|learn|test-triage|test-fix-plan|test-autofix|remediation-status] [--json]');
 };
@@ -14,46 +14,6 @@ const renderTextSummary = (command) => {
     console.log(`Commands: ${CLI_SCHEMA_COMMANDS.join(', ')}`);
 };
 const asRecord = (value) => value;
-const withQueryAdditiveMemoryFields = (schema) => {
-    const oneOf = schema.oneOf;
-    if (!Array.isArray(oneOf))
-        return;
-    oneOf.push({
-        type: 'object',
-        additionalProperties: false,
-        required: ['command', 'field', 'result', 'memoryKnowledge'],
-        properties: {
-            command: { const: 'query' },
-            field: { type: 'string' },
-            result: {},
-            memorySummary: { type: 'string' },
-            memorySources: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
-            knowledgeHits: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
-            doctrineHits: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
-            recentRelevantEvents: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } },
-            memoryKnowledge: {
-                type: 'array',
-                items: {
-                    type: 'object',
-                    additionalProperties: false,
-                    required: ['source', 'candidateId', 'kind', 'title', 'summary', 'module', 'ruleId', 'failureShape', 'provenance'],
-                    properties: {
-                        source: { enum: ['promoted', 'candidate'] },
-                        knowledgeId: { type: 'string' },
-                        candidateId: { type: 'string' },
-                        kind: { type: 'string' },
-                        title: { type: 'string' },
-                        summary: { type: 'string' },
-                        module: { type: 'string' },
-                        ruleId: { type: 'string' },
-                        failureShape: { type: 'string' },
-                        provenance: { type: 'array', items: { type: 'object', minProperties: 1, additionalProperties: true } }
-                    }
-                }
-            }
-        }
-    });
-};
 const withExplainMemoryKnowledgeFields = (schema) => {
     const oneOf = schema.oneOf;
     if (!Array.isArray(oneOf))
@@ -204,8 +164,6 @@ const withContractsSchemaRegistry = (schema) => {
 const applySchemaAdditions = (target, payload) => {
     const cloned = JSON.parse(JSON.stringify(payload));
     if (target) {
-        if (target === 'query')
-            withQueryAdditiveMemoryFields(cloned);
         if (target === 'explain')
             withExplainMemoryKnowledgeFields(cloned);
         if (target === 'plan')
@@ -217,7 +175,6 @@ const applySchemaAdditions = (target, payload) => {
         return cloned;
     }
     const all = cloned;
-    withQueryAdditiveMemoryFields(asRecord(all.query));
     withExplainMemoryKnowledgeFields(asRecord(all.explain));
     withPlanAdvisoryFields(asRecord(all.plan));
     withAnalyzePrAdditions(asRecord(all['analyze-pr']));

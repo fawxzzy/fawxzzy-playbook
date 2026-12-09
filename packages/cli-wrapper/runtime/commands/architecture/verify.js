@@ -3,11 +3,12 @@ import { validateArtifacts } from '@zachariahredfield/playbook-engine';
 import { commandMetadata } from '../../lib/commandMetadata.js';
 import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 const printArchitectureHelp = () => {
     console.log(`Usage: playbook architecture verify [--json]`);
 };
 export const runArchitecture = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printArchitectureHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;

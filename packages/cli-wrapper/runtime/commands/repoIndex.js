@@ -39,11 +39,13 @@ const writeRepositoryIndex = (cwd) => {
     writeModuleDigestsArtifact(cwd, compactModuleDigests);
     generateCompactionCandidateArtifact({ repoRoot: cwd, index, graph });
     const architectureRegistryPath = path.join(cwd, ARCHITECTURE_REGISTRY_RELATIVE_PATH);
-    if (fs.existsSync(architectureRegistryPath)) {
+    const systemMapWritten = fs.existsSync(architectureRegistryPath);
+    if (systemMapWritten) {
         writeSystemMapArtifact(cwd);
     }
     return {
         indexPath,
+        systemMapWritten,
         result: {
             command: 'index',
             ok: true,
@@ -59,7 +61,7 @@ const writeRepositoryIndex = (cwd) => {
     };
 };
 export const runIndex = async (cwd, options) => {
-    const { result } = writeRepositoryIndex(cwd);
+    const { result, systemMapWritten } = writeRepositoryIndex(cwd);
     if (options.format === 'json') {
         emitJsonOutput({ cwd, command: 'index', payload: result, outFile: options.outFile });
         return ExitCode.Success;
@@ -70,7 +72,7 @@ export const runIndex = async (cwd, options) => {
         console.log(`Index file: ${result.indexFile}`);
         console.log(`Graph file: ${result.graphFile}`);
         console.log(`Module digests: ${result.moduleDigestFile}`);
-        console.log(`System map file: ${result.systemMapFile}`);
+        console.log(`System map file: ${systemMapWritten ? result.systemMapFile : `not written (needs ${ARCHITECTURE_REGISTRY_RELATIVE_PATH})`}`);
         console.log(`Context digests: ${result.contextDir}`);
         console.log(`Framework: ${result.framework}`);
         console.log(`Architecture: ${result.architecture}`);

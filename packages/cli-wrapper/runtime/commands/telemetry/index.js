@@ -5,6 +5,7 @@ import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
 import { emitCommandFailure, hasHelpFlag, printCommandHelp } from '../../lib/commandSurface.js';
 import { createCommandQualityTracker } from '../../lib/commandQuality.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 const OUTCOME_TELEMETRY_PATH = ['.playbook', 'outcome-telemetry.json'];
 const PROCESS_TELEMETRY_PATH = ['.playbook', 'process-telemetry.json'];
 const TASK_EXECUTION_PROFILE_PATH = ['.playbook', 'task-execution-profile.json'];
@@ -187,7 +188,7 @@ const renderTextCommandQualitySummary = (artifact) => {
 };
 export const runTelemetry = async (cwd, args, options) => {
     const tracker = createCommandQualityTracker(cwd, 'telemetry');
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (options.help || !subcommand || hasHelpFlag(args)) {
         printCommandHelp({
             usage: 'playbook telemetry <subcommand> [options]',

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { toPosixPath } from '../util/paths.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 // Path lists are read NUL-separated (-z): without it git quotes non-ASCII paths ("src/caf\303\251.ts") under the
 // default core.quotepath, and those quoted names miss every glob a verify rule checks.
@@ -7,7 +8,8 @@ const runGitPaths = (repoRoot: string, [subcommand, ...args]: [string, ...string
   const output = execFileSync('git', [subcommand, '-z', ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 
   return output
@@ -37,7 +39,8 @@ export const getChangedFileStatuses = (repoRoot: string, baseSha: string, headRe
   const output = execFileSync('git', ['diff', '--name-status', '-z', '-M', `${baseSha}..${headRef}`], {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 
   const tokens = output.split('\0');

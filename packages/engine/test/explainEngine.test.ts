@@ -424,10 +424,8 @@ describe('explainTarget', () => {
     });
     expect(result.memoryKnowledge?.promoted[0]?.provenance[0]?.event?.eventInstanceId).toBe('evt-001');
 
-    expect(result.memoryKnowledge?.candidates).toHaveLength(1);
-    expect(result.memoryKnowledge?.candidates[0]).toMatchObject({
-      candidateId: 'cand-workouts-stable'
-    });
+    // cand-workouts-stable was promoted as k-workouts-active: it appears only under promoted knowledge, never again as a candidate.
+    expect(result.memoryKnowledge?.candidates).toEqual([]);
   });
 
   it('returns deterministic memory ordering for the same repo and memory state', () => {

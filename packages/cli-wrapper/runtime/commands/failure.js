@@ -4,6 +4,7 @@ import * as engineRuntime from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 const DEFAULT_ARTIFACT = '.playbook/failure-taxonomy.json';
 const engine = engineRuntime;
 const SCAFFOLD_ARTIFACT = '.playbook/failure-scaffolds.json';
@@ -43,7 +44,7 @@ const printHelp = () => {
     });
 };
 export const runFailure = async (cwd, args, options) => {
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (options.help || !subcommand) {
         printHelp();
         return options.help ? ExitCode.Success : ExitCode.Failure;

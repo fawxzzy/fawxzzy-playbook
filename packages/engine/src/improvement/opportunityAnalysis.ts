@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isPlaybookIgnored, parsePlaybookIgnore, type PlaybookIgnoreRule } from '../indexer/playbookIgnore.js';
 
 export const OPPORTUNITY_ANALYSIS_SCHEMA_VERSION = '1.0' as const;
 export const OPPORTUNITY_ANALYSIS_RELATIVE_PATH = '.playbook/next-best-improvement.json' as const;
@@ -66,16 +67,17 @@ const shouldScanFile = (relativePath: string): boolean => {
   return !relativePath.split(path.sep).some((segment) => IGNORE_SEGMENTS.has(segment));
 };
 
-const walk = (root: string, current: string, results: string[]): void => {
+const walk = (root: string, current: string, results: string[], ignoreRules: PlaybookIgnoreRule[]): void => {
   if (!fs.existsSync(current)) return;
   for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
     if (IGNORE_SEGMENTS.has(entry.name)) continue;
     const full = path.join(current, entry.name);
+    const relativePath = path.relative(root, full);
+    if (isPlaybookIgnored(relativePath, ignoreRules)) continue;
     if (entry.isDirectory()) {
-      walk(root, full, results);
+      walk(root, full, results, ignoreRules);
       continue;
     }
-    const relativePath = path.relative(root, full);
     if (shouldScanFile(relativePath)) {
       results.push(full);
     }
@@ -84,8 +86,9 @@ const walk = (root: string, current: string, results: string[]): void => {
 
 const loadSourceFiles = (repoRoot: string): ScannedFile[] => {
   const files: string[] = [];
+  const ignoreRules = parsePlaybookIgnore(repoRoot);
   for (const root of SOURCE_ROOTS) {
-    walk(repoRoot, path.join(repoRoot, root), files);
+    walk(repoRoot, path.join(repoRoot, root), files, ignoreRules);
   }
   return files
     .sort((a, b) => a.localeCompare(b))

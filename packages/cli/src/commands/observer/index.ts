@@ -1625,14 +1625,61 @@ const writeJsonResponse = (
   response.end(`${JSON.stringify(payload, null, 2)}\n`);
 };
 
+// Request bodies are small JSON objects; anything larger is refused instead of buffered without limit.
+export const OBSERVER_MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+
+class RequestBodyTooLargeError extends Error {}
+
 const readRequestBody = async (
   request: http.IncomingMessage,
 ): Promise<string> => {
   const chunks: Buffer[] = [];
+  let size = 0;
+  // Past the limit the rest is read and dropped, not kept: leaving the loop early destroys the socket
+  // before the 413 response can be written.
   for await (const chunk of request) {
-    chunks.push(Buffer.from(chunk));
+    const buffer = Buffer.from(chunk);
+    size += buffer.length;
+    if (size <= OBSERVER_MAX_REQUEST_BODY_BYTES) {
+      chunks.push(buffer);
+    }
+  }
+  if (size > OBSERVER_MAX_REQUEST_BODY_BYTES) {
+    throw new RequestBodyTooLargeError("request-body-too-large");
   }
   return Buffer.concat(chunks).toString("utf8");
+};
+
+const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+const hostnameOf = (hostHeader: string): string => {
+  const bracketEnd = hostHeader.startsWith("[") ? hostHeader.indexOf("]") : -1;
+  if (bracketEnd >= 0) return hostHeader.slice(0, bracketEnd + 1).toLowerCase();
+  const colon = hostHeader.indexOf(":");
+  return (colon >= 0 ? hostHeader.slice(0, colon) : hostHeader).toLowerCase();
+};
+
+// The server binds to a local host only, but a page on another site can still reach it from the user's
+// browser: through DNS rebinding (a foreign Host header) or a simple cross-origin POST that needs no
+// preflight. Requests with a non-local Host are refused, and a mutating request that carries an Origin
+// must come from the dashboard's own origin. Requests without an Origin (CLI, curl) are allowed.
+const rejectedRequestReason = (
+  request: http.IncomingMessage,
+): { error: string } | null => {
+  const hostHeader = request.headers.host;
+  if (hostHeader !== undefined && !LOCAL_HOSTNAMES.has(hostnameOf(hostHeader))) {
+    return { error: "non-local-host-rejected" };
+  }
+  const origin = request.headers.origin;
+  if (
+    request.method !== "GET" &&
+    request.method !== "HEAD" &&
+    origin !== undefined &&
+    (hostHeader === undefined || origin.toLowerCase() !== `http://${hostHeader.toLowerCase()}`)
+  ) {
+    return { error: "cross-origin-request-rejected" };
+  }
+  return null;
 };
 
 const observerDashboardHtml = (): string => `<!doctype html>
@@ -2424,6 +2471,17 @@ export const createObserverServer = (
 ): http.Server =>
   http.createServer(async (request, response) => {
     const parsedUrl = new URL(request.url ?? "/", "http://localhost");
+    const rejection = rejectedRequestReason(request);
+    if (rejection) {
+      writeJsonResponse(response, 403, {
+        schemaVersion: "1.0",
+        kind: "observer-server-error",
+        error: rejection.error,
+        localOnly: true,
+      });
+      return;
+    }
+
     if (
       request.method === "GET" &&
       (parsedUrl.pathname === "/" || parsedUrl.pathname === "/ui")
@@ -2475,7 +2533,7 @@ export const createObserverServer = (
           registry: result.registry,
         });
       } catch (error) {
-        writeJsonResponse(response, 400, {
+        writeJsonResponse(response, error instanceof RequestBodyTooLargeError ? 413 : 400, {
           schemaVersion: "1.0",
           kind: "observer-server-error",
           error: error instanceof Error ? error.message : String(error),

@@ -111,7 +111,11 @@ const requiredFields = [
 
 const liveCommandNames = getLiveCommandNames();
 const featureIds = new Set();
-for (const [index, feature] of (roadmap.features ?? []).entries()) {
+for (const [index, feature] of (Array.isArray(roadmap.features) ? roadmap.features : []).entries()) {
+  if (!feature || typeof feature !== 'object' || Array.isArray(feature)) {
+    fail(`features[${index}] must be an object`);
+    continue;
+  }
   for (const field of requiredFields) {
     if (!(field in feature)) {
       fail(`features[${index}] missing required field: ${field}`);
@@ -127,11 +131,14 @@ for (const [index, feature] of (roadmap.features ?? []).entries()) {
   }
   featureIds.add(feature.feature_id);
 
-  for (const listField of ['commands', 'contracts', 'tests', 'docs', 'dependencies', 'package_ownership', 'verification_commands']) {
-    if (!Array.isArray(feature[listField])) {
-      fail(`features[${index}].${listField} must be an array`);
-    }
+  const nonArrayListFields = ['commands', 'contracts', 'tests', 'docs', 'dependencies', 'package_ownership', 'verification_commands'].filter(
+    (listField) => !Array.isArray(feature[listField])
+  );
+  for (const listField of nonArrayListFields) {
+    fail(`features[${index}].${listField} must be an array`);
   }
+  // The checks below iterate these lists; the error is already reported.
+  if (nonArrayListFields.length > 0) continue;
 
   for (const commandName of feature.commands) {
     if (typeof commandName !== 'string' || !commandName.trim()) {

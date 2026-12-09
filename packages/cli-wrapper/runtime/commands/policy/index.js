@@ -5,6 +5,7 @@ import { ExitCode } from '../../lib/cliContract.js';
 import { emitCommandFailure, printCommandHelp } from '../../lib/commandSurface.js';
 import { createCommandQualityTracker } from '../../lib/commandQuality.js';
 import { warn } from '../../lib/output.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 const printPolicyHelp = () => {
     printCommandHelp({
         usage: 'playbook policy evaluate [options]',
@@ -94,7 +95,7 @@ export const runPolicy = async (cwd, args, options) => {
         tracker.finish({ inputsSummary: 'help=true', successStatus: 'success' });
         return ExitCode.Success;
     }
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     if (subcommand !== 'evaluate') {
         const exitCode = emitCommandFailure('policy', options, {
             summary: 'Policy command failed: unsupported subcommand.',

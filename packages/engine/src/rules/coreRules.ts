@@ -66,6 +66,6 @@ export const getCoreRules = (config: PlaybookConfig): Rule[] => [
   {
     id: 'release.version-governance',
     description: 'Fail closed when release-relevant changes ship without coordinated version governance updates.',
-    check: ({ repoRoot, baseRef, baseSha }) => ({ failures: verifyReleaseVersionGovernance(repoRoot, { baseRef, baseSha }) })
+    check: ({ repoRoot, baseRef, baseSha }) => verifyReleaseVersionGovernance(repoRoot, { baseRef, baseSha })
   }
 ];

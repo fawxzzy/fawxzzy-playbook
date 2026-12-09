@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { analyzeRepo } from '../analyze/index.js';
 import { loadConfig } from '../config/load.js';
 import { verifyRepo } from '../verify/index.js';
 import { getDefaultPlaybookIgnoreSuggestions } from '../indexer/playbookIgnore.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 type RepoIndexPayload = {
   framework?: string;
@@ -399,10 +400,19 @@ const parseRepoIndex = (repoRoot: string): { payload: RepoIndexPayload | null; e
   return { payload, exists: true, outdated };
 };
 
-const runGitLines = (repoRoot: string, args: string[]): string[] => {
+// Path lists use -z: without it git quotes non-ASCII paths ("caf\303\251.json"), and NUL splitting keeps spaces intact.
+const runGitPaths = (repoRoot: string, args: string[]): string[] => {
   try {
-    const output = execSync(`git ${args.join(' ')}`, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return output.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+    const output = execFileSync('git', args, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: SUBPROCESS_MAX_BUFFER
+    });
+    return output
+      .split('\0')
+      .map((entry) => entry.replace(/^[\r\n]+/, ''))
+      .filter((entry) => entry.length > 0);
   } catch {
     return [];
   }
@@ -438,7 +448,7 @@ const isGeneratedArtifact = (relativePath: string): boolean => {
 };
 
 const collectArtifactHygiene = (repoRoot: string): ArtifactHygieneReport => {
-  const trackedFiles = runGitLines(repoRoot, ['ls-files']);
+  const trackedFiles = runGitPaths(repoRoot, ['ls-files', '-z']);
   const findings: ArtifactHygieneFinding[] = [];
 
   for (const file of trackedFiles) {
@@ -467,7 +477,7 @@ const collectArtifactHygiene = (repoRoot: string): ArtifactHygieneReport => {
     }
   }
 
-  const generatedCommitLines = runGitLines(repoRoot, ['log', '--name-only', '--pretty=format:', '--', '.playbook', 'dist', 'build', 'coverage']);
+  const generatedCommitLines = runGitPaths(repoRoot, ['log', '-z', '--name-only', '--pretty=format:', '--', '.playbook', 'dist', 'build', 'coverage']);
   const changeFrequency = generatedCommitLines.reduce<Map<string, number>>((acc, file) => {
     if (file.length === 0 || !isGeneratedArtifact(file)) {
       return acc;

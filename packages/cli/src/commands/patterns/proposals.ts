@@ -1,6 +1,7 @@
 import { generatePatternProposalArtifact, promotePatternProposalToMemory, promotePatternProposalToStory, writePatternProposalArtifact } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type PatternsOptions = {
   format: 'text' | 'json';
@@ -14,7 +15,8 @@ const readOptionValue = (args: string[], flag: string): string | undefined => {
 };
 
 export const runPatternsProposals = (cwd: string, commandArgs: string[], options: PatternsOptions): number => {
-  const subcommand = commandArgs[0];
+  // The subcommand is the first positional, past option values (`proposals --format json promote ...`).
+  const subcommand = firstPositionalArg(commandArgs, ['--proposal', '--target', '--repo']);
 
   if (subcommand === 'promote') {
     const proposalId = readOptionValue(commandArgs, '--proposal');

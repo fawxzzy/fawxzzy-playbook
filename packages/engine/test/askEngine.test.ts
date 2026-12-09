@@ -510,6 +510,38 @@ describe('answerRepositoryQuestion', () => {
     expect(memoryKnowledge?.[0]?.provenance?.[0]?.event).toBeTruthy();
   });
 
+  it('never lists a promoted candidate as a candidate: not when the promoted entry is off-topic, not when it is linked by sourceCandidateIds', () => {
+    const makeRepo = (name: string): string => {
+      const repo = createRepo(name);
+      writeRepoIndex(repo, {
+        schemaVersion: '1.0',
+        framework: 'node',
+        language: 'typescript',
+        architecture: 'modular-monolith',
+        modules: ['users', 'workouts'],
+        database: 'postgres',
+        rules: []
+      });
+      writeMemoryFixtures(repo);
+      return repo;
+    };
+    const candidateIdsOf = (repo: string, question: string): string[] =>
+      ((answerRepositoryQuestion(repo, question, { withMemory: true }).context as { memoryKnowledge?: Array<{ source: string; candidateId: string }> }).memoryKnowledge ?? [])
+        .filter((hit) => hit.source === 'candidate')
+        .map((hit) => hit.candidateId);
+
+    // The promoted entry does not match "coverage drift", but the candidate it was promoted from does.
+    expect(candidateIdsOf(makeRepo('playbook-ask-engine-promoted-off-topic'), 'coverage drift')).toEqual([]);
+
+    // Promoted under another candidateId, with this candidate merged in through sourceCandidateIds.
+    const merged = makeRepo('playbook-ask-engine-promoted-merged');
+    const patternsPath = path.join(merged, '.playbook', 'memory', 'knowledge', 'patterns.json');
+    const patterns = JSON.parse(fs.readFileSync(patternsPath, 'utf8')) as { entries: Array<{ candidateId: string; sourceCandidateIds: string[] }> };
+    patterns.entries[0] = { ...patterns.entries[0]!, candidateId: 'cand-workouts-other', sourceCandidateIds: ['cand-workouts-other', 'cand-workouts-stable'] };
+    fs.writeFileSync(patternsPath, JSON.stringify(patterns));
+    expect(candidateIdsOf(merged, 'what do we know about workouts PB001 missing-tests patterns?')).toEqual([]);
+  });
+
   it('hydrates promoted memory for repo-context through the single withMemory option', () => {
     const repo = createRepo('playbook-ask-engine-with-memory-repo');
     writeRepoIndex(repo, {

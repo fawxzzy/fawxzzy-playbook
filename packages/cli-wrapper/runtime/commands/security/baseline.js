@@ -1,5 +1,6 @@
 import { readSecurityBaselineArtifact, showSecurityBaselineForPackage, summarizeSecurityBaseline } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg, positionalArgs } from '../../lib/positionalArgs.js';
 const printHelp = () => {
     console.log(`Usage: playbook security baseline [show <package>|summary] [--json]
 
@@ -39,7 +40,7 @@ export const runSecurityBaseline = async (cwd, args, options) => {
         printHelp();
         return ExitCode.Success;
     }
-    const subcommand = args.find((arg) => !arg.startsWith('-'));
+    const subcommand = firstPositionalArg(args);
     try {
         if (!subcommand) {
             const payload = readSecurityBaselineArtifact(cwd);
@@ -62,7 +63,8 @@ export const runSecurityBaseline = async (cwd, args, options) => {
             return ExitCode.Success;
         }
         if (subcommand === 'show') {
-            const packageName = args.find((arg, index) => index > args.indexOf('show') && !arg.startsWith('-'));
+            // The positional after `show`, skipping option values (`show --format json <package>`).
+            const packageName = positionalArgs(args)[1];
             if (!packageName) {
                 throw new Error('playbook security baseline show: missing <package> argument.');
             }

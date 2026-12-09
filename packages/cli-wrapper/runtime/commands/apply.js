@@ -7,6 +7,7 @@ import { ExitCode } from '../lib/cliContract.js';
 import { writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
 import { loadVerifyRules } from '../lib/loadVerifyRules.js';
 import { warn } from '../lib/output.js';
+import { SUBPROCESS_MAX_BUFFER } from '../lib/processRunner.js';
 import { buildPlanRemediation, deriveVerifyFailureFacts, parsePlanRemediation, remediationToApplyPrecondition } from '../lib/remediationContract.js';
 const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 const UTF16LE_BOM = Buffer.from([0xff, 0xfe]);
@@ -875,7 +876,7 @@ export const runApply = async (cwd, options, refusalWindow) => {
                 throw new Error(`Missing maintenance execution mapping for task ${selectedTask.id}.`);
             }
             try {
-                execSync(executionTask.command, { cwd, stdio: 'pipe' });
+                execSync(executionTask.command, { cwd, stdio: 'pipe', maxBuffer: SUBPROCESS_MAX_BUFFER });
                 outcomes.push({
                     taskId: executionTask.id,
                     maintenanceId: executionTask.maintenanceId,

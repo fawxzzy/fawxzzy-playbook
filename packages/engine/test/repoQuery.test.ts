@@ -291,6 +291,32 @@ describe('queryRepositoryIndex', () => {
     expect(promoted?.provenance[0]?.event?.eventInstanceId).toBe('evt-workouts');
   });
 
+  it('does not list a candidate merged into a promoted entry through sourceCandidateIds', () => {
+    const repo = createRepo('playbook-repo-query-with-memory-merged-candidate');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: [{ name: 'auth', dependencies: [] }, { name: 'workouts', dependencies: ['auth'] }],
+      dependencies: [],
+      workspace: [],
+      tests: [],
+      configs: [],
+      database: 'none',
+      rules: []
+    });
+    writeMemoryFixtures(repo);
+    const patternsPath = path.join(repo, '.playbook', 'memory', 'knowledge', 'patterns.json');
+    const patterns = JSON.parse(fs.readFileSync(patternsPath, 'utf8')) as { entries: Array<{ sourceCandidateIds: string[] }> };
+    patterns.entries[0]!.sourceCandidateIds.push('candidate-auth-knowledge');
+    fs.writeFileSync(patternsPath, JSON.stringify(patterns));
+
+    const result = queryRepositoryIndex(repo, 'modules', { withMemory: true });
+
+    expect(result.memoryKnowledge?.filter((entry) => entry.source === 'candidate').map((entry) => entry.candidateId)).toEqual([]);
+  });
+
   describe('governed doctrine layer under withMemory', () => {
     const writeDoctrine = (repo: string, records: Array<Record<string, unknown>>, schemaVersion = 'atlas-engineering-doctrine-registry.v1'): void => {
       const file = path.join(repo, 'docs', 'doctrine', 'atlas-engineering-doctrine-registry.v1.json');

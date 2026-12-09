@@ -1,6 +1,7 @@
 import { buildChangeScopeBundleFromAiProposal, generateAiProposal, writeChangeScopeArtifact, type GenerateAiProposalOptions } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type AiOptions = {
   format: 'text' | 'json';
@@ -24,7 +25,7 @@ Options (ai propose):
   --help                      Show help`);
 };
 
-const parseSubcommand = (args: string[]): string | null => args.find((arg) => !arg.startsWith('-')) ?? null;
+const parseSubcommand = (args: string[]): string | null => firstPositionalArg(args) ?? null;
 
 const parseOptionValues = (args: string[], optionName: string): string[] => {
   const values: string[] = [];

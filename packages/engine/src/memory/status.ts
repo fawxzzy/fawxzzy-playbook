@@ -5,7 +5,7 @@ import { readNoteLessonReplaySource } from '../replay/sourceNoteLessons.js';
 import { REPOSITORY_EVENTS_RELATIVE_DIR } from '../replay/sourceRepositoryEvents.js';
 import { readTemporalReplaySource } from '../replay/sourceTemporal.js';
 import { compareText } from '../replay/text.js';
-import { lookupPromotedMemoryKnowledge } from './inspection.js';
+import { lookupPromotedMemoryKnowledge, readPromotedCandidateIds } from './inspection.js';
 
 export type MemoryStatus = {
   schemaVersion: '1.0';
@@ -16,7 +16,8 @@ export type MemoryStatus = {
     temporal: number;
   };
   noteLessons: { files: number; lessons: number; ignored: number };
-  candidates: { path: string; present: boolean; total: number; byKind: Record<string, number>; bySource: Record<string, number> };
+  /** total = every queued candidate; open = not yet promoted; promoted = already promoted (by candidateId or sourceCandidateIds). */
+  candidates: { path: string; present: boolean; total: number; open: number; promoted: number; byKind: Record<string, number>; bySource: Record<string, number> };
   knowledge: { total: number; byKind: Record<string, number>; byStatus: Record<string, number> };
   lastReplay: { path: string; at: string | null };
 };
@@ -47,15 +48,20 @@ const readRepositoryEventCounts = (projectRoot: string): MemoryStatus['events'][
 
 const readCandidateCounts = (projectRoot: string): MemoryStatus['candidates'] => {
   const filePath = path.join(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH);
-  const empty = { path: MEMORY_CANDIDATES_RELATIVE_PATH, present: false, total: 0, byKind: {}, bySource: {} };
+  const empty = { path: MEMORY_CANDIDATES_RELATIVE_PATH, present: false, total: 0, open: 0, promoted: 0, byKind: {}, bySource: {} };
   if (!fs.existsSync(filePath)) return empty;
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { candidates?: Array<{ kind?: unknown; source?: unknown }> };
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { candidates?: Array<{ candidateId?: unknown; kind?: unknown; source?: unknown }> };
     const candidates = Array.isArray(parsed.candidates) ? parsed.candidates : [];
+    // The queue keeps promoted candidates; only the ones no human has decided are still open.
+    const promotedIds = readPromotedCandidateIds(projectRoot);
+    const promoted = candidates.filter((candidate) => typeof candidate?.candidateId === 'string' && promotedIds.has(candidate.candidateId)).length;
     return {
       path: MEMORY_CANDIDATES_RELATIVE_PATH,
       present: true,
       total: candidates.length,
+      open: candidates.length - promoted,
+      promoted,
       byKind: countBy(candidates.map((candidate) => (typeof candidate.kind === 'string' ? candidate.kind : 'unknown'))),
       bySource: countBy(candidates.map((candidate) => (typeof candidate.source === 'string' ? candidate.source : 'unknown')))
     };
