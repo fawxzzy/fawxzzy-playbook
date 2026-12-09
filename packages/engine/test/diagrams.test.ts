@@ -126,6 +126,19 @@ describe('diagram generation', () => {
     expect(deps.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
   });
 
+  it('skips .playbookignore paths in the import fallback scan', () => {
+    const repo = createRepo('playbook-diagram-imports-ignore');
+    fs.mkdirSync(path.join(repo, 'packages/a/src/generated'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'packages/a/src/generated/client.ts'), "import { b } from 'b';\n");
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'packages/a/src/generated/\n');
+    const workspaces = [
+      { name: 'a', path: 'packages/a' },
+      { name: 'b', path: 'packages/b' }
+    ];
+
+    expect(scanImportsForInternalDeps(repo, workspaces, { excludeGlobs: [] })).toEqual([]);
+  });
+
   it('normalises exclude globs in the import fallback scan', () => {
     const repo = createRepo('playbook-diagram-imports');
     fs.mkdirSync(path.join(repo, 'packages/a/src/generated'), { recursive: true });

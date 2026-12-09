@@ -3,26 +3,29 @@ import path from 'node:path';
 import { minimatch } from 'minimatch';
 import type { DiagramOptions, WorkspaceNode } from './types.js';
 import { normalizeGlobPattern } from '../util/globs.js';
+import { isPlaybookIgnored, parsePlaybookIgnore, type PlaybookIgnoreRule } from '../indexer/playbookIgnore.js';
 
 const DEFAULT_EXCLUDES = ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/.next/**'];
 const IMPORT_RE = /from\s+['\"]([^'\"]+)['\"]|import\(['\"]([^'\"]+)['\"]\)/g;
 
-const listFiles = (root: string, dir: string, excludes: string[]): string[] => {
+const listFiles = (root: string, dir: string, excludes: string[], ignoreRules: PlaybookIgnoreRule[]): string[] => {
   const abs = path.join(root, dir);
   if (!fs.existsSync(abs)) return [];
   const results: string[] = [];
   const stack = [abs];
+  const isSkipped = (relative: string): boolean =>
+    excludes.some((glob) => minimatch(relative, glob, { dot: true })) || isPlaybookIgnored(relative, ignoreRules);
   while (stack.length > 0) {
     const current = stack.pop();
     if (!current) continue;
     const relCurrent = path.relative(root, current).split(path.sep).join('/');
-    if (relCurrent && excludes.some((glob) => minimatch(relCurrent, glob, { dot: true }))) continue;
+    if (relCurrent && isSkipped(relCurrent)) continue;
 
     const entries = fs.readdirSync(current, { withFileTypes: true });
     for (const entry of entries) {
       const child = path.join(current, entry.name);
       const relChild = path.relative(root, child).split(path.sep).join('/');
-      if (excludes.some((glob) => minimatch(relChild, glob, { dot: true }))) continue;
+      if (isSkipped(relChild)) continue;
       if (entry.isDirectory()) stack.push(child);
       if (entry.isFile() && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) results.push(relChild);
     }
@@ -37,10 +40,11 @@ export const scanImportsForInternalDeps = (
   options: DiagramOptions = {}
 ): Array<{ from: string; to: string }> => {
   const excludes = (options.excludeGlobs ?? DEFAULT_EXCLUDES).map(normalizeGlobPattern);
+  const ignoreRules = parsePlaybookIgnore(root);
   const edges = new Set<string>();
 
   for (const workspace of workspaces) {
-    const files = listFiles(root, workspace.path, excludes);
+    const files = listFiles(root, workspace.path, excludes, ignoreRules);
     for (const file of files) {
       const content = fs.readFileSync(path.join(root, file), 'utf8');
       const matches = Array.from(content.matchAll(IMPORT_RE));
