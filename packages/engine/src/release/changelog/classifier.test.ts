@@ -129,6 +129,15 @@ describe('classifyChangelogChange', () => {
     expect(classified.reasons).toContain('matched file path pattern "packages/engine/src/**"');
   });
 
+  it.each(['.\\misc\\**', './misc/**', '/misc/**'])('matches a configured path rule written as %s', (pattern) => {
+    const classified = classifyChangelogChange(
+      createRawChange({ title: 'touch state', files: [{ path: 'misc/notes.txt' }] }),
+      { pathRules: [{ pattern, category: 'docs', confidence: 0.6 }] }
+    );
+
+    expect(classified.category).toBe('docs');
+  });
+
   it('falls back to unknown when nothing matches', () => {
     const classified = classifyChangelogChange(
       createRawChange({
