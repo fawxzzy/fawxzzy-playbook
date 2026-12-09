@@ -134,7 +134,7 @@ Do not hand-edit entries inside the managed markers.
 | `promote` | Promote reviewed repo-local stories and reusable pattern candidates into canonical artifacts | canonical | remediation | primary | Later | Current (implemented) | `pnpm playbook promote story repo/<repo-id>/story-candidates/<candidate-id> --json` |
 | `story` | Manage the canonical repo-local story backlog state | canonical | remediation | primary | Later | Current (implemented) | `pnpm playbook story list --json` |
 | `learn` | Draft deterministic knowledge candidates from local diff and repository intelligence | utility | utility | secondary | Later | Current (implemented) | `pnpm playbook learn draft --json --out .playbook/knowledge/candidates.json` |
-| `memory` | Inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion | utility | utility | secondary | Later | Current (implemented) | `pnpm playbook memory events --json` |
+| `memory` | Replay, inspect, review, and curate repository memory artifacts with explicit human-reviewed doctrine promotion | utility | utility | secondary | Later | Current (implemented) | `pnpm playbook memory events --json` |
 | `improve` | Generate deterministic improvement candidates from memory events and learning-state signals | utility | utility | secondary | Later | Current (implemented) | `pnpm playbook improve --json` |
 | `knowledge` | Inspect knowledge artifacts and admit Atlas-owned review candidates without promotion | canonical | repo-intelligence | secondary | Later | Current (implemented) | `pnpm playbook knowledge list --json` |
 | `security` | Inspect deterministic security baseline findings and summary | canonical | governance | secondary | Later | Current (implemented) | `pnpm playbook security baseline summary --json` |
@@ -454,6 +454,7 @@ Doctrine summary anchors:
 `pnpm playbook memory` exposes thin operator review surfaces for repo-local memory artifacts.
 
 - `memory events` lists episodic events with deterministic filters.
+- `memory replay` replays temporal events, non-success repository events, note lessons, promoted/compacted knowledge candidates and the `learn draft` file into review candidates (recurrence >= 2 or two sources, cap 50) and reports every skipped input; `memory status` summarizes the loop read-only. See [memory loop](../REFERENCE/memory-loop.md).
 - `memory candidates` lists replay candidates for review from `.playbook/memory/replay-candidates.json` (compat-written to `.playbook/memory/candidates.json`) and now emits additive deterministic `source_metadata` so interop-derived candidates remain visible/identifiable on the existing memory surface; use `--source replay|interop-followup` for narrow filtering.
 - replay/consolidation remain candidate-only: replay is derived from memory evidence, and consolidation writes `.playbook/memory/consolidation-candidates.json` for explicit review without auto-promotion.
 - `memory knowledge` lists promoted knowledge records.
@@ -486,6 +487,8 @@ Examples:
 
 ```bash
 pnpm playbook memory events --json
+pnpm playbook memory replay --json
+pnpm playbook memory status --json
 pnpm playbook memory candidates --json
 pnpm playbook memory candidates --source interop-followup --json
 pnpm playbook memory knowledge --json

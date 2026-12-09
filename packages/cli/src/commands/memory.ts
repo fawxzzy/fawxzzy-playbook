@@ -2,6 +2,7 @@ import * as playbookEngine from '@zachariahredfield/playbook-engine';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  buildMemoryStatus,
   expandMemoryProvenance,
   loadCandidateKnowledgeById,
   lookupMemoryCandidateKnowledge,
@@ -9,6 +10,7 @@ import {
   lookupPromotedMemoryKnowledge,
   promoteMemoryCandidate,
   pruneMemoryKnowledge,
+  replayMemoryToCandidates,
   retirePromotedKnowledge,
   supersedePromotedKnowledge,
   resolvePatternKnowledgeStore
@@ -29,7 +31,7 @@ type MemoryPruneResultView = {
   items: Array<{ artifactPath: string; id: string; reason: string; detail: string }>;
 } & Record<string, unknown>;
 
-type MemorySubcommand ='events' | 'query' | 'candidates' | 'knowledge' | 'outcome-feedback' | 'policy-improvement' | 'compaction' | 'pressure' | 'replay-promotion' | 'show' | 'promote' | 'retire' | 'supersede' | 'prune';
+type MemorySubcommand ='events' | 'query' | 'replay' | 'status' | 'candidates' | 'knowledge' | 'outcome-feedback' | 'policy-improvement' | 'compaction' | 'pressure' | 'replay-promotion' | 'show' | 'promote' | 'retire' | 'supersede' | 'prune';
 type MemoryPressureBand = 'normal' | 'warm' | 'pressure' | 'critical';
 type MemoryPressureActionFilter = 'dedupe' | 'compact' | 'summarize' | 'evict';
 type MemoryClassFilter = 'canonical' | 'compactable' | 'disposable';
@@ -82,6 +84,8 @@ Inspect and review repository memory artifacts.
 Subcommands:
   events                           List episodic memory events
   query                            Query normalized repository memory events
+  replay                           Replay collected evidence into review candidates (writes .playbook/memory/candidates.json)
+  status                           Summarize collected events, note lessons, candidates, promoted knowledge, last replay
   candidates                       List replayed memory candidates
   knowledge                        List promoted memory knowledge
   outcome-feedback                 Inspect read-only runtime outcome feedback
@@ -203,7 +207,7 @@ const parseSubcommand = (args: string[]): MemorySubcommand | null => {
     return null;
   }
 
-  if (['events', 'query', 'candidates', 'knowledge', 'outcome-feedback', 'policy-improvement', 'compaction', 'pressure', 'replay-promotion', 'show', 'promote', 'retire', 'supersede', 'prune'].includes(subcommand)) {
+  if (['events', 'query', 'replay', 'status', 'candidates', 'knowledge', 'outcome-feedback', 'policy-improvement', 'compaction', 'pressure', 'replay-promotion', 'show', 'promote', 'retire', 'supersede', 'prune'].includes(subcommand)) {
     return subcommand as MemorySubcommand;
   }
 
@@ -283,6 +287,63 @@ const readInteropDerivedCandidateMetadata = (cwd: string): Map<string, InteropDe
   return new Map(derived.map((entry) => [entry.candidateId, entry] as const));
 };
 
+const REPLAY_CANDIDATES_PATH = '.playbook/memory/replay-candidates.json';
+const MEMORY_CANDIDATES_PATH = '.playbook/memory/candidates.json';
+const REPLAY_TOP_LINES = 5;
+const STALE_CANDIDATE_DAYS = 30;
+
+type MemoryReplaySourceView = { status: string; filesRead: number; unitsFound: number; unitsIgnored: number; skipped: Array<{ path: string; reason: string }> };
+type MemoryReplayView = {
+  totalEvents: number;
+  clustersEvaluated: number;
+  sources?: Record<string, MemoryReplaySourceView>;
+  threshold?: { minRecurrence: number; belowThresholdClusters: number; belowThresholdUnits: number; overCapClusters: number };
+  candidates: Array<{ candidateId: string; kind: string; title: string; salienceScore: number; sources?: string[]; lastSeenAt?: string }>;
+} & Record<string, unknown>;
+type MemoryStatusView = {
+  events: { repository: { total: number; byType: Record<string, number>; unreadable: number }; temporal: number };
+  noteLessons: { files: number; lessons: number; ignored: number };
+  candidates: { present: boolean; total: number; byKind: Record<string, number> };
+  knowledge: { total: number; byKind: Record<string, number> };
+  lastReplay: { at: string | null };
+} & Record<string, unknown>;
+
+const formatCounts = (counts: Record<string, number>): string => {
+  const entries = Object.entries(counts);
+  return entries.length === 0 ? 'none' : entries.map(([key, value]) => `${key} ${value}`).join(', ');
+};
+
+const formatReplaySummary = (artifact: MemoryReplayView): string => {
+  const cutoff = Date.now() - STALE_CANDIDATE_DAYS * 24 * 60 * 60 * 1000;
+  const stale = artifact.candidates.filter((candidate) => candidate.lastSeenAt && Date.parse(candidate.lastSeenAt) < cutoff).length;
+  const threshold = artifact.threshold;
+  const lines = [
+    `Replayed memory into ${artifact.candidates.length} candidates (${MEMORY_CANDIDATES_PATH}).` +
+      (threshold ? ` ${threshold.belowThresholdClusters} clusters (${threshold.belowThresholdUnits} items) stayed below the recurrence gate of ${threshold.minRecurrence}; ${threshold.overCapClusters} over the cap.` : ''),
+    ...(stale > 0 ? [`${stale} candidates were last seen over ${STALE_CANDIDATE_DAYS} days ago; memory candidates shows them with --include-stale.`] : []),
+    'Sources:',
+    ...Object.entries(artifact.sources ?? {}).flatMap(([source, report]) => [
+      `  ${source}: ${report.status}, ${report.filesRead} files, ${report.unitsFound} items, ${report.unitsIgnored} ignored`,
+      ...report.skipped.map((entry) => `    skipped ${entry.path}: ${entry.reason}`)
+    ]),
+    ...(artifact.candidates.length > 0 ? ['Top candidates:'] : []),
+    ...artifact.candidates.slice(0, REPLAY_TOP_LINES).map(
+      (candidate) => `  ${candidate.candidateId} ${candidate.kind} ${candidate.salienceScore} [${(candidate.sources ?? []).join('+')}] ${candidate.title}`
+    ),
+    'Review with: playbook memory candidates, then playbook memory promote <candidate-id> (human-only).'
+  ];
+  return lines.join('\n');
+};
+
+const formatStatusSummary = (status: MemoryStatusView): string => [
+  `Repository events: ${status.events.repository.total} (${formatCounts(status.events.repository.byType)})${status.events.repository.unreadable > 0 ? `, ${status.events.repository.unreadable} unreadable` : ''}`,
+  `Temporal events: ${status.events.temporal}`,
+  `Note lessons: ${status.noteLessons.lessons} in ${status.noteLessons.files} note files (${status.noteLessons.ignored} ignored)`,
+  `Replay candidates: ${status.candidates.present ? `${status.candidates.total} (${formatCounts(status.candidates.byKind)})` : 'none written yet'}`,
+  `Promoted knowledge: ${status.knowledge.total} (${formatCounts(status.knowledge.byKind)})`,
+  `Last replay: ${status.lastReplay.at ?? 'never'}`
+].join('\n');
+
 const emitMemoryResult = (
   cwd: string,
   options: MemoryOptions,
@@ -322,7 +383,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
     emitMemoryError(
       options,
       requestedSubcommand,
-      'playbook memory: unsupported subcommand. Use events, query, candidates, knowledge, outcome-feedback, policy-improvement, compaction, pressure, replay-promotion, show, promote, retire, supersede, or prune.'
+      'playbook memory: unsupported subcommand. Use events, query, replay, status, candidates, knowledge, outcome-feedback, policy-improvement, compaction, pressure, replay-promotion, show, promote, retire, supersede, or prune.'
     );
     return ExitCode.Failure;
   }
@@ -413,6 +474,22 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
       };
 
       emitMemoryResult(cwd, options, 'memory query', payload, `Found ${payload.events.length} repository memory events (${payload.view}).`);
+      return ExitCode.Success;
+    }
+
+    if (subcommand === 'replay') {
+      const artifact = replayMemoryToCandidates(cwd) as MemoryReplayView;
+      const payload = {
+        ...artifact,
+        artifacts: { replayCandidates: REPLAY_CANDIDATES_PATH, candidates: MEMORY_CANDIDATES_PATH }
+      };
+      emitMemoryResult(cwd, options, 'memory replay', payload, formatReplaySummary(artifact));
+      return ExitCode.Success;
+    }
+
+    if (subcommand === 'status') {
+      const status = buildMemoryStatus(cwd) as MemoryStatusView;
+      emitMemoryResult(cwd, options, 'memory status', status, formatStatusSummary(status));
       return ExitCode.Success;
     }
 
@@ -1080,7 +1157,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
       return ExitCode.Success;
     }
 
-    throw new Error('playbook memory: unsupported subcommand. Use events, query, candidates, knowledge, outcome-feedback, policy-improvement, compaction, pressure, replay-promotion, show, promote, retire, supersede, or prune.');
+    throw new Error('playbook memory: unsupported subcommand. Use events, query, replay, status, candidates, knowledge, outcome-feedback, policy-improvement, compaction, pressure, replay-promotion, show, promote, retire, supersede, or prune.');
 
   } catch (error) {
     emitMemoryError(options, subcommand, error);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeDeterministicJsonAtomic } from '../learning/io.js';
 import { decideAdmission, isLowSignalMemoryInput, readCurrentMemoryPressureBand, toAdmissionKey, writeAdmissionRollup } from './admission.js';
+import { TEMPORAL_INDEX_KEYS, pickIndexKeys, readSharedIndexRecord } from './sharedIndex.js';
 
 const MEMORY_ROOT = ['.playbook', 'memory'] as const;
 const EVENTS_DIR = [...MEMORY_ROOT, 'events'] as const;
@@ -293,6 +294,16 @@ type RepositoryEventInput = Omit<RepositoryEventBase, 'schemaVersion' | 'event_i
   [key: string]: unknown;
 };
 
+// execution_outcome carries `outcome`; command_quality/command_execution carry `success_status`.
+// Reading the wrong field made every failure look like a success and let admission dedupe it away.
+const repositoryEventOutcomeStatus = (event: RepositoryEventInput): string => {
+  if (event.event_type === 'execution_outcome') return String((event as { outcome?: string }).outcome ?? 'success');
+  if (event.event_type === 'command_quality' || event.event_type === 'command_execution') {
+    return String((event as { success_status?: string }).success_status ?? 'success');
+  }
+  return 'success';
+};
+
 const appendEvent = (repoRoot: string, event: RepositoryEventInput): RepositoryEvent => {
   const timestamp = ensureTimestamp(event.timestamp);
   const eventsDir = path.join(repoRoot, ...EVENTS_DIR);
@@ -301,7 +312,7 @@ const appendEvent = (repoRoot: string, event: RepositoryEventInput): RepositoryE
     : 0;
   const lowSignal = isLowSignalMemoryInput({
     riskLevel: 'low',
-    outcomeStatus: event.event_type === 'execution_outcome' || event.event_type === 'command_quality' ? String((event as { success_status?: string }).success_status ?? 'success') : 'success',
+    outcomeStatus: repositoryEventOutcomeStatus(event),
     signalCount: Object.keys((event.payload ?? {}) as Record<string, unknown>).length,
     hasModules: false,
     hasRuleIds: false
@@ -364,7 +375,9 @@ const updateIndex = (repoRoot: string, event: RepositoryEvent): void => {
   index.total_events = Object.values(index.by_event_type).reduce((total, entry) => total + entry.count, 0);
   index.generatedAt = event.timestamp;
 
-  writeDeterministicJson(path.join(repoRoot, ...INDEX_PATH), index);
+  const indexPath = path.join(repoRoot, ...INDEX_PATH);
+  const temporalKeys = pickIndexKeys(readSharedIndexRecord(indexPath), TEMPORAL_INDEX_KEYS);
+  writeDeterministicJson(indexPath, { ...temporalKeys, ...index });
 };
 
 export const recordRouteDecision = (
@@ -645,7 +658,7 @@ export const queryRepositoryEvents = (repoRoot: string, options: RepositoryEvent
     .filter((entry) => entry.endsWith('.json'))
     .sort((left, right) => left.localeCompare(right))
     .map((entry) => readJsonIfExists<RepositoryEvent>(path.join(eventsDir, entry)))
-    .filter((entry): entry is RepositoryEvent => Boolean(entry))
+    .filter((entry): entry is RepositoryEvent => entry !== null && typeof entry.event_type === 'string' && typeof entry.event_id === 'string')
     .filter((entry) => (options.event_type ? entry.event_type === options.event_type : true))
     .filter((entry) => (options.subsystem ? entry.subsystem === options.subsystem : true))
     .filter((entry) => (options.subject ? entry.subject === options.subject : true))

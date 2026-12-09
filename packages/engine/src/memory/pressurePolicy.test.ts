@@ -51,6 +51,20 @@ describe('memory pressure policy', () => {
     expect(buildMemoryPressureFollowupsArtifact(secondPlan)).toEqual(buildMemoryPressureFollowupsArtifact(firstPlan));
   });
 
+  it('counts both halves of the shared memory index: temporal events[] and repository total_events', () => {
+    const repoRoot = makeRepo();
+    writeJson(repoRoot, '.playbook/memory/index.json', { events: [{ eventId: 'evt-1' }], total_events: 4, by_event_type: { lane_transition: 4 } });
+    const repositoryOnly = makeRepo();
+    writeJson(repositoryOnly, '.playbook/memory/index.json', { total_events: 3, by_event_type: { lane_transition: 3 } });
+    const malformed = makeRepo();
+    writeJson(malformed, '.playbook/memory/index.json', { events: [{ eventId: 'evt-1' }], total_events: 'many' });
+    const policy = defaultConfig.memory.pressurePolicy;
+
+    expect(buildMemoryPressureStatusArtifact({ repoRoot, policy }).usage.eventCount).toBe(5);
+    expect(buildMemoryPressureStatusArtifact({ repoRoot: repositoryOnly, policy }).usage.eventCount).toBe(3);
+    expect(buildMemoryPressureStatusArtifact({ repoRoot: malformed, policy }).usage.eventCount).toBe(1);
+  });
+
   it('applies hysteresis to prevent band thrash', () => {
     const policy = {
       ...defaultConfig.memory.pressurePolicy,

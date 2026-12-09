@@ -3,6 +3,33 @@
   "$id": "https://playbook.dev/schemas/replay-candidates.schema.json",
   "title": "PlaybookReplayCandidates",
   "description": "Deterministic replay candidate artifact derived from temporal memory evidence. Outputs remain candidate-only and preserve evidence provenance.",
+  "$defs": {
+    "sourceId": { "enum": ["note-lessons", "temporal-events", "repository-events", "knowledge-promotions", "learn-draft"] },
+    "sourceReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paths", "status", "filesRead", "unitsFound", "unitsIgnored", "skipped"],
+      "properties": {
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "status": { "enum": ["read", "partial", "missing", "unreadable"] },
+        "filesRead": { "type": "integer", "minimum": 0 },
+        "unitsFound": { "type": "integer", "minimum": 0 },
+        "unitsIgnored": { "type": "integer", "minimum": 0 },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "type": "string" },
+              "reason": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -35,6 +62,32 @@
     },
     "totalEvents": { "type": "integer", "minimum": 0 },
     "clustersEvaluated": { "type": "integer", "minimum": 0 },
+    "sources": {
+      "description": "Per-source read report. Missing or unreadable inputs are listed in skipped, never silently treated as nothing to learn.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["note-lessons", "temporal-events", "repository-events", "knowledge-promotions", "learn-draft"],
+      "properties": {
+        "note-lessons": { "$ref": "#/$defs/sourceReport" },
+        "temporal-events": { "$ref": "#/$defs/sourceReport" },
+        "repository-events": { "$ref": "#/$defs/sourceReport" },
+        "knowledge-promotions": { "$ref": "#/$defs/sourceReport" },
+        "learn-draft": { "$ref": "#/$defs/sourceReport" }
+      }
+    },
+    "threshold": {
+      "description": "Recurrence gate and cap. A cluster becomes a candidate with recurrence >= minRecurrence or when it joins two different sources.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minRecurrence", "maxCandidates", "belowThresholdClusters", "belowThresholdUnits", "overCapClusters"],
+      "properties": {
+        "minRecurrence": { "type": "integer", "minimum": 1 },
+        "maxCandidates": { "type": "integer", "minimum": 1 },
+        "belowThresholdClusters": { "type": "integer", "minimum": 0 },
+        "belowThresholdUnits": { "type": "integer", "minimum": 0 },
+        "overCapClusters": { "type": "integer", "minimum": 0 }
+      }
+    },
     "replayEvidence": { "$ref": "./session-replay-evidence.schema.json" },
     "candidates": {
       "type": "array",
@@ -60,6 +113,8 @@
         "properties": {
           "candidateId": { "type": "string", "minLength": 1 },
           "kind": { "enum": ["decision", "pattern", "failure_mode", "invariant", "open_question"] },
+          "source": { "$ref": "#/$defs/sourceId" },
+          "sources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/sourceId" } },
           "title": { "type": "string", "minLength": 1 },
           "summary": { "type": "string", "minLength": 1 },
           "clusterKey": { "type": "string", "minLength": 1 },
