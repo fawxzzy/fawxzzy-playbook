@@ -432,6 +432,16 @@ declare module "@zachariahredfield/playbook-engine" {
   };
   export type RepositoryModule = any;
   export const answerRepositoryQuestion: (...args: any[]) => any;
+  export type PromotedMemoryReadback = {
+    requested: true;
+    available: boolean;
+    store: string;
+    promotedEntries: number;
+    byKind: Record<'decision' | 'pattern' | 'failure_mode' | 'invariant', number>;
+    reason: string | null;
+  };
+  export const describePromotedMemoryReadback: (projectRoot: string) => PromotedMemoryReadback;
+  export const formatPromotedMemoryReadback: (readback: PromotedMemoryReadback) => string;
   export const queryPatterns: (...args: any[]) => any;
   export const loadValidatedCsiaFramework: (...args: any[]) => { artifact: any; sourcePathForOutput: string };
   export const DEFAULT_CSIA_SOURCE: string;

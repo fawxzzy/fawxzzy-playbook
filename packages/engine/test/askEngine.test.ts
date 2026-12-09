@@ -510,6 +510,126 @@ describe('answerRepositoryQuestion', () => {
     expect(memoryKnowledge?.[0]?.provenance?.[0]?.event).toBeTruthy();
   });
 
+  it('hydrates promoted memory for repo-context through the single withMemory option', () => {
+    const repo = createRepo('playbook-ask-engine-with-memory-repo');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: ['users', 'workouts'],
+      database: 'postgres',
+      rules: []
+    });
+    writeMemoryFixtures(repo);
+
+    const result = answerRepositoryQuestion(repo, 'what do we know about workouts PB001 missing-tests patterns?', { withMemory: true });
+    const context = result.context as {
+      memoryKnowledge?: Array<{ source: string; title: string }>;
+      memory?: { available: boolean; promotedEntries: number; byKind: Record<string, number>; reason: string | null };
+    };
+
+    expect(context.memoryKnowledge?.[0]).toMatchObject({ source: 'promoted', title: 'Active workouts pattern' });
+    expect(context.memory).toEqual({
+      requested: true,
+      available: true,
+      store: '.playbook/memory/knowledge',
+      promotedEntries: 1,
+      byKind: { decision: 0, pattern: 1, failure_mode: 0, invariant: 0 },
+      reason: null
+    });
+  });
+
+  it('says why promoted memory is unavailable when withMemory is set and no store exists', () => {
+    const repo = createRepo('playbook-ask-engine-with-memory-missing');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: ['users', 'workouts'],
+      database: 'postgres',
+      rules: []
+    });
+
+    const result = answerRepositoryQuestion(repo, 'what modules exist?', { withMemory: true });
+    const context = result.context as { memoryKnowledge?: unknown[]; memory?: { available: boolean; reason: string | null } };
+
+    expect(result.answer).toContain('users');
+    expect(context.memoryKnowledge).toEqual([]);
+    expect(context.memory?.available).toBe(false);
+    expect(context.memory?.reason).toContain('No promoted memory store at .playbook/memory/knowledge');
+  });
+
+  it('notes when promoted memory exists but nothing matched the question', () => {
+    const repo = createRepo('playbook-ask-engine-with-memory-no-match');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: ['users', 'workouts'],
+      database: 'postgres',
+      rules: []
+    });
+    writeMemoryFixtures(repo);
+
+    const result = answerRepositoryQuestion(repo, 'which framework is used?', { withMemory: true });
+    const context = result.context as { memoryKnowledge?: Array<{ source: string }>; memory?: { available: boolean; reason: string | null } };
+
+    expect(context.memoryKnowledge?.some((hit) => hit.source === 'promoted')).toBe(false);
+    expect(context.memory?.available).toBe(true);
+    expect(context.memory?.reason).toBe('1 active promoted entry, none relevant to this question.');
+  });
+
+  it('omits the memory block without any memory opt-in', () => {
+    const repo = createRepo('playbook-ask-engine-no-memory-block');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: ['users', 'workouts'],
+      database: 'postgres',
+      rules: []
+    });
+    writeMemoryFixtures(repo);
+
+    const result = answerRepositoryQuestion(repo, 'what modules exist?', { withRepoContextMemory: false, withDiffContextMemory: true });
+
+    expect((result.context as { memory?: unknown }).memory).toBeUndefined();
+    expect((result.context as { memoryKnowledge?: unknown }).memoryKnowledge).toBeUndefined();
+  });
+
+  it('hydrates promoted memory for diff-context through the single withMemory option', () => {
+    const repo = createRepo('playbook-ask-engine-with-memory-diff');
+    initGitRepo(repo);
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: [
+        { name: 'users', dependencies: [] },
+        { name: 'workouts', dependencies: ['users'] }
+      ],
+      database: 'postgres',
+      rules: []
+    });
+    writeMemoryFixtures(repo);
+    fs.mkdirSync(path.join(repo, 'src', 'workouts'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'workouts', 'index.ts'), 'export const workouts = 1;\n');
+    runGit(repo, ['add', '.']);
+    runGit(repo, ['commit', '-m', 'initial']);
+    fs.writeFileSync(path.join(repo, 'src', 'workouts', 'index.ts'), 'export const workouts = 2;\n');
+
+    const result = answerRepositoryQuestion(repo, 'what do we know about workouts PB001 missing-tests in this diff?', { withMemory: true, diffContext: true });
+    const context = result.context as { memoryKnowledge?: Array<{ source: string }>; memory?: { available: boolean } };
+
+    expect(context.memoryKnowledge?.[0]?.source).toBe('promoted');
+    expect(context.memory?.available).toBe(true);
+  }, 10000);
+
   it('hydrates memory knowledge for diff-context only when opted in', () => {
     const repo = createRepo('playbook-ask-engine-diff-memory-opt-in');
     initGitRepo(repo);

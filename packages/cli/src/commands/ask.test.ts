@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
 import { runAsk } from './ask.js';
+import { PROMOTED_PATTERN_KNOWLEDGE_ID, writePromotedPatternKnowledge } from '../../test/fixtures/promotedMemory.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -128,6 +129,89 @@ describe('runAsk', () => {
     expect(errorSpy).toHaveBeenCalledWith('playbook ask: missing required <question> argument');
 
     errorSpy.mockRestore();
+  });
+});
+
+const runRegisteredAsk = async (repo: string, commandArgs: string[], format: 'text' | 'json'): Promise<number> => {
+  const command = listRegisteredCommands().find((entry) => entry.name === 'ask');
+  const result = await command?.run({ cwd: repo, args: ['ask', ...commandArgs], commandArgs, ci: false, explain: false, format, quiet: false });
+  return typeof result === 'number' ? result : (result?.exitCode ?? ExitCode.Failure);
+};
+
+describe('ask memory read-back', () => {
+  it('hydrates promoted memory with the single --with-memory flag', async () => {
+    const repo = createRepo('playbook-cli-ask-with-memory');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runRegisteredAsk(repo, ['what', 'architecture', 'does', 'workouts', 'use?', '--repo-context', '--with-memory'], 'json');
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.question).toBe('what architecture does workouts use?');
+    expect(payload.context.memoryKnowledge[0]).toMatchObject({ source: 'promoted', knowledgeId: PROMOTED_PATTERN_KNOWLEDGE_ID, title: 'workouts architecture drift' });
+    expect(payload.context.memory).toMatchObject({ available: true, promotedEntries: 1, reason: null });
+    expect(payload.context.sources).toContainEqual({ type: 'memory-event', path: '.playbook/pattern-review-queue.json' });
+    expect(payload.context.sources).not.toContainEqual({ type: 'memory-event', path: '.playbook/memory/.playbook/pattern-review-queue.json' });
+
+    logSpy.mockRestore();
+  });
+
+  it('keeps --with-repo-context-memory working as an alias', async () => {
+    const repo = createRepo('playbook-cli-ask-repo-memory-alias');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runRegisteredAsk(repo, ['what', 'architecture', 'does', 'workouts', 'use?', '--repo-context', '--with-repo-context-memory'], 'json');
+
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.context.memoryKnowledge[0]).toMatchObject({ knowledgeId: PROMOTED_PATTERN_KNOWLEDGE_ID });
+    expect(payload.context.memory.available).toBe(true);
+
+    logSpy.mockRestore();
+  });
+
+  it('reports a missing promoted store in JSON instead of failing or staying silent', async () => {
+    const repo = createRepo('playbook-cli-ask-with-memory-missing');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runRegisteredAsk(repo, ['what', 'architecture', 'does', 'this', 'repo', 'use?', '--with-memory'], 'json');
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.context.memory.available).toBe(false);
+    expect(payload.context.memory.reason).toContain('No promoted memory store at .playbook/memory/knowledge');
+
+    logSpy.mockRestore();
+  });
+
+  it('prints the promoted memory state in text mode', async () => {
+    const repo = createRepo('playbook-cli-ask-with-memory-text');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runRegisteredAsk(repo, ['what', 'architecture', 'does', 'this', 'repo', 'use?', '--with-memory'], 'text');
+
+    const lines = logSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines.at(-1)).toMatch(/^Promoted memory: unavailable\. No promoted memory store at \.playbook\/memory\/knowledge\./);
+
+    logSpy.mockRestore();
+  });
+
+  it('documents --with-memory and marks the mode-scoped flags as aliases in help', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runAsk(process.cwd(), ['--help'], { format: 'text', quiet: false });
+
+    const help = String(logSpy.mock.calls[0]?.[0]);
+    expect(help).toContain('--with-memory');
+    expect(help).toMatch(/--with-repo-context-memory\s+Alias for --with-memory/);
+    expect(help).toMatch(/--with-diff-context-memory\s+Alias for --with-memory/);
+
+    logSpy.mockRestore();
   });
 });
 

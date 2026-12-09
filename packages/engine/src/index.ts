@@ -273,6 +273,8 @@ export type {
 } from './schema/patternKnowledgeGraph.js';
 export { answerRepositoryQuestion } from './ask/askEngine.js';
 export type { AskEngineResult } from './ask/askEngine.js';
+export { describePromotedMemoryReadback, formatPromotedMemoryReadback } from './ask/promotedMemoryReadback.js';
+export type { PromotedMemoryReadback } from './ask/promotedMemoryReadback.js';
 export { resolveDiffAskContext } from './ask/diffContext.js';
 export type { DiffAskContext } from './ask/diffContext.js';
 export { generateKnowledgeCandidatesDraft } from './learn/draft.js';

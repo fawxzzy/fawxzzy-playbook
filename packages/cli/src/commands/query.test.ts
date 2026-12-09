@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
 import { runQuery } from './query.js';
+import { writePromotedPatternKnowledge } from '../../test/fixtures/promotedMemory.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -501,6 +502,51 @@ describe('runQuery', () => {
     expect(legacyPayload.memorySummary).toBeUndefined();
     expect(legacyPayload.memorySources).toBeUndefined();
     expect(legacyPayload.memoryKnowledge).toBeUndefined();
+
+    logSpy.mockRestore();
+  });
+
+  it('reports promoted memory read-back from the canonical store with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-query-memory-canonical');
+    writeRepoIndex(repo);
+    writePromotedPatternKnowledge(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runQuery(repo, ['modules', '--with-memory'], { format: 'json', quiet: false });
+
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.memory).toEqual({
+      requested: true,
+      available: true,
+      store: '.playbook/memory/knowledge',
+      promotedEntries: 1,
+      byKind: { decision: 0, pattern: 1, failure_mode: 0, invariant: 0 },
+      reason: null
+    });
+
+    logSpy.mockClear();
+    await runQuery(repo, ['modules'], { format: 'json', quiet: false });
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).memory).toBeUndefined();
+
+    logSpy.mockRestore();
+  });
+
+  it('says the promoted memory store is missing instead of failing with --with-memory', async () => {
+    const repo = createRepo('playbook-cli-query-memory-missing');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['modules', '--with-memory'], { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.memory.available).toBe(false);
+    expect(payload.memory.reason).toContain('No promoted memory store at .playbook/memory/knowledge');
+
+    logSpy.mockClear();
+    await runQuery(repo, ['modules', '--with-memory'], { format: 'text', quiet: false });
+    const lines = logSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines.at(-1)).toMatch(/^Promoted memory: unavailable\. No promoted memory store/);
 
     logSpy.mockRestore();
   });
