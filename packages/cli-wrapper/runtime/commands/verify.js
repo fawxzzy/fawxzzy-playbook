@@ -160,11 +160,12 @@ const validateVerifyOptions = (options) => {
 };
 export const collectVerifyReport = async (cwd, options = {}) => engine.verifyRepo(cwd, options);
 // A typo'd policy id used to be accepted and never gate anything. Valid ids: every registered verify rule
-// (engine core, CLI guidance, plugins) plus the policy ids that guidance rules declare.
-const assertKnownPolicyRuleIds = async (cwd, configuredRules, verifyRules) => {
+// (engine core, CLI guidance, plugins) plus the policy ids that guidance rules declare. An unknown id is a
+// config issue the engine reports as config.invalid (exit 3, normal JSON/SARIF/--out), not a thrown error.
+const findUnknownPolicyRuleIds = async (cwd, configuredRules, verifyRules) => {
     // A non-array list is reported by the engine as config.invalid.
     if (!Array.isArray(configuredRules) || configuredRules.length === 0) {
-        return;
+        return [];
     }
     const validIds = new Set((await loadRuleListing(cwd)).map((rule) => rule.id));
     for (const rule of verifyRules) {
@@ -172,10 +173,15 @@ const assertKnownPolicyRuleIds = async (cwd, configuredRules, verifyRules) => {
             validIds.add(rule.policy.id);
     }
     const unknownIds = [...new Set(configuredRules.filter((id) => typeof id === 'string' && !validIds.has(id)))];
-    if (unknownIds.length > 0) {
-        const sortedValid = [...validIds].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
-        throw new Error(`playbook verify: unknown rule id(s) in verify.policy.rules: ${unknownIds.join(', ')}. Valid rule ids: ${sortedValid.join(', ')}.`);
+    if (unknownIds.length === 0) {
+        return [];
     }
+    const sortedValid = [...validIds].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+    return [{
+            ruleId: null,
+            key: 'verify.policy.rules',
+            message: `playbook.config.json: unknown rule id(s) in verify.policy.rules: ${unknownIds.join(', ')}. Valid rule ids: ${sortedValid.join(', ')}.`
+        }];
 };
 const resolveRunId = (cwd, requestedRunId) => {
     if (requestedRunId) {
@@ -218,16 +224,15 @@ export const runVerify = async (cwd, options) => {
     const tracker = createCommandQualityTracker(cwd, 'verify');
     const verifyRules = await loadVerifyRules(cwd);
     const { config } = await Promise.resolve(engine.loadConfig(cwd));
-    if (options.policy) {
-        await assertKnownPolicyRuleIds(cwd, config.verify.policy.rules, verifyRules);
-    }
+    const policyConfigIssues = options.policy ? await findUnknownPolicyRuleIds(cwd, config.verify.policy.rules, verifyRules) : [];
     const verificationMode = options.localOnly ? 'local-only' : options.local ? 'combined' : 'governance-only';
     const governanceRequested = !options.localOnly;
     const report = governanceRequested
         ? await collectVerifyReport(cwd, {
             ...(options.baseline ? { baselineRef: options.baseline } : {}),
             ...(options.phase ? { phase: options.phase } : {}),
-            ...(normalizedRuleIds ? { ruleIds: normalizedRuleIds } : {})
+            ...(normalizedRuleIds ? { ruleIds: normalizedRuleIds } : {}),
+            ...(policyConfigIssues.length > 0 ? { configIssues: policyConfigIssues } : {})
         })
         : {
             ok: true,
@@ -279,6 +284,8 @@ export const runVerify = async (cwd, options) => {
     });
     const inPolicyMode = options.policy;
     const hasConfigFailures = report.failures.some((failure) => failure.id === 'config.invalid');
+    // In policy mode only policy violations and config failures gate the run; both are errors, the rest is info.
+    const gatesPolicyMode = (failure) => policyFailureIds.has(failure.id) || failure.id === 'config.invalid';
     const governanceOk = inPolicyMode ? policyViolations.length === 0 && !hasConfigFailures : report.ok;
     const localVerification = options.local || options.localOnly
         ? engine.runLocalVerification(cwd, config, {
@@ -396,7 +403,7 @@ export const runVerify = async (cwd, options) => {
             ...report.failures.map((failure) => ({
                 ...resolveFailureGuidance(verifyRules, failure),
                 id: inPolicyMode ? `verify.rule.${failure.id}` : `verify.failure.${failure.id}`,
-                level: inPolicyMode ? (policyFailureIds.has(failure.id) ? 'error' : 'info') : 'error',
+                level: inPolicyMode ? (gatesPolicyMode(failure) ? 'error' : 'info') : 'error',
                 message: failure.message,
                 evidence: failure.evidence
             })),
@@ -431,7 +438,7 @@ export const runVerify = async (cwd, options) => {
             const guidance = resolveFailureGuidance(verifyRules, failure);
             return {
                 ruleId: failure.id,
-                level: inPolicyMode ? (policyFailureIds.has(failure.id) ? 'error' : 'note') : 'error',
+                level: inPolicyMode ? (gatesPolicyMode(failure) ? 'error' : 'note') : 'error',
                 message: failure.message,
                 evidence: failure.evidence,
                 explanation: guidance.explanation,

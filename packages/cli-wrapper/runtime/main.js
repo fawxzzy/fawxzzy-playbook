@@ -5,6 +5,7 @@ import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } fr
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
 import { firstPositionalArg } from './lib/positionalArgs.js';
 import { withoutGitOptionValues } from './commands/commit.js';
+import { takeJsonOutputWriteFailure } from './lib/jsonArtifact.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 import { exitAfterFlush, formatFatalError } from './lib/processExit.js';
 const rawArgs = process.argv.slice(2);
@@ -43,7 +44,10 @@ const globalOutArgs = () => {
     const index = before.indexOf('--out');
     return index >= 0 ? before.slice(index, index + 2) : [];
 };
-const commandArgs = commandIndex >= 0 ? [...args.slice(commandIndex + 1), ...globalOutArgs()] : [];
+// Not for a pass-through command: appended after its `--`, the global --out would reach git as a pathspec.
+const commandArgs = commandIndex >= 0
+    ? [...args.slice(commandIndex + 1), ...(PASS_THROUGH_COMMANDS.has(command) ? [] : globalOutArgs())]
+    : [];
 const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandArgs, '--repo') : undefined;
 const isReportOnlyCommand = () => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';
 // Playbook flags are read from every argument, except git option values after a pass-through command:
@@ -155,14 +159,18 @@ const run = async () => {
             format,
             quiet
         });
+        // A JSON result whose --out write failed was printed and reported already; the run still must not exit 0.
+        const exitCode = takeJsonOutputWriteFailure() !== undefined && commandResult.exitCode === ExitCode.Success
+            ? ExitCode.Failure
+            : commandResult.exitCode;
         if (cycle) {
             cycle.childCommands = commandResult.childCommands;
             recordRuntimeCycle(cycle, {
-                exitCode: commandResult.exitCode,
+                exitCode,
                 durationMs: Date.now() - startedAt
             });
         }
-        exitAfterFlush(commandResult.exitCode);
+        exitAfterFlush(exitCode);
     }
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
