@@ -587,7 +587,7 @@ export const commandMetadata: CommandMetadata[] = [
     onboardingPriority: 7,
     canonicalSequence: 7,
     productFacing: true,
-    exampleArgs: 'ask "where should a new feature live?" --repo-context --json',
+    exampleArgs: 'ask "where should a new feature live?" --repo-context --with-memory --json',
     machineReadable: true,
     questionBounded: true,
   },

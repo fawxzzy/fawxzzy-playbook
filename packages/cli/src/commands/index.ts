@@ -663,6 +663,7 @@ const commandRunners: Record<
       module: parseOptionValue(commandArgs, "--module"),
       diffContext: parseFlag(commandArgs, "--diff-context"),
       base: parseOptionValue(commandArgs, "--base"),
+      withMemory: parseFlag(commandArgs, "--with-memory"),
       withRepoContextMemory: parseFlag(
         commandArgs,
         "--with-repo-context-memory",

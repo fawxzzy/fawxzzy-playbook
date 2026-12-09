@@ -945,6 +945,51 @@ describe('runPatterns', () => {
     logSpy.mockRestore();
   });
 
+  it('lists an approved pattern from the canonical knowledge store after promote', async () => {
+    const repo = createRepo('playbook-cli-patterns-promote-list');
+    writePatternReviewQueue(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    const promotePayload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    const listExit = await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(listExit).toBe(ExitCode.Success);
+    const listPayload = JSON.parse(String(logSpy.mock.calls[1]?.[0]));
+    expect(listPayload.patterns).toHaveLength(1);
+    expect(listPayload.patterns[0]).toMatchObject({
+      knowledgeId: promotePayload.canonicalKnowledge.knowledgeId,
+      title: 'module test absence',
+      module: 'pattern-review',
+      ruleId: 'MODULE_TEST_ABSENCE',
+      failureShape: 'module test absence',
+      status: 'active'
+    });
+    expect(listPayload.patterns[0].summary).toBe('meaning Evidence: module lacks tests');
+    expect(promotePayload.canonicalKnowledge.artifactPath).toBe('.playbook/memory/knowledge/patterns.json');
+
+    logSpy.mockRestore();
+  });
+
+  it('keeps one listed pattern when the same approval is rerun', async () => {
+    const repo = createRepo('playbook-cli-patterns-promote-rerun');
+    writePatternReviewQueue(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    const rerunExit = await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });
+    await runPatterns(repo, ['list'], { format: 'json', quiet: false });
+
+    expect(rerunExit).toBe(ExitCode.Success);
+    const first = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    const rerun = JSON.parse(String(logSpy.mock.calls[1]?.[0]));
+    expect(rerun.canonicalKnowledge).toEqual(first.canonicalKnowledge);
+    expect(rerun.reviewRecord).toEqual(first.reviewRecord);
+    expect(JSON.parse(String(logSpy.mock.calls[2]?.[0])).patterns).toHaveLength(1);
+
+    logSpy.mockRestore();
+  });
+
   it('records a rejection in the decision log without promoting', async () => {
     const repo = createRepo('playbook-cli-patterns-reject');
     writePatternReviewQueue(repo);
@@ -959,7 +1004,9 @@ describe('runPatterns', () => {
     const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(payload.action).toBe('promote');
     expect(payload.reviewRecord.decision.decision).toBe('reject');
+    expect(payload.canonicalKnowledge).toBeNull();
     expect(fs.existsSync(path.join(repo, '.playbook', 'patterns-promoted.json'))).toBe(false);
+    expect(fs.existsSync(path.join(repo, '.playbook', 'memory', 'knowledge', 'patterns.json'))).toBe(false);
 
     const log = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'pattern-review-decisions.json'), 'utf8'));
     expect(log.kind).toBe('playbook-pattern-review-decisions');

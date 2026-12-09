@@ -1,4 +1,4 @@
-import { explainTarget, type ExplainTargetResult } from '@zachariahredfield/playbook-engine';
+import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback, type ExplainTargetResult } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 
 type ExplainOptions = {
@@ -449,8 +449,13 @@ export const runExplain = async (cwd: string, commandArgs: string[], options: Ex
   }
 
   try {
-    const explanation = explainTarget(cwd, target, { withMemory: hasWithMemoryFlag(commandArgs) });
+    const withMemory = hasWithMemoryFlag(commandArgs);
+    const explanation = explainTarget(cwd, target, { withMemory });
     const output = toOutput(target, explanation);
+    const memory = withMemory && explanation.type !== 'unknown' ? describePromotedMemoryReadback(cwd) : undefined;
+    if (memory) {
+      output.explanation.memory = memory;
+    }
 
     if (options.format === 'json') {
       console.log(JSON.stringify(output, null, 2));
@@ -459,6 +464,10 @@ export const runExplain = async (cwd: string, commandArgs: string[], options: Ex
 
     if (!options.quiet) {
       printText(target, explanation);
+      if (memory) {
+        console.log('');
+        console.log(formatPromotedMemoryReadback(memory));
+      }
     }
 
     return explanation.type === 'unknown' ? ExitCode.Failure : ExitCode.Success;

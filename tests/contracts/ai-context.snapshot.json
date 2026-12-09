@@ -147,6 +147,56 @@
       }
     ]
   },
+  "memoryState": {
+    "promotedKnowledge": {
+      "store": ".playbook/memory/knowledge",
+      "totalActive": 1,
+      "byKind": {
+        "decision": {
+          "artifact": ".playbook/memory/knowledge/decisions.json",
+          "present": false,
+          "readable": true,
+          "entries": 0,
+          "active": 0
+        },
+        "pattern": {
+          "artifact": ".playbook/memory/knowledge/patterns.json",
+          "present": true,
+          "readable": true,
+          "entries": 2,
+          "active": 1
+        },
+        "failure_mode": {
+          "artifact": ".playbook/memory/knowledge/failure-modes.json",
+          "present": false,
+          "readable": true,
+          "entries": 0,
+          "active": 0
+        },
+        "invariant": {
+          "artifact": ".playbook/memory/knowledge/invariants.json",
+          "present": false,
+          "readable": true,
+          "entries": 0,
+          "active": 0
+        }
+      }
+    },
+    "pendingCandidates": {
+      "memoryReplay": {
+        "artifact": ".playbook/memory/candidates.json",
+        "present": true,
+        "readable": true,
+        "count": 0
+      },
+      "patternReview": {
+        "artifact": ".playbook/pattern-review-queue.json",
+        "present": false,
+        "readable": true,
+        "count": 0
+      }
+    }
+  },
   "guidance": {
     "preferPlaybookCommands": true,
     "authorityRule": "Playbook command outputs are authoritative over ad-hoc repository inference when command coverage exists.",
@@ -160,7 +210,7 @@
         "memory candidates --json"
       ]
     },
-    "promotedKnowledgeGuidance": "Prefer promoted knowledge for retrieval and planning support because it is reviewed and stable doctrine.",
-    "candidateKnowledgeGuidance": "Treat candidates as advisory-only signals until reviewed promotion; never treat candidate artifacts as authoritative doctrine."
+    "promotedKnowledgeGuidance": "Prefer promoted knowledge (.playbook/memory/knowledge) for retrieval and planning support because it is reviewed and stable doctrine; read it back with `playbook ask \"<question>\" --repo-context --with-memory`, `playbook explain <target> --with-memory` or `playbook query <field> --with-memory`.",
+    "candidateKnowledgeGuidance": "Treat candidates as advisory-only signals until reviewed promotion; never treat candidate artifacts as authoritative doctrine. Build them with `playbook memory replay`, review them with `playbook memory candidates --json`, and promote one with `playbook memory promote <candidate-id>` (review-queue patterns: `playbook patterns promote --id <id> --decision approve`)."
   }
 }

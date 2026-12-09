@@ -30,6 +30,7 @@ import {
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
+import { describePromotedMemoryReadback, formatPromotedMemoryReadback, type PromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 
 type QueryOptions = {
   format: 'text' | 'json';
@@ -49,6 +50,7 @@ type QueryResult = {
   doctrineHits?: Array<Record<string, unknown>>;
   recentRelevantEvents?: Array<Record<string, unknown>>;
   memoryKnowledge?: Array<Record<string, unknown>>;
+  memory?: PromotedMemoryReadback;
 };
 
 type ContinuitySnapshot = {
@@ -926,7 +928,8 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
       knowledgeHits: query.knowledgeHits as Array<Record<string, unknown>> | undefined,
       doctrineHits: query.doctrineHits as Array<Record<string, unknown>> | undefined,
       recentRelevantEvents: query.recentRelevantEvents as Array<Record<string, unknown>> | undefined,
-      memoryKnowledge: query.memoryKnowledge as Array<Record<string, unknown>> | undefined
+      memoryKnowledge: query.memoryKnowledge as Array<Record<string, unknown>> | undefined,
+      memory: withMemory ? describePromotedMemoryReadback(cwd) : undefined
     };
 
     if (options.format === 'json') {
@@ -936,6 +939,10 @@ export const runQuery = async (cwd: string, commandArgs: string[], options: Quer
 
     if (!options.quiet) {
       printText(result.field, result.result, result.architectureRoleInference);
+      if (result.memory) {
+        console.log('');
+        console.log(formatPromotedMemoryReadback(result.memory));
+      }
     }
 
     return ExitCode.Success;

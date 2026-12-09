@@ -1,4 +1,4 @@
-import { explainTarget } from '@zachariahredfield/playbook-engine';
+import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 const positionalArgs = (args) => args.filter((arg) => !arg.startsWith('-'));
 const toExplainTarget = (args) => {
@@ -402,14 +402,23 @@ export const runExplain = async (cwd, commandArgs, options) => {
         return ExitCode.Failure;
     }
     try {
-        const explanation = explainTarget(cwd, target, { withMemory: hasWithMemoryFlag(commandArgs) });
+        const withMemory = hasWithMemoryFlag(commandArgs);
+        const explanation = explainTarget(cwd, target, { withMemory });
         const output = toOutput(target, explanation);
+        const memory = withMemory && explanation.type !== 'unknown' ? describePromotedMemoryReadback(cwd) : undefined;
+        if (memory) {
+            output.explanation.memory = memory;
+        }
         if (options.format === 'json') {
             console.log(JSON.stringify(output, null, 2));
             return explanation.type === 'unknown' ? ExitCode.Failure : ExitCode.Success;
         }
         if (!options.quiet) {
             printText(target, explanation);
+            if (memory) {
+                console.log('');
+                console.log(formatPromotedMemoryReadback(memory));
+            }
         }
         return explanation.type === 'unknown' ? ExitCode.Failure : ExitCode.Success;
     }

@@ -86,7 +86,9 @@ export {
   PATTERN_REVIEW_DECISIONS_RELATIVE_PATH,
   PATTERN_REVIEW_QUEUE_RELATIVE_PATH,
   PROMOTED_PATTERNS_ARTIFACT_RELATIVE_PATH,
-  DOCTRINE_CANDIDATES_ARTIFACT_RELATIVE_PATH
+  DOCTRINE_CANDIDATES_ARTIFACT_RELATIVE_PATH,
+  PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH,
+  findCanonicalPatternKnowledge
 } from './promotionQueue.js';
 export { scorePatternCandidate } from './scorePatternCandidate.js';
 export type { PatternCandidateScore, AttractorScoreBreakdown } from './scorePatternCandidate.js';
