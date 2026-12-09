@@ -175,8 +175,11 @@ const eventCountFromIndex = (repoRoot: string): number => {
   const indexPath = path.join(repoRoot, '.playbook/memory/index.json');
   if (!fs.existsSync(indexPath)) return 0;
   try {
-    const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as { events?: unknown[] };
-    return Array.isArray(parsed.events) ? parsed.events.length : 0;
+    // The index is shared (see sharedIndex.ts): temporal capture owns events[], the repository event log owns total_events.
+    const parsed = JSON.parse(fs.readFileSync(indexPath, 'utf8')) as { events?: unknown[]; total_events?: unknown };
+    const temporal = Array.isArray(parsed.events) ? parsed.events.length : 0;
+    const repository = typeof parsed.total_events === 'number' && Number.isInteger(parsed.total_events) && parsed.total_events > 0 ? parsed.total_events : 0;
+    return temporal + repository;
   } catch {
     return 0;
   }
