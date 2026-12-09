@@ -9,6 +9,8 @@ export const readContractPatternGraph = (cwd) => {
     }
     return JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
 };
+export const PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH = '.playbook/memory/knowledge/patterns.json';
+export const patternKnowledgeStoreExists = (cwd) => fs.existsSync(path.join(cwd, ...PATTERNS_PATH));
 export const readPatternKnowledgeGraph = (cwd) => {
     const artifactPath = path.join(cwd, ...PATTERNS_PATH);
     if (!fs.existsSync(artifactPath)) {
