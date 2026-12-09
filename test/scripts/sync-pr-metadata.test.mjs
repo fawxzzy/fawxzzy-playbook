@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const scriptPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'sync-pr-metadata.mjs');
 
@@ -42,6 +42,33 @@ test('rejects a PR number that is not a positive integer', () => {
 
   assert.equal(result.status, 0);
   assert.match(result.stderr, /sync-pr-metadata: warning: pass the PR number/);
+});
+
+// `pnpm pr:sync-metadata -- 42` can hand the script a literal `--` before the number; it used to be read as the PR
+// number and the run became a warn-and-exit-0 no-op.
+test('parsePrNumberArg skips a leading -- separator', async () => {
+  const { parsePrNumberArg } = await import(pathToFileURL(scriptPath).href);
+
+  assert.equal(parsePrNumberArg(['42']), '42');
+  assert.equal(parsePrNumberArg(['--', '42']), '42');
+  assert.equal(parsePrNumberArg(['--']), undefined);
+  assert.equal(parsePrNumberArg([]), undefined);
+  assert.equal(parsePrNumberArg(['main']), undefined);
+  assert.equal(parsePrNumberArg(['0']), undefined);
+  assert.equal(parsePrNumberArg(['--', '--', '42']), undefined);
+});
+
+test('importing the script for its parser never runs the sync', async () => {
+  const before = process.exitCode;
+  await import(`${pathToFileURL(scriptPath).href}?probe=${Date.now()}`);
+  assert.equal(process.exitCode, before);
+});
+
+test('targets the named PR after a leading -- separator', () => {
+  const result = runSync(['--', '42']);
+
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /unable to update PR #42 metadata via gh/);
 });
 
 test('targets the named PR when a number is given', () => {
