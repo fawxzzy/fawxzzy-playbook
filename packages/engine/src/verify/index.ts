@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
 import { loadConfig } from '../config/load.js';
+import { validateVerifyRulesConfig } from '../config/validateVerifyRules.js';
 import { getChangedFiles } from '../git/diff.js';
 import type { VerifyReport } from '../report/types.js';
 import { loadRuleRegistry } from '../plugins/unifiedPluginRegistry.js';
@@ -24,21 +25,39 @@ export type VerifyRepoOptions = {
 const filterRulesForExecution = <T extends { id: string }>(rules: T[], options: VerifyRepoOptions): T[] => {
   const phaseRuleIds = options.phase ? VERIFY_PHASE_RULES[options.phase] : undefined;
   const requestedRuleIds = options.ruleIds?.filter((ruleId) => ruleId.trim().length > 0);
+  if (requestedRuleIds && requestedRuleIds.length > 0) {
+    const registeredRuleIds = [...new Set(rules.map((rule) => rule.id))].sort();
+    const unknownRuleIds = requestedRuleIds.filter((ruleId) => !registeredRuleIds.includes(ruleId));
+    if (unknownRuleIds.length > 0) {
+      throw new Error(`playbook verify: unknown rule id(s): ${unknownRuleIds.join(', ')}. Valid rule ids: ${registeredRuleIds.join(', ')}.`);
+    }
+    if (phaseRuleIds) {
+      const outsidePhaseRuleIds = requestedRuleIds.filter((ruleId) => !phaseRuleIds.includes(ruleId as (typeof phaseRuleIds)[number]));
+      if (outsidePhaseRuleIds.length > 0) {
+        throw new Error(`playbook verify: rule id(s) not in phase "${options.phase}": ${outsidePhaseRuleIds.join(', ')}. Valid rule ids for this phase: ${[...phaseRuleIds].sort().join(', ')}.`);
+      }
+    }
+  }
   const selectedRuleIds = requestedRuleIds && requestedRuleIds.length > 0
-    ? new Set(phaseRuleIds ? requestedRuleIds.filter((ruleId) => phaseRuleIds.includes(ruleId as (typeof phaseRuleIds)[number])) : requestedRuleIds)
+    ? new Set(requestedRuleIds)
     : (phaseRuleIds ? new Set(phaseRuleIds) : null);
 
   if (!selectedRuleIds) {
     return rules;
   }
 
-  return rules.filter((rule) => selectedRuleIds.has(rule.id));
+  const selectedRules = rules.filter((rule) => selectedRuleIds.has(rule.id));
+  if (selectedRules.length === 0) {
+    throw new Error(`playbook verify: rule selection matched no registered rules (${[...selectedRuleIds].join(', ')}).`);
+  }
+  return selectedRules;
 };
 
 export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): VerifyReport => {
   const warnings: VerifyReport['warnings'] = [];
-  const { config, warning: cfgWarning } = loadConfig(repoRoot);
+  const { config: loadedConfig, warning: cfgWarning } = loadConfig(repoRoot);
   if (cfgWarning) warnings.push({ id: 'config-missing', message: cfgWarning });
+  const { config, issues: configIssues } = validateVerifyRulesConfig(loadedConfig);
 
   const scmContext = collectScmContext(repoRoot);
   if (scmContext.diffBase.warning) warnings.push({ id: 'base-selection', message: scmContext.diffBase.warning });
@@ -46,13 +65,24 @@ export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): V
 
   const changedFiles = scmContext.diffBase.baseSha ? getChangedFiles(repoRoot, scmContext.diffBase.baseSha) : [];
 
-  const runner = new RuleRunner(filterRulesForExecution(loadRuleRegistry(repoRoot, config), options));
-  const { failures } = runner.run({
+  const selectedRules = filterRulesForExecution(loadRuleRegistry(repoRoot, config), options);
+  const selectedRuleIds = new Set(selectedRules.map((rule) => rule.id));
+  const configFailures: VerifyReport['failures'] = configIssues
+    .filter((issue) => issue.ruleId === null || selectedRuleIds.has(issue.ruleId))
+    .map((issue) => ({
+      id: 'config.invalid',
+      message: issue.message,
+      evidence: issue.key,
+      fix: `Correct ${issue.key} in playbook.config.json to the documented shape.`
+    }));
+  const runner = new RuleRunner(selectedRules);
+  const ruleResult = runner.run({
     repoRoot,
     changedFiles,
     baseRef: scmContext.diffBase.baseRef,
     baseSha: scmContext.diffBase.baseSha
   });
+  const failures = [...configFailures, ...ruleResult.failures];
   const findingFingerprints = buildVerifyFindingFingerprints({
     baselineRef,
     findings: buildVerifyFindingObservations({ failures, warnings })

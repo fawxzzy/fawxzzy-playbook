@@ -343,7 +343,8 @@ export const runVerify = async (cwd: string, options: VerifyRunOptions): Promise
         warnings: [],
       };
   const nextActions = governanceRequested ? collectNextActions(report, verifyRules) : [];
-  const configuredPolicyRules = new Set(config.verify.policy.rules);
+  // A non-array policy list (for example a string) is reported by the engine as config.invalid; never iterate it.
+  const configuredPolicyRules = new Set<string>(Array.isArray(config.verify.policy.rules) ? config.verify.policy.rules : []);
   const policyEvaluation: PolicyEvaluation[] = report.failures
     .map((failure: VerifyFailure): PolicyEvaluation | undefined => {
       const rule = verifyRules.find((candidate) => candidate.check({ failure }));
@@ -381,7 +382,8 @@ export const runVerify = async (cwd: string, options: VerifyRunOptions): Promise
     });
 
   const inPolicyMode = options.policy;
-  const governanceOk = inPolicyMode ? policyViolations.length === 0 : report.ok;
+  const hasConfigFailures = report.failures.some((failure: VerifyFailure) => failure.id === 'config.invalid');
+  const governanceOk = inPolicyMode ? policyViolations.length === 0 && !hasConfigFailures : report.ok;
   const localVerification = options.local || options.localOnly
     ? engine.runLocalVerification(cwd, config, {
         mode: options.localOnly ? 'local-only' : 'combined',

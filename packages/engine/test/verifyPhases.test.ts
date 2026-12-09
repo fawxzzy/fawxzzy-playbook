@@ -111,4 +111,58 @@ describe('verifyRepo phase/rule selection', () => {
     expect(releaseRule.check).not.toHaveBeenCalled();
     expect(protectedDocRule.check).toHaveBeenCalledTimes(1);
   });
+
+  it('fails loudly and names the valid ids when a requested rule id is not registered', async () => {
+    const releaseRule = {
+      id: 'release.version-governance',
+      description: 'release governance',
+      check: vi.fn(() => ({ failures: [] }))
+    };
+    const notesRule = {
+      id: 'requireNotesOnChanges',
+      description: 'notes',
+      check: vi.fn(() => ({ failures: [] }))
+    };
+
+    loadConfig.mockReturnValue({ config: { verify: { rules: { requireNotesOnChanges: [] } } } });
+    getChangedFiles.mockReturnValue([]);
+    getCoreRules.mockReturnValue([releaseRule, notesRule]);
+    getRegisteredRules.mockImplementation(() => [releaseRule, notesRule]);
+
+    const { verifyRepo } = await import('../src/verify/index.js');
+    const repoRoot = createTempRepoRoot();
+
+    expect(() => verifyRepo(repoRoot, { ruleIds: ['requireNoteOnChanges', 'requireNotesOnChanges'] })).toThrow(
+      'playbook verify: unknown rule id(s): requireNoteOnChanges. Valid rule ids: release.version-governance, requireNotesOnChanges.'
+    );
+    expect(releaseRule.check).not.toHaveBeenCalled();
+    expect(notesRule.check).not.toHaveBeenCalled();
+  });
+
+  it('fails loudly when a requested rule id is registered but outside the selected phase', async () => {
+    const releaseRule = {
+      id: 'release.version-governance',
+      description: 'release governance',
+      check: vi.fn(() => ({ failures: [] }))
+    };
+    const notesRule = {
+      id: 'requireNotesOnChanges',
+      description: 'notes',
+      check: vi.fn(() => ({ failures: [] }))
+    };
+
+    loadConfig.mockReturnValue({ config: { verify: { rules: { requireNotesOnChanges: [] } } } });
+    getChangedFiles.mockReturnValue([]);
+    getCoreRules.mockReturnValue([releaseRule, notesRule]);
+    getRegisteredRules.mockImplementation(() => [releaseRule, notesRule]);
+
+    const { verifyRepo } = await import('../src/verify/index.js');
+    const repoRoot = createTempRepoRoot();
+
+    expect(() => verifyRepo(repoRoot, { phase: 'preflight', ruleIds: ['requireNotesOnChanges'] })).toThrow(
+      'playbook verify: rule id(s) not in phase "preflight": requireNotesOnChanges. Valid rule ids for this phase: release.version-governance.'
+    );
+    expect(releaseRule.check).not.toHaveBeenCalled();
+    expect(notesRule.check).not.toHaveBeenCalled();
+  });
 });
