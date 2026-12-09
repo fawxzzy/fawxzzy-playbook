@@ -856,6 +856,9 @@ export {
   promotePatternCandidate,
   readPatternReviewDecisions,
   PATTERN_REVIEW_DECISIONS_RELATIVE_PATH,
+  PATTERN_REVIEW_QUEUE_RELATIVE_PATH,
+  PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH,
+  findCanonicalPatternKnowledge,
   scorePatternCandidate
 } from './compaction/index.js';
 export type {

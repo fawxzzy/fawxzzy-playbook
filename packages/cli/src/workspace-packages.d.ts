@@ -445,6 +445,7 @@ declare module "@zachariahredfield/playbook-engine" {
   export const listOrchestrationExecutionRuns: (...args: any[]) => any;
   export const readOrchestrationExecutionRun: (...args: any[]) => any;
   export const promotePatternCandidate: (...args: any[]) => any;
+  export const findCanonicalPatternKnowledge: (...args: any[]) => { artifactPath: string; knowledgeId: string } | null;
   export const scorePatternGraph: (...args: any[]) => any;
   export const listTopPatterns: (...args: any[]) => any[];
   export const computePatternFitness: (...args: any[]) => any;

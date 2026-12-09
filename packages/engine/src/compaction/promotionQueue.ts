@@ -6,6 +6,9 @@ import { scorePatternCandidate } from './scorePatternCandidate.js';
 import type { AttractorScoreBreakdown } from './scorePatternCandidate.js';
 import type { PatternConvergenceArtifact, PatternConvergenceCluster } from '../learning/patternConvergence.js';
 import { PATTERN_CONVERGENCE_RELATIVE_PATH } from '../learning/patternConvergence.js';
+import { lookupPromotedMemoryKnowledge } from '../memory/inspection.js';
+import { promoteMemoryCandidate } from '../memory/knowledge.js';
+import type { MemoryReplayCandidate, MemoryReplayResult } from '../schema/memoryReplay.js';
 
 export type ConvergencePrioritySuggestion = {
   proposalOnly: true;
@@ -80,6 +83,10 @@ const REVIEW_QUEUE_RELATIVE_PATH = '.playbook/pattern-review-queue.json' as cons
 const PROMOTED_PATTERNS_RELATIVE_PATH = '.playbook/patterns-promoted.json' as const;
 const REVIEW_DECISIONS_RELATIVE_PATH = '.playbook/pattern-review-decisions.json' as const;
 const DOCTRINE_CANDIDATES_RELATIVE_PATH = '.playbook/doctrine-candidates.json' as const;
+// Canonical promoted store shared with `memory promote`; `patterns list`, `ask|explain|query --with-memory` read it.
+const PATTERN_KNOWLEDGE_RELATIVE_PATH = '.playbook/memory/knowledge/patterns.json' as const;
+const MEMORY_CANDIDATES_RELATIVE_PATH = '.playbook/memory/candidates.json' as const;
+const CANONICAL_CANDIDATE_PREFIX = 'pattern-review:' as const;
 const MIN_RECURRENCE_FOR_REVIEW = 2;
 const MIN_SCORE_FOR_REVIEW = 0.55;
 
@@ -393,6 +400,139 @@ export const readPromotedPatterns = (repoRoot: string): PromotedPatternsArtifact
   return artifact;
 };
 
+type CanonicalPatternSource = {
+  reviewCandidateId: string;
+  sourcePatternId: string;
+  canonicalPatternName: string;
+  reusableEngineeringMeaning: string;
+  examples: string[];
+  confidence: number;
+  evidenceFingerprint: string;
+};
+
+const toCanonicalMemoryCandidate = (source: CanonicalPatternSource): MemoryReplayCandidate => {
+  const evidence = source.examples.slice(0, 3);
+  return {
+    candidateId: `${CANONICAL_CANDIDATE_PREFIX}${source.reviewCandidateId}:${source.evidenceFingerprint.slice(0, 12)}`,
+    kind: 'pattern',
+    title: source.canonicalPatternName,
+    summary: evidence.length > 0 ? `${source.reusableEngineeringMeaning} Evidence: ${evidence.join('; ')}` : source.reusableEngineeringMeaning,
+    clusterKey: `${CANONICAL_CANDIDATE_PREFIX}${source.sourcePatternId}`,
+    salienceScore: source.confidence,
+    salienceFactors: {
+      severity: 0,
+      recurrenceCount: source.examples.length,
+      blastRadius: 0,
+      crossModuleSpread: 0,
+      ownershipDocsGap: 0,
+      novelSuccessfulRemediationSignal: 0
+    },
+    // Stable per source pattern so a re-approval on changed evidence supersedes the earlier canonical entry.
+    fingerprint: createHash('sha256').update(`${CANONICAL_CANDIDATE_PREFIX}${source.sourcePatternId}`).digest('hex'),
+    module: 'pattern-review',
+    ruleId: source.sourcePatternId,
+    failureShape: source.canonicalPatternName,
+    eventCount: source.examples.length,
+    provenance: [
+      {
+        eventId: source.reviewCandidateId,
+        sourcePath: REVIEW_QUEUE_RELATIVE_PATH,
+        fingerprint: source.evidenceFingerprint,
+        runId: null
+      }
+    ],
+    supersession: { evolutionOrdinal: 0, priorCandidateIds: [], supersedesCandidateIds: [] }
+  };
+};
+
+const readMemoryCandidatesForStaging = (candidatesPath: string, originalBytes: Buffer | null): MemoryReplayResult => {
+  if (!originalBytes) {
+    return {
+      schemaVersion: '1.0',
+      command: 'memory-replay',
+      sourceIndex: '.playbook/memory/index.json',
+      generatedAt: new Date(0).toISOString(),
+      totalEvents: 0,
+      clustersEvaluated: 0,
+      candidates: []
+    };
+  }
+  let parsed: MemoryReplayResult;
+  try {
+    parsed = JSON.parse(originalBytes.toString('utf8')) as MemoryReplayResult;
+  } catch {
+    throw new Error(`playbook patterns promote: cannot land approved pattern; invalid JSON at ${MEMORY_CANDIDATES_RELATIVE_PATH}.`);
+  }
+  if (!parsed || !Array.isArray(parsed.candidates)) {
+    throw new Error(`playbook patterns promote: cannot land approved pattern; invalid replay artifact at ${candidatesPath}.`);
+  }
+  return parsed;
+};
+
+// Lands an approved review-queue pattern in the canonical knowledge store through the memory knowledge writer.
+// The writer only promotes from `.playbook/memory/candidates.json`, so the candidate is staged there and the
+// original artifact is restored byte-for-byte (or removed when it did not exist) afterwards.
+const landPatternInCanonicalStore = (repoRoot: string, source: CanonicalPatternSource): void => {
+  const staged = toCanonicalMemoryCandidate(source);
+  const alreadyLanded = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern', includeSuperseded: true }).some(
+    (entry) => entry.candidateId === staged.candidateId
+  );
+  if (alreadyLanded) return;
+
+  const candidatesPath = path.join(repoRoot, MEMORY_CANDIDATES_RELATIVE_PATH);
+  const originalBytes = fs.existsSync(candidatesPath) ? fs.readFileSync(candidatesPath) : null;
+  const base = readMemoryCandidatesForStaging(MEMORY_CANDIDATES_RELATIVE_PATH, originalBytes);
+  fs.mkdirSync(path.dirname(candidatesPath), { recursive: true });
+  try {
+    const stagedArtifact: MemoryReplayResult = {
+      ...base,
+      candidates: [...base.candidates.filter((entry) => entry.candidateId !== staged.candidateId), staged]
+    };
+    fs.writeFileSync(candidatesPath, `${JSON.stringify(stagedArtifact, null, 2)}\n`, 'utf8');
+    promoteMemoryCandidate(repoRoot, staged.candidateId);
+  } finally {
+    if (originalBytes) {
+      fs.writeFileSync(candidatesPath, originalBytes);
+    } else {
+      fs.rmSync(candidatesPath, { force: true });
+    }
+  }
+};
+
+export const findCanonicalPatternKnowledge = (
+  repoRoot: string,
+  reviewCandidateId: string
+): { artifactPath: typeof PATTERN_KNOWLEDGE_RELATIVE_PATH; knowledgeId: string } | null => {
+  const match = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern' }).find(
+    (entry) =>
+      entry.status === 'active' &&
+      entry.provenance.some((provenance) => provenance.eventId === reviewCandidateId && provenance.sourcePath === REVIEW_QUEUE_RELATIVE_PATH)
+  );
+  return match ? { artifactPath: PATTERN_KNOWLEDGE_RELATIVE_PATH, knowledgeId: match.knowledgeId } : null;
+};
+
+// A rerun of an approval whose candidate already left the queue: re-land it if the canonical entry is missing and
+// return the stored review record without appending another decision.
+const replayRecordedApproval = (repoRoot: string, reviewCandidateId: string): PromotionReviewRecord | null => {
+  const recorded = readPatternReviewDecisions(repoRoot).decisions.filter((entry) => entry.candidateId === reviewCandidateId);
+  const latest = recorded[recorded.length - 1];
+  if (!latest || latest.decision.decision !== 'approve') return null;
+  const isPromoted = readPromotedPatterns(repoRoot).promotedPatterns.some((entry) => entry.sourceCandidateId === reviewCandidateId);
+  if (!isPromoted) return null;
+
+  const { sourcePatternId, evidenceFingerprint, ...reviewRecord } = latest;
+  landPatternInCanonicalStore(repoRoot, {
+    reviewCandidateId,
+    sourcePatternId,
+    canonicalPatternName: reviewRecord.canonicalPatternName,
+    reusableEngineeringMeaning: reviewRecord.reusableEngineeringMeaning,
+    examples: reviewRecord.examples,
+    confidence: reviewRecord.confidence,
+    evidenceFingerprint
+  });
+  return reviewRecord;
+};
+
 export const promotePatternCandidate = (
   repoRoot: string,
   input: { id: string; decision: 'approve' | 'reject'; rationale?: string; decidedAt?: string }
@@ -400,7 +540,22 @@ export const promotePatternCandidate = (
   const queue = readPatternReviewQueue(repoRoot);
   const candidate = queue.candidates.find((entry) => entry.id === input.id);
   if (!candidate) {
+    const replayed = input.decision === 'approve' ? replayRecordedApproval(repoRoot, input.id) : null;
+    if (replayed) return replayed;
     throw new Error(`playbook patterns promote: unknown candidate id "${input.id}".`);
+  }
+  const evidenceFingerprint = toEvidenceFingerprint(candidate);
+
+  if (input.decision === 'approve') {
+    landPatternInCanonicalStore(repoRoot, {
+      reviewCandidateId: candidate.id,
+      sourcePatternId: candidate.sourcePatternId,
+      canonicalPatternName: candidate.canonicalPatternName,
+      reusableEngineeringMeaning: candidate.reusableEngineeringMeaning,
+      examples: candidate.examples,
+      confidence: candidate.confidence,
+      evidenceFingerprint
+    });
   }
 
   const decision: PromotionDecision = {
@@ -428,7 +583,7 @@ export const promotePatternCandidate = (
   appendPatternReviewDecision(repoRoot, {
     ...reviewRecord,
     sourcePatternId: candidate.sourcePatternId,
-    evidenceFingerprint: toEvidenceFingerprint(candidate)
+    evidenceFingerprint
   });
 
   const remaining = queue.candidates.filter((entry) => entry.id !== input.id);
@@ -468,3 +623,4 @@ export const PATTERN_REVIEW_QUEUE_RELATIVE_PATH = REVIEW_QUEUE_RELATIVE_PATH;
 export const PATTERN_REVIEW_DECISIONS_RELATIVE_PATH = REVIEW_DECISIONS_RELATIVE_PATH;
 export const PROMOTED_PATTERNS_ARTIFACT_RELATIVE_PATH = PROMOTED_PATTERNS_RELATIVE_PATH;
 export const DOCTRINE_CANDIDATES_ARTIFACT_RELATIVE_PATH = DOCTRINE_CANDIDATES_RELATIVE_PATH;
+export const PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH = PATTERN_KNOWLEDGE_RELATIVE_PATH;

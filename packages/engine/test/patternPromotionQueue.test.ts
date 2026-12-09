@@ -5,8 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDoctrineCandidatesArtifact,
   buildPatternReviewQueue,
+  findCanonicalPatternKnowledge,
+  lookupPromotedMemoryKnowledge,
   PATTERN_CONVERGENCE_RELATIVE_PATH,
+  PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH,
   PATTERN_REVIEW_DECISIONS_RELATIVE_PATH,
+  PATTERN_REVIEW_QUEUE_RELATIVE_PATH,
   readPatternReviewDecisions,
   queryPatternReviewQueue,
   queryPromotedPatterns,
@@ -16,6 +20,12 @@ import {
 import type { PatternCompactionArtifact } from '../src/compaction/compactPatterns.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
+
+const compactedPattern = (occurrences: number): PatternCompactionArtifact => ({
+  schemaVersion: '1.0',
+  command: 'pattern-compaction',
+  patterns: [{ id: 'MODULE_TEST_ABSENCE', bucket: 'testing', occurrences, examples: ['module lacks tests'] }]
+});
 
 describe('pattern promotion queue', () => {
   it('builds deterministic review queue from compacted patterns', () => {
@@ -158,6 +168,123 @@ describe('pattern promotion queue', () => {
     expect(decisions.map((entry) => entry.decision.decision)).toEqual(['reject', 'approve']);
     expect(decisions.map((entry) => entry.decision.decidedAt)).toEqual(['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z']);
     expect(buildPatternReviewQueue(compacted, '2026-01-04T00:00:00.000Z', { repoRoot: repo }).candidates).toHaveLength(1);
+  });
+
+  it('lands an approved pattern in the canonical knowledge store with provenance pointing at the review-queue item', () => {
+    const repo = createRepo('playbook-pattern-canonical-approve');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+
+    const knowledge = lookupPromotedMemoryKnowledge(repo, { kind: 'pattern' });
+    expect(knowledge).toHaveLength(1);
+    const evidenceFingerprint = readPatternReviewDecisions(repo).decisions[0]?.evidenceFingerprint;
+    expect(knowledge[0]).toMatchObject({
+      kind: 'pattern',
+      title: 'module test absence',
+      ruleId: 'MODULE_TEST_ABSENCE',
+      module: 'pattern-review',
+      failureShape: 'module test absence',
+      status: 'active',
+      candidateId: `pattern-review:candidate-module_test_absence:${evidenceFingerprint?.slice(0, 12)}`,
+      provenance: [
+        {
+          eventId: 'candidate-module_test_absence',
+          sourcePath: PATTERN_REVIEW_QUEUE_RELATIVE_PATH,
+          fingerprint: evidenceFingerprint,
+          runId: null
+        }
+      ]
+    });
+    expect(knowledge[0]?.summary).toContain('module lacks tests');
+    expect(findCanonicalPatternKnowledge(repo, 'candidate-module_test_absence')).toEqual({
+      artifactPath: PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH,
+      knowledgeId: knowledge[0]?.knowledgeId
+    });
+    expect(fs.existsSync(path.join(repo, '.playbook', 'memory', 'candidates.json'))).toBe(false);
+  });
+
+  it('restores an existing memory candidates artifact byte-for-byte after landing the pattern', () => {
+    const repo = createRepo('playbook-pattern-canonical-restore');
+    const candidatesPath = path.join(repo, '.playbook', 'memory', 'candidates.json');
+    fs.mkdirSync(path.dirname(candidatesPath), { recursive: true });
+    const original = '{\n  "schemaVersion": "1.0",\n  "command": "memory-replay",\n  "candidates": []\n}\n';
+    fs.writeFileSync(candidatesPath, original);
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+
+    expect(fs.readFileSync(candidatesPath, 'utf8')).toBe(original);
+    expect(lookupPromotedMemoryKnowledge(repo, { kind: 'pattern' })).toHaveLength(1);
+  });
+
+  it('writes nothing to the canonical knowledge store for a rejected decision', () => {
+    const repo = createRepo('playbook-pattern-canonical-reject');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+
+    promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'reject', decidedAt: '2026-01-02T00:00:00.000Z' });
+
+    expect(fs.existsSync(path.join(repo, PATTERN_KNOWLEDGE_ARTIFACT_RELATIVE_PATH))).toBe(false);
+    expect(findCanonicalPatternKnowledge(repo, 'candidate-module_test_absence')).toBeNull();
+  });
+
+  it('keeps one canonical entry when the same approval is rerun after the queue is rebuilt', () => {
+    const repo = createRepo('playbook-pattern-canonical-rerun-rebuilt');
+    for (const decidedAt of ['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z']) {
+      writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z', { repoRoot: repo }));
+      promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt });
+    }
+
+    expect(lookupPromotedMemoryKnowledge(repo, { kind: 'pattern', includeSuperseded: true })).toHaveLength(1);
+    expect(queryPromotedPatterns(repo).promotedPatterns).toHaveLength(1);
+  });
+
+  it('treats a rerun approval of an already-promoted id as a no-op instead of an unknown-id error', () => {
+    const repo = createRepo('playbook-pattern-canonical-rerun-direct');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+    const first = promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-02T00:00:00.000Z' });
+
+    const rerun = promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt: '2026-01-05T00:00:00.000Z' });
+
+    expect(rerun).toEqual(first);
+    expect(readPatternReviewDecisions(repo).decisions).toHaveLength(1);
+    expect(lookupPromotedMemoryKnowledge(repo, { kind: 'pattern', includeSuperseded: true })).toHaveLength(1);
+    expect(() => promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'reject' })).toThrow(
+      'playbook patterns promote: unknown candidate id "candidate-module_test_absence".'
+    );
+  });
+
+  it('supersedes the earlier canonical entry when the pattern is re-approved on changed evidence', () => {
+    const repo = createRepo('playbook-pattern-canonical-changed-evidence');
+    for (const [occurrences, decidedAt] of [
+      [3, '2026-01-02T00:00:00.000Z'],
+      [4, '2026-01-03T00:00:00.000Z']
+    ] as const) {
+      writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(occurrences), '2026-01-01T00:00:00.000Z', { repoRoot: repo }));
+      promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve', decidedAt });
+    }
+
+    const all = lookupPromotedMemoryKnowledge(repo, { kind: 'pattern', includeSuperseded: true });
+    expect(all).toHaveLength(2);
+    expect(all.map((entry) => entry.status).sort()).toEqual(['active', 'superseded']);
+    const active = lookupPromotedMemoryKnowledge(repo, { kind: 'pattern' });
+    expect(active).toHaveLength(1);
+    expect(findCanonicalPatternKnowledge(repo, 'candidate-module_test_absence')?.knowledgeId).toBe(active[0]?.knowledgeId);
+  });
+
+  it('fails before writing any receipt when the memory candidates artifact is unreadable', () => {
+    const repo = createRepo('playbook-pattern-canonical-corrupt');
+    const candidatesPath = path.join(repo, '.playbook', 'memory', 'candidates.json');
+    fs.mkdirSync(path.dirname(candidatesPath), { recursive: true });
+    fs.writeFileSync(candidatesPath, '{ not json');
+    writePatternReviewQueue(repo, buildPatternReviewQueue(compactedPattern(3), '2026-01-01T00:00:00.000Z'));
+
+    expect(() => promotePatternCandidate(repo, { id: 'candidate-module_test_absence', decision: 'approve' })).toThrow();
+
+    expect(fs.readFileSync(candidatesPath, 'utf8')).toBe('{ not json');
+    expect(readPatternReviewDecisions(repo).decisions).toEqual([]);
+    expect(queryPatternReviewQueue(repo).candidates).toHaveLength(1);
+    expect(queryPromotedPatterns(repo).promotedPatterns).toHaveLength(0);
   });
 
   it('returns an empty decision log when none has been recorded', () => {
