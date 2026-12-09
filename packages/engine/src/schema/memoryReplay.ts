@@ -63,6 +63,17 @@ export type MemoryReplayThresholdReport = {
   belowThresholdUnits: number;
   /** Clusters that passed the gate but fell outside the candidate cap. */
   overCapClusters: number;
+  /** Clusters that passed the gate but were excluded because they carry no cause (bare `outcome:<status>`, e.g. outcome:partial). */
+  excludedCauselessClusters: number;
+  excludedCauselessUnits: number;
+};
+
+/** The memory-pressure admission decision for this replay, and whether the candidate queue was rewritten. */
+export type MemoryReplayAdmissionReport = {
+  band: 'normal' | 'warm' | 'pressure' | 'critical';
+  action: 'admit' | 'dedupe' | 'rollup' | 'skip';
+  reason: string;
+  written: boolean;
 };
 
 export type MemoryReplayCandidate = {
@@ -122,4 +133,5 @@ export type MemoryReplayResult = {
   threshold?: MemoryReplayThresholdReport;
   candidates: MemoryReplayCandidate[];
   replayEvidence?: SessionReplayEvidenceArtifact;
+  admission?: MemoryReplayAdmissionReport;
 };

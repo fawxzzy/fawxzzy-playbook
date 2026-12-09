@@ -1,3 +1,4 @@
+import { getCliSchema } from '@zachariahredfield/playbook-engine';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -418,6 +419,30 @@ describe('CLI JSON contract snapshots', () => {
       const stalePayload = runCliJsonContract(['knowledge', 'stale', '--json'], fixtureRepo) as { summary: { total: number }, knowledge: unknown[] };
       expect(stalePayload.summary.total).toBe(0);
       expect(stalePayload.knowledge).toEqual([]);
+    } finally {
+      fs.rmSync(fixtureRepo, { recursive: true, force: true });
+    }
+  });
+
+  it('validates query output (plain, architecture, --with-memory with the memory block) against exactly one query schema variant', { timeout: 120000 }, () => {
+    const fixtureRepo = createContractFixtureRepo();
+
+    try {
+      runCliJsonContract(['index', '--json'], fixtureRepo);
+      const schema = runCliJsonContract(['schema', 'query', '--json'], fixtureRepo) as { oneOf: unknown[] };
+      const engineSchema = getCliSchema('query') as { oneOf: unknown[] };
+      expect(schema.oneOf.length, 'schema query must equal the engine query schema (one owner)').toBe(engineSchema.oneOf.length);
+      for (const args of [
+        ['query', 'modules', '--json'],
+        ['query', 'architecture', '--json'],
+        ['query', 'modules', '--with-memory', '--json'],
+        ['query', 'architecture', '--with-memory', '--json']
+      ]) {
+        const payload = runCliJsonContract(args, fixtureRepo) as Record<string, unknown>;
+        if (args.includes('--with-memory')) expect(payload.memory).toMatchObject({ requested: true, store: '.playbook/memory/knowledge' });
+        const matching = schema.oneOf.filter((variant) => validateAgainstSchema(payload, variant)).length;
+        expect(matching, `${args.join(' ')} must match exactly one query schema variant`).toBe(1);
+      }
     } finally {
       fs.rmSync(fixtureRepo, { recursive: true, force: true });
     }

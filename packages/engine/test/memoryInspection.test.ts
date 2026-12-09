@@ -198,4 +198,28 @@ describe('memory inspection helpers', () => {
 
     vi.useRealTimers();
   });
+
+  it('drops candidates a human already promoted when excludePromoted is set (candidateId and sourceCandidateIds links)', () => {
+    const root = setupRepo();
+    const queuePath = path.join(root, '.playbook/memory/candidates.json');
+    const queue = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
+    queue.candidates.push({ ...queue.candidates[0], candidateId: 'cand-merged' }, { ...queue.candidates[0], candidateId: 'cand-open' });
+    writeJson(queuePath, queue);
+    const knowledgePath = path.join(root, '.playbook/memory/knowledge/patterns.json');
+    const knowledge = JSON.parse(fs.readFileSync(knowledgePath, 'utf8'));
+    // pattern-active links cand-fresh by candidateId; a supersede merge links cand-merged only through sourceCandidateIds.
+    knowledge.entries[0].sourceCandidateIds = ['cand-fresh', 'cand-merged'];
+    writeJson(knowledgePath, knowledge);
+
+    expect(lookupMemoryCandidateKnowledge(root, { includeStale: true }).map((entry) => entry.candidateId)).toEqual([
+      'cand-fresh',
+      'cand-stale',
+      'cand-merged',
+      'cand-open'
+    ]);
+    // cand-stale was promoted as pattern-superseded: still decided, so it is not shown for review again.
+    expect(lookupMemoryCandidateKnowledge(root, { includeStale: true, excludePromoted: true }).map((entry) => entry.candidateId)).toEqual([
+      'cand-open'
+    ]);
+  });
 });

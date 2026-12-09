@@ -7,7 +7,10 @@ import type { RepositoryEvent } from '../memory/events.js';
 export const KNOWLEDGE_CANDIDATES_RELATIVE_PATH = '.playbook/knowledge-candidates.json' as const;
 export const KNOWLEDGE_PROMOTIONS_RELATIVE_PATH = '.playbook/knowledge-promotions.json' as const;
 
-export type DoctrineLifecycleStage = 'candidate' | 'compacted' | 'promoted' | 'retired';
+// 'proposed' is the strongest stage automation assigns: the item is queued for a human, never promoted.
+// Only a human `playbook memory promote` / `patterns promote --decision approve` writes the promoted store.
+// 'promoted' is kept only so artifacts written by v0.79.0 and earlier still parse; nothing assigns it now.
+export type DoctrineLifecycleStage = 'candidate' | 'compacted' | 'proposed' | 'promoted' | 'retired';
 export type DoctrineGatingTier = 'AUTO-SAFE' | 'CONVERSATIONAL' | 'GOVERNANCE';
 
 export type DoctrinePromotionCandidate = {
@@ -221,13 +224,13 @@ const determineLifecycle = (input: {
 
   if (evidenceCount >= MIN_PROMOTED_EVIDENCE && runCount >= MIN_PROMOTED_RUNS && input.current.confidence_score >= MIN_PROMOTED_CONFIDENCE) {
     if (approved) {
-      nextStage = 'promoted';
+      nextStage = 'proposed';
       rationale = requiresGovernance
-        ? 'Governance-gated promotion approved with sufficient repeated evidence.'
-        : 'Promotion threshold met with repeated inspectable evidence.';
+        ? 'Governance-gated proposal approved with sufficient repeated evidence; awaiting human promotion (playbook memory promote).'
+        : 'Proposal threshold met with repeated inspectable evidence; awaiting human promotion (playbook memory promote).';
     } else {
       nextStage = 'compacted';
-      rationale = 'Promotion threshold met but governance approval missing.';
+      rationale = 'Proposal threshold met but governance approval missing.';
     }
   }
 
@@ -255,7 +258,9 @@ const proposeRetirements = (input: {
 }): DoctrinePromotionCandidate[] => {
   const nextIds = new Set(input.nextCandidates.map((candidate) => candidate.candidate_id));
   return input.previousCandidates
-    .filter((candidate) => candidate.lifecycle_stage === 'promoted' && !nextIds.has(candidate.candidate_id))
+    .filter(
+      (candidate) => (candidate.lifecycle_stage === 'proposed' || candidate.lifecycle_stage === 'promoted') && !nextIds.has(candidate.candidate_id)
+    )
     .map((candidate) => ({
       ...candidate,
       lifecycle_stage: 'retired',
@@ -297,13 +302,14 @@ export const generateDoctrinePromotionArtifacts = (input: {
 
   const transitioned = mergedCandidates.map((candidate) => determineLifecycle({ current: candidate, approvals }));
   const activeCandidates = transitioned.map((entry) => entry.candidate);
+  const previousStages = new Map(previousCandidates.map((candidate) => [candidate.candidate_id, candidate.lifecycle_stage]));
   const retirements = proposeRetirements({ nextCandidates: activeCandidates, previousCandidates });
 
   const transitions: DoctrinePromotionDecision[] = transitioned.map((entry) => entry.transition);
   for (const retirement of retirements) {
     transitions.push({
       candidate_id: retirement.candidate_id,
-      from_stage: 'promoted',
+      from_stage: previousStages.get(retirement.candidate_id) ?? 'proposed',
       to_stage: 'retired',
       governance_gated: retirement.gating_tier === 'GOVERNANCE',
       approved: true,

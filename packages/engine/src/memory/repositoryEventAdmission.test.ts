@@ -34,6 +34,17 @@ describe('repository event admission reads the real outcome field', () => {
     expect(statuses).toEqual(['success', 'failure']);
   });
 
+  it('keeps a different successful command execution in the warm band (duplicates are same-content events only)', () => {
+    const repoRoot = makeRepo();
+    writeWarmBand(repoRoot);
+    const base = { duration_ms: 10, artifacts_read: [], artifacts_written: [], success_status: 'success' as const };
+    recordCommandExecution(repoRoot, { ...base, command_name: 'verify', timestamp: '2026-01-01T00:00:00.000Z' });
+    recordCommandExecution(repoRoot, { ...base, command_name: 'plan', timestamp: '2026-01-02T00:00:00.000Z' });
+
+    const names = queryRepositoryEvents(repoRoot, { event_type: 'command_execution' }).map((event) => (event.payload as { command_name: string }).command_name);
+    expect(names.sort()).toEqual(['plan', 'verify']);
+  });
+
   it('still dedupes a repeated successful command execution in the warm band', () => {
     const repoRoot = makeRepo();
     writeWarmBand(repoRoot);

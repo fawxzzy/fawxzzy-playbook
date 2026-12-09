@@ -51,6 +51,10 @@ export const readContractPatternGraph = (cwd: string): PatternGraphArtifact => {
 };
 
 
+export const PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH = '.playbook/memory/knowledge/patterns.json' as const;
+
+export const patternKnowledgeStoreExists = (cwd: string): boolean => fs.existsSync(path.join(cwd, ...PATTERNS_PATH));
+
 export const readPatternKnowledgeGraph = (cwd: string): PatternGraph => {
   const artifactPath = path.join(cwd, ...PATTERNS_PATH);
   if (!fs.existsSync(artifactPath)) {

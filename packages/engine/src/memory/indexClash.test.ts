@@ -62,7 +62,11 @@ describe('shared memory index (temporal + repository writers)', () => {
   it('replays a repository-shaped index without events[] as zero temporal events instead of throwing', () => {
     const repoRoot = makeRepo();
     recordBlockedLane(repoRoot);
-    expect(readIndex(repoRoot).events).toBeUndefined();
+    // The writer now seeds kind/events[] (memory-index contract); an index written by v0.79.0 and earlier has neither.
+    expect(readIndex(repoRoot)).toMatchObject({ kind: 'playbook-temporal-memory-index', events: [] });
+    const temporalKeys = new Set(['kind', 'events', 'byModule', 'byRule', 'byFingerprint']);
+    const legacyShape = Object.fromEntries(Object.entries(readIndex(repoRoot)).filter(([key]) => !temporalKeys.has(key)));
+    fs.writeFileSync(path.join(repoRoot, '.playbook', 'memory', 'index.json'), JSON.stringify(legacyShape), 'utf8');
 
     const replay = replayMemoryToCandidates(repoRoot);
     expect(replay.sources?.['temporal-events'].unitsFound).toBe(0);

@@ -8,6 +8,7 @@ import type { PatternConvergenceArtifact, PatternConvergenceCluster } from '../l
 import { PATTERN_CONVERGENCE_RELATIVE_PATH } from '../learning/patternConvergence.js';
 import { lookupPromotedMemoryKnowledge } from '../memory/inspection.js';
 import { promoteMemoryCandidate } from '../memory/knowledge.js';
+import { readPromotedPatternsView } from './promotedPatternsView.js';
 import type { MemoryReplayCandidate, MemoryReplayResult } from '../schema/memoryReplay.js';
 
 export type ConvergencePrioritySuggestion = {
@@ -118,6 +119,8 @@ export type PromotedPatternsArtifact = {
   schemaVersion: '1.0';
   kind: 'playbook-promoted-patterns';
   promotedPatterns: PromotedPattern[];
+  /** Present only when legacy `.playbook/patterns-promoted.json` entries were read as a fallback. */
+  deprecation?: string;
 };
 
 export type DoctrineCandidate = {
@@ -391,14 +394,9 @@ export const readPatternReviewQueue = (repoRoot: string): PatternReviewQueueArti
   return artifact;
 };
 
-export const readPromotedPatterns = (repoRoot: string): PromotedPatternsArtifact => {
-  const filePath = path.join(repoRoot, PROMOTED_PATTERNS_RELATIVE_PATH);
-  const artifact = readJsonIfExists<PromotedPatternsArtifact>(filePath);
-  if (!artifact) {
-    return { schemaVersion: '1.0', kind: 'playbook-promoted-patterns', promotedPatterns: [] };
-  }
-  return artifact;
-};
+// Derived from the canonical store (.playbook/memory/knowledge/patterns.json); legacy patterns-promoted.json is a
+// read-only fallback that adds a one-line `deprecation` note. Nothing writes patterns-promoted.json any more.
+export const readPromotedPatterns = (repoRoot: string): PromotedPatternsArtifact => readPromotedPatternsView(repoRoot);
 
 type CanonicalPatternSource = {
   reviewCandidateId: string;
@@ -589,33 +587,7 @@ export const promotePatternCandidate = (
   const remaining = queue.candidates.filter((entry) => entry.id !== input.id);
   writePatternReviewQueue(repoRoot, { ...queue, candidates: remaining });
 
-  if (decision.decision === 'approve') {
-    const promoted = readPromotedPatterns(repoRoot);
-    const promotedPattern: PromotedPattern = {
-      id: candidate.sourcePatternId,
-      sourceCandidateId: candidate.id,
-      canonicalPatternName: candidate.canonicalPatternName,
-      whyItExists: candidate.whyItExists,
-      examples: candidate.examples,
-      confidence: candidate.confidence,
-      reusableEngineeringMeaning: candidate.reusableEngineeringMeaning,
-      promotedAt: decision.decidedAt,
-      reviewRecord
-    };
-
-    const nextPromotedPatterns = [...promoted.promotedPatterns.filter((entry) => entry.id !== promotedPattern.id), promotedPattern].sort(
-      (left, right) => left.id.localeCompare(right.id)
-    );
-
-    const outputPath = path.join(repoRoot, PROMOTED_PATTERNS_RELATIVE_PATH);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(
-      outputPath,
-      `${JSON.stringify({ schemaVersion: '1.0', kind: 'playbook-promoted-patterns', promotedPatterns: nextPromotedPatterns }, null, 2)}\n`,
-      'utf8'
-    );
-  }
-
+  // The approval already landed in the canonical store above; the legacy patterns-promoted.json is not written.
   return reviewRecord;
 };
 

@@ -187,7 +187,7 @@ const buildAiContextSnapshot = (cwd: string): Omit<AiContextResult, 'memoryState
           entry.name === 'query'
             ? 'playbook query modules --json'
             : entry.name === 'ask'
-              ? 'playbook ask \"where should a new feature live?\" --repo-context --json'
+              ? 'playbook ask \"where should a new feature live?\" --repo-context --with-memory --json'
               : entry.name === 'explain'
                 ? 'playbook explain architecture --json'
                 : entry.name === 'apply'

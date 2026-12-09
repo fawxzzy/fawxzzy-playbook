@@ -1,20 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readPromotedPatterns } from '../compaction/promotionQueue.js';
+import {
+  LEGACY_PROMOTED_PATTERNS_DEPRECATION,
+  LEGACY_PROMOTED_PATTERNS_RELATIVE_PATH,
+  readPromotedPatternsWithSources
+} from '../compaction/promotedPatternsView.js';
 import { expandMemoryProvenance, lookupPromotedMemoryKnowledge, lookupMemoryCandidateKnowledge } from '../memory/inspection.js';
 import type { MemoryReplayCandidateProvenance } from '../schema/memoryReplay.js';
 import { readSession, SESSION_ARTIFACT_RELATIVE_PATH } from '../session/sessionStore.js';
 import { stripRelevance } from '../util/stripRelevance.js';
 
-type KnowledgeHitSource = 'promoted-pattern' | 'knowledge-candidate';
+// 'promoted-knowledge' = canonical .playbook/memory/knowledge store; 'memory-candidate' = .playbook/memory/candidates.json.
+// 'promoted-pattern' and 'knowledge-candidate' are legacy fallbacks, read only for entries the canonical stores lack.
+type KnowledgeHitSource = 'promoted-knowledge' | 'memory-candidate' | 'promoted-pattern' | 'knowledge-candidate';
 
-type MemorySourceKind = 'promoted-patterns' | 'knowledge-candidates' | 'session' | 'runtime-runs' | 'doctrine-registry';
+type MemorySourceKind =
+  | 'promoted-knowledge'
+  | 'memory-candidates'
+  | 'promoted-patterns'
+  | 'knowledge-candidates'
+  | 'session'
+  | 'runtime-runs'
+  | 'doctrine-registry';
 
 export type RuntimeMemorySource = {
   kind: MemorySourceKind;
   artifact: string;
   available: boolean;
   records: number;
+  /** One-line note, present only on legacy fallback stores. */
+  deprecation?: string;
 };
 
 export type RuntimeKnowledgeHit = {
@@ -213,8 +228,18 @@ const readKnowledgeCandidates = (projectRoot: string): KnowledgeCandidatesArtifa
     return null;
   }
 
-  return JSON.parse(fs.readFileSync(artifactPath, 'utf8')) as KnowledgeCandidatesArtifact;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(artifactPath, 'utf8')) as KnowledgeCandidatesArtifact;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
 };
+
+const MEMORY_KNOWLEDGE_DIR_RELATIVE_PATH = '.playbook/memory/knowledge' as const;
+const MEMORY_CANDIDATES_RELATIVE_PATH = '.playbook/memory/candidates.json' as const;
+const LEGACY_KNOWLEDGE_CANDIDATES_DEPRECATION =
+  'Deprecated: .playbook/knowledge/candidates.json is read directly only until "playbook memory replay" folds it into .playbook/memory/candidates.json.';
 
 const summarizeMemory = (input: { sources: RuntimeMemorySource[]; knowledgeHits: RuntimeKnowledgeHit[]; events: RuntimeRecentRelevantEvent[] }): string => {
   const available = input.sources.filter((source) => source.available).map((source) => source.kind);
@@ -510,8 +535,41 @@ export const readRuntimeMemoryEnvelope = (projectRoot: string, options?: Runtime
   const maxEntries = options?.limit ?? 3;
   const relevanceTokens = normalizeTokens(`${options?.target ?? ''} ${options?.question ?? ''}`.trim());
 
-  const promotedPatterns = readPromotedPatterns(projectRoot);
-  const promotedHits = promotedPatterns.promotedPatterns
+  const rankHits = <T extends { id: string; confidence?: number; relevance: number }>(hits: T[]): Array<Omit<T, 'relevance'>> =>
+    hits
+      .filter((entry) => relevanceTokens.length === 0 || entry.relevance > 0)
+      .sort((left, right) => right.relevance - left.relevance || (right.confidence ?? 0) - (left.confidence ?? 0) || left.id.localeCompare(right.id))
+      .slice(0, maxEntries)
+      .map(stripRelevance);
+
+  // Canonical promoted store: only entries a human promoted (memory promote / patterns promote approve), active only.
+  const promotedKnowledge = lookupPromotedMemoryKnowledge(projectRoot).filter((entry) => entry.status === 'active');
+  const promotedKnowledgeHits = rankHits(
+    promotedKnowledge.map((entry) => ({
+      id: entry.knowledgeId,
+      source: 'promoted-knowledge' as const,
+      summary: entry.summary,
+      relevance: scoreRelevance(relevanceTokens, [entry.knowledgeId, entry.kind, entry.title, entry.summary, entry.module, entry.ruleId, entry.failureShape].join(' '))
+    }))
+  );
+
+  // Candidate queue shown by `playbook memory candidates` (same staleness default).
+  const memoryCandidatesPresent = fs.existsSync(path.join(projectRoot, MEMORY_CANDIDATES_RELATIVE_PATH));
+  // A candidate a human already promoted is decided; it is not shown again as a candidate (same rule as `memory candidates`).
+  const memoryCandidates = memoryCandidatesPresent ? lookupMemoryCandidateKnowledge(projectRoot, { excludePromoted: true }) : [];
+  const memoryCandidateHits = rankHits(
+    memoryCandidates.map((candidate) => ({
+      id: candidate.candidateId,
+      source: 'memory-candidate' as const,
+      summary: candidate.summary,
+      confidence: candidate.salienceScore,
+      relevance: scoreRelevance(relevanceTokens, [candidate.candidateId, candidate.kind, candidate.title, candidate.summary, candidate.module, candidate.ruleId, candidate.failureShape].join(' '))
+    }))
+  );
+
+  const legacyPromotedPath = path.join(projectRoot, LEGACY_PROMOTED_PATTERNS_RELATIVE_PATH);
+  const legacyPromotedPatterns = fs.existsSync(legacyPromotedPath) ? readPromotedPatternsWithSources(projectRoot).legacyPatterns : [];
+  const promotedHits = legacyPromotedPatterns
     .map((pattern) => {
       const content = [pattern.id, pattern.canonicalPatternName, pattern.whyItExists, pattern.reusableEngineeringMeaning, ...pattern.examples].join(' ');
       return {
@@ -527,7 +585,8 @@ export const readRuntimeMemoryEnvelope = (projectRoot: string, options?: Runtime
     .slice(0, maxEntries)
     .map(stripRelevance);
 
-  const candidates = readKnowledgeCandidates(projectRoot);
+  // Legacy learn draft: read directly only while the canonical candidate queue does not exist yet.
+  const candidates = memoryCandidatesPresent ? null : readKnowledgeCandidates(projectRoot);
   const candidateHits = (candidates?.candidates ?? [])
     .map((candidate) => {
       const theme = candidate.theme ?? 'unknown-theme';
@@ -608,20 +667,42 @@ export const readRuntimeMemoryEnvelope = (projectRoot: string, options?: Runtime
     });
   }
 
-  const knowledgeHits = [...promotedHits, ...candidateHits].slice(0, maxEntries * 2);
+  const knowledgeHits = [...promotedKnowledgeHits, ...promotedHits, ...memoryCandidateHits, ...candidateHits].slice(0, maxEntries * 2);
   const memorySources: RuntimeMemorySource[] = [
     {
-      kind: 'promoted-patterns',
-      artifact: '.playbook/patterns-promoted.json',
-      available: promotedPatterns.promotedPatterns.length > 0,
-      records: promotedPatterns.promotedPatterns.length
+      kind: 'promoted-knowledge',
+      artifact: MEMORY_KNOWLEDGE_DIR_RELATIVE_PATH,
+      available: promotedKnowledge.length > 0,
+      records: promotedKnowledge.length
     },
     {
-      kind: 'knowledge-candidates',
-      artifact: KNOWLEDGE_CANDIDATES_RELATIVE_PATH,
-      available: Boolean(candidates),
-      records: candidates?.candidates?.length ?? 0
+      kind: 'memory-candidates',
+      artifact: MEMORY_CANDIDATES_RELATIVE_PATH,
+      available: memoryCandidatesPresent,
+      records: memoryCandidates.length
     },
+    ...(fs.existsSync(legacyPromotedPath)
+      ? [
+          {
+            kind: 'promoted-patterns' as const,
+            artifact: LEGACY_PROMOTED_PATTERNS_RELATIVE_PATH,
+            available: legacyPromotedPatterns.length > 0,
+            records: legacyPromotedPatterns.length,
+            deprecation: LEGACY_PROMOTED_PATTERNS_DEPRECATION
+          }
+        ]
+      : []),
+    ...(candidates
+      ? [
+          {
+            kind: 'knowledge-candidates' as const,
+            artifact: KNOWLEDGE_CANDIDATES_RELATIVE_PATH,
+            available: true,
+            records: candidates.candidates?.length ?? 0,
+            deprecation: LEGACY_KNOWLEDGE_CANDIDATES_DEPRECATION
+          }
+        ]
+      : []),
     {
       kind: 'doctrine-registry',
       artifact: DOCTRINE_REGISTRY_RELATIVE_PATH,

@@ -52,7 +52,7 @@ export const executionOutcome = (id: string, lane: string, outcome: string, summ
   payload: { lane_id: lane, outcome, summary }
 });
 
-/** A repository-event-only index (the shape `events.ts` writes): no temporal `events[]`. */
+/** A repository-event-only index in the shape `events.ts` wrote up to v0.79.0: no `kind`, no temporal `events[]`. */
 export const writeRepositoryOnlyIndex = (root: string, total: number): void =>
   writeRepoJson(root, '.playbook/memory/index.json', {
     schemaVersion: '1.0',
@@ -61,7 +61,7 @@ export const writeRepositoryOnlyIndex = (root: string, total: number): void =>
     by_event_type: { lane_transition: { count: total, latest_timestamp: '2026-11-01T00:00:00Z' } }
   });
 
-export type KnowledgeCandidateSpec = { id: string; stage: 'candidate' | 'promoted' | 'compacted' | 'retired'; evidence?: string[]; family?: string };
+export type KnowledgeCandidateSpec = { id: string; stage: 'candidate' | 'proposed' | 'promoted' | 'compacted' | 'retired'; evidence?: string[]; family?: string };
 
 /** Writes `.playbook/knowledge-candidates.json` in the shape `improve` writes. */
 export const writeKnowledgeCandidates = (root: string, candidates: KnowledgeCandidateSpec[]): void =>

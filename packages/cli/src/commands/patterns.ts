@@ -1,7 +1,7 @@
 import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, scorePatternGraph } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
-import { findPatternNode, findRelatedPatterns, readContractPatternGraph, readPatternKnowledgeGraph, summarizePatternLayers } from './patterns/graph.js';
+import { findPatternNode, findRelatedPatterns, readContractPatternGraph, patternKnowledgeStoreExists, PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH, readPatternKnowledgeGraph, summarizePatternLayers } from './patterns/graph.js';
 import { runPatternsOutcomes } from './patterns/outcomes.js';
 import { runPatternsDoctrineCandidates } from './patterns/doctrineCandidates.js';
 import { runPatternsAntiPatterns } from './patterns/antiPatterns.js';
@@ -224,6 +224,17 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
 
     if (subcommand === 'verta') {
       return runPatternsVerta(cwd, commandArgs.slice(1), options);
+    }
+
+    if (subcommand === 'list' && !patternKnowledgeStoreExists(cwd)) {
+      // A repo with nothing promoted yet is a normal state, not an error.
+      const message = `No promoted patterns yet: ${PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH} does not exist. A human promotes with "playbook memory promote <candidate-id>" or "playbook patterns promote --id <id> --decision approve".`;
+      if (options.format === 'json') {
+        emitJsonOutput({ cwd, command: 'patterns', payload: { schemaVersion: '1.0', command: 'patterns', action: 'list', patterns: [], message }, outFile: options.outFile });
+      } else if (!options.quiet) {
+        console.log(message);
+      }
+      return ExitCode.Success;
     }
 
     const graph = readPatternKnowledgeGraph(cwd);

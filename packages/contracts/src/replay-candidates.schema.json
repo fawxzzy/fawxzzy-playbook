@@ -85,7 +85,21 @@
         "maxCandidates": { "type": "integer", "minimum": 1 },
         "belowThresholdClusters": { "type": "integer", "minimum": 0 },
         "belowThresholdUnits": { "type": "integer", "minimum": 0 },
-        "overCapClusters": { "type": "integer", "minimum": 0 }
+        "overCapClusters": { "type": "integer", "minimum": 0 },
+        "excludedCauselessClusters": { "description": "Clusters that passed the gate but carry no cause (bare outcome:<status>, e.g. outcome:partial); never candidates.", "type": "integer", "minimum": 0 },
+        "excludedCauselessUnits": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "admission": {
+      "description": "Memory-pressure admission decision for this replay. Only action admit rewrites the queue; written says whether it did.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["band", "action", "reason", "written"],
+      "properties": {
+        "band": { "enum": ["normal", "warm", "pressure", "critical"] },
+        "action": { "enum": ["admit", "dedupe", "rollup", "skip"] },
+        "reason": { "type": "string" },
+        "written": { "type": "boolean" }
       }
     },
     "replayEvidence": { "$ref": "./session-replay-evidence.schema.json" },
