@@ -552,6 +552,29 @@ describe('queryRepositoryIndex', () => {
     expect(result.reasons).toContain('Active verify failures associated with this module');
   });
 
+  it('does not count a module in a dependency cycle as its own transitive dependent', () => {
+    const repo = createRepo('playbook-repo-query-risk-cycle');
+    writeRepoIndex(repo, {
+      schemaVersion: '1.0',
+      framework: 'node',
+      language: 'typescript',
+      architecture: 'modular-monolith',
+      modules: [
+        { name: 'a', dependencies: ['b'] },
+        { name: 'b', dependencies: ['a'] },
+        { name: 'c', dependencies: [] }
+      ],
+      database: 'none',
+      rules: []
+    });
+
+    const result = queryRisk(repo, 'a');
+
+    expect(result.signals.dependents).toBe(1);
+    expect(result.signals.transitiveImpact).toBe(1);
+    expect(queryImpact(repo, 'a').impact.dependents).toEqual(['b']);
+  });
+
 
 
   it('degrades gracefully with deterministic warning when verify artifacts contain invalid JSON wrappers', () => {

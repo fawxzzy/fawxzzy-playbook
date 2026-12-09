@@ -92,6 +92,8 @@ const computeTransitiveDependents = (moduleName: string, reverseGraph: Map<strin
     }
   }
 
+  // A module in a dependency cycle reaches itself; it is not its own dependent.
+  visited.delete(moduleName);
   return toSortedUnique(Array.from(visited));
 };
 

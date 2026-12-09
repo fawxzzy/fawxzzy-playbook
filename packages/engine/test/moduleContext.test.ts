@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { RepositoryIndex } from '../src/indexer/repoIndexer.js';
 import { generateRepositoryGraph } from '../src/graph/repoGraph.js';
 import { buildModuleContextDigests, readModuleContextDigest, writeModuleContextDigests } from '../src/context/moduleContext.js';
+import { buildModuleDigestsArtifact } from '../src/context/moduleDigests.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -88,6 +89,33 @@ describe('module context digest', () => {
     expect(digests[0].risk.signals.some((signal) => signal.includes('warning: playbook query risk: optional artifact'))).toBe(true);
   });
 
+
+  it('does not list a module in a dependency cycle as its own dependent', () => {
+    const repo = createRepo('playbook-module-context-cycle');
+    const index: RepositoryIndex = {
+      ...sampleIndex,
+      modules: [
+        { name: 'auth', dependencies: ['workouts'] },
+        { name: 'workouts', dependencies: ['auth'] }
+      ]
+    };
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.playbook', 'repo-index.json'), JSON.stringify(index, null, 2));
+
+    const graph = generateRepositoryGraph(index, new Date('2026-01-01T00:00:00.000Z'));
+    const digests = buildModuleContextDigests(repo, index, graph, new Date('2026-01-01T00:00:00.000Z'));
+
+    expect(digests.map((digest) => [digest.module.name, digest.dependents])).toEqual([
+      ['auth', ['workouts']],
+      ['workouts', ['auth']]
+    ]);
+
+    const compact = buildModuleDigestsArtifact(repo, index, graph);
+    expect(compact.modules.map((digest) => [digest.id, digest.dependents.transitive, digest.dependents.transitiveCount])).toEqual([
+      ['auth', ['workouts'], 1],
+      ['workouts', ['auth'], 1]
+    ]);
+  });
 
   it('writes and reads module digest artifacts', () => {
     const repo = createRepo('playbook-module-context-write');
