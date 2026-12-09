@@ -477,7 +477,7 @@ export const commandMetadata: CommandMetadata[] = [
     onboardingPriority: 12,
     canonicalSequence: 12,
     productFacing: true,
-    exampleArgs: "ignore suggest --repo ../target-repo --json",
+    exampleArgs: "--repo ../target-repo ignore suggest --json",
     machineReadable: true,
   },
 

@@ -233,7 +233,7 @@ Do not hand-edit entries inside the managed markers.
 - `interop`: Inspect and run remediation-first Playbook↔Lifeline interop contracts from rendezvous artifacts
   - Example: `pnpm playbook interop health --json`
 - `ignore`: Suggest and safely apply ranked .playbookignore recommendations
-  - Example: `pnpm playbook ignore suggest --repo ../target-repo --json`
+  - Example: `pnpm playbook --repo ../target-repo ignore suggest --json`
 - `contracts`: Emit deterministic contract registry for schemas, artifacts, and roadmap status
   - Example: `pnpm playbook contracts --json`
 - `changelog`: Generate, validate, and safely append deterministic WHAT/WHY changelog entries
@@ -337,7 +337,7 @@ Do not hand-edit entries inside the managed markers.
 | `failure` | `pnpm playbook failure ingest --input .playbook/failures/sample.json --json` |
 | `rendezvous` | `pnpm playbook rendezvous create --json` |
 | `interop` | `pnpm playbook interop health --json` |
-| `ignore` | `pnpm playbook ignore suggest --repo ../target-repo --json` |
+| `ignore` | `pnpm playbook --repo ../target-repo ignore suggest --json` |
 | `contracts` | `pnpm playbook contracts --json` |
 | `changelog` | `pnpm playbook changelog generate --base HEAD~1 --format markdown` |
 | `release` | `pnpm playbook release plan --json --out .playbook/release-plan.json` |
