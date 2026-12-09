@@ -13,7 +13,7 @@
 - `index` deletes digests of modules that no longer exist, and its text output says when the system map was not written.
 - Git path lists (doctor hygiene, node `getChangedFiles`) and core scm status and renames are read from `-z` output.
 - PB012 dry run previews the real change and reports skipped when nothing would change.
-- Windows: the test runners no longer pass argument arrays with `shell:true`; new `scripts/windows-spawn.mjs` quotes cmd metacharacters for `.cmd`/`.bat` shims (exec-runner, release-fallback-proof, demo-repo-utils, playbook-cli-proxy, pack-release-fallback-asset), and errors name the requested command.
+- Windows: the test runners no longer pass argument arrays with `shell:true`; new `scripts/windows-spawn.mjs` quotes cmd metacharacters for `.cmd`/`.bat` shims (exec-runner, release-fallback-proof, demo-repo-utils, playbook-cli-proxy, pack-release-fallback-asset), errors name the requested command, and command lookup reads the PATH spelling the child process gets.
 - `upgrade` fails with "pass --to <version>" when the CLI version is unreadable; the release fallback proof treats only a registry not-found answer (E404, ETARGET, No matching version) as a package miss.
 - `playbook commit` passes no Playbook flags to git (`--json`, `--format`, `--out` and their `=` forms are filtered; a commit message such as `-m "--help"` or `-m "--json"` stays a message and no longer switches Playbook modes), and says "could not start <cmd>" when git cannot start.
 - `patterns promote` writes only `.playbook/memory/knowledge/patterns.json`; `.playbook/patterns-promoted.json` is a read-only fallback with a deprecation note.
@@ -103,7 +103,7 @@
 - Outputs pointed at stale digests and at a system map that was never written.
 - Paths with spaces or non-ASCII characters were cut or quoted, renames were cut at spaces, and unstaged edits or worktree renames read as staged.
 - The dry run always said "applied".
-- Arguments were re-split by the shell, and `&`, `|` or `%` in an argument ran as a command.
+- Arguments were re-split by the shell, and `&`, `|` or `%` in an argument ran as a command, and with both `Path` and `PATH` in an env object a shim on the new PATH was not found.
 - An unreadable version targeted a made-up 0.1.2, and any npm error counted as a package miss.
 - git rejected `--json`, a commit message that looked like a flag changed Playbook's behaviour, and a missing git exited silently.
 - Two promoted stores disagreed, and some readers never saw entries in the other one.
