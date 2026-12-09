@@ -52,6 +52,11 @@ describe('runCommit', () => {
     expect(toGitCommitArgs(['-m', '--json', '--json', '--author', '--ci <a@b.c>'])).toEqual(['-m', '--json', '--author', '--ci <a@b.c>']);
   });
 
+  it('drops git option values before Playbook reads its own flags', async () => {
+    const { withoutGitOptionValues } = await import('./commit.js');
+    expect(withoutGitOptionValues(['-m', '--json', '--ci', '--message', '--help', '--author', '-h <a@b.c>', '--explain'])).toEqual(['--ci', '--explain']);
+  });
+
   it('reports a child that could not start instead of failing silently', async () => {
     const { runCommit } = await import('./commit.js');
     spawnSyncMock.mockReset();

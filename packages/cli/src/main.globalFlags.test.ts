@@ -132,6 +132,32 @@ describe('cli global flags', () => {
     expect(git(repo, ['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/)).toContain('feature.txt');
   });
 
+  // Flag parsing scanned every argument, so a commit message that looks like a Playbook flag
+  // turned on help (`-m "--help"`) or JSON mode (`-m "--json"`) instead of being the message.
+  it('does not read a git option value after a pass-through command as a Playbook flag (commit -m "--help")', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-commit-message-flag-');
+    git(repo, ['init', '-q']);
+    git(repo, ['config', 'user.email', 'bot@example.com']);
+    git(repo, ['config', 'user.name', 'Playbook Bot']);
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'chore: initial']);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n', 'utf8');
+
+    const result = runCli(repo, ['commit', '-m', '--help']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).not.toContain('Usage: playbook commit');
+    expect(git(repo, ['log', '-1', '--format=%s'])).toBe('--help');
+
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'y\n', 'utf8');
+    const jsonResult = runCli(repo, ['commit', '-m', '--json']);
+
+    expect(jsonResult.status, jsonResult.stderr).toBe(0);
+    expect(git(repo, ['log', '-1', '--format=%s'])).toBe('--json');
+    expect(jsonResult.stdout.trim().startsWith('{')).toBe(false);
+  });
+
   // These commands read args[0] as the subcommand, so a global option between the command and the subcommand
   // (`story --format json list`) was taken as the subcommand.
   it('reads the subcommand after a global option given after the command (story, interop, promote)', { timeout: 60000 }, () => {

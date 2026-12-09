@@ -534,11 +534,13 @@ const commandRunners: Record<
     });
   },
   commit: async ({ cwd, commandArgs, format, quiet }) => {
-    const { runCommit } = await import("./commit.js");
+    const { runCommit, withoutGitOptionValues } = await import("./commit.js");
+    // `commit -m "--help"` is a message, not a help request.
+    const flagArgs = withoutGitOptionValues(commandArgs);
     return runCommit(cwd, commandArgs, {
       format,
       quiet,
-      help: parseFlag(commandArgs, "--help") || parseFlag(commandArgs, "-h"),
+      help: parseFlag(flagArgs, "--help") || parseFlag(flagArgs, "-h"),
     });
   },
   policy: async ({ cwd, commandArgs, format, quiet }) => {

@@ -42,6 +42,19 @@ export const toGitCommitArgs = (commitArgs: string[]): string[] => {
   return gitArgs;
 };
 
+/** The commit arguments without git option values, so `-m "--help"` or `-m "--json"` is not read as a Playbook flag. */
+export const withoutGitOptionValues = (commitArgs: string[]): string[] => {
+  const kept: string[] = [];
+  for (let index = 0; index < commitArgs.length; index += 1) {
+    if (GIT_VALUE_OPTIONS.has(commitArgs[index])) {
+      index += 1;
+    } else {
+      kept.push(commitArgs[index]);
+    }
+  }
+  return kept;
+};
+
 export const runCommit = async (cwd: string, commitArgs: string[], options: CommitOptions): Promise<number> => {
   if (options.help) {
     printCommandHelp({

@@ -4,6 +4,7 @@ import { ExitCode } from './lib/cliContract.js';
 import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } from './commands/index.js';
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
 import { firstPositionalArg } from './lib/positionalArgs.js';
+import { withoutGitOptionValues } from './commands/commit.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 
 const rawArgs = process.argv.slice(2);
@@ -52,10 +53,15 @@ const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandA
 
 const isReportOnlyCommand = (): boolean => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';
 
-const ci = parseFlag(args, '--ci');
-const format = formatFromArgs(args);
-const quiet = parseFlag(args, '--quiet') || ci;
-const explain = parseFlag(args, '--explain');
+// Playbook flags are read from every argument, except git option values after a pass-through command:
+// `commit -m "--json"` is a commit message, not JSON mode.
+const flagArgs = commandIndex >= 0 && PASS_THROUGH_COMMANDS.has(command)
+  ? [...args.slice(0, commandIndex + 1), ...withoutGitOptionValues(args.slice(commandIndex + 1))]
+  : args;
+const ci = parseFlag(flagArgs, '--ci');
+const format = formatFromArgs(flagArgs);
+const quiet = parseFlag(flagArgs, '--quiet') || ci;
+const explain = parseFlag(flagArgs, '--explain');
 
 const resolveRuntimeRepoRoot = (fallbackRoot: string): string => {
   if (command !== 'pilot') {
@@ -97,7 +103,7 @@ Global options:
   --version                   Show version`);
 };
 
-const globalHelpRequested = parseFlag(args, '--help') || parseFlag(args, '-h');
+const globalHelpRequested = parseFlag(flagArgs, '--help') || parseFlag(flagArgs, '-h');
 
 if (args.length === 0 || (globalHelpRequested && !commandArg)) {
   showHelp();
