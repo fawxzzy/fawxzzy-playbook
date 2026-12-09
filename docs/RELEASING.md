@@ -26,26 +26,31 @@ Current status:
 
 Tag pushes (`v*`) trigger `.github/workflows/publish-npm.yml`, which attempts to publish the public Playbook package (`@fawxzzy/playbook`) and the internal runtime distribution set used by the CLI wrapper/fallback path, then packs and attaches the fallback tarball to the GitHub release. The npm publish steps only emit a warning when they fail, so the fallback tarball upload always continues.
 
-Current distribution status (checked 2026-11-14): nothing is published to npm (`npm view @fawxzzy/playbook` and `npm view @fawxzzy/playbook-cli` return 404). The GitHub release fallback tarball is the only install path for consumers; the latest GitHub release at that date was `v0.54.1`, older than the packages on `main` (the version in `packages/cli/package.json`); `gh release list --repo fawxzzy/playbook --limit 1` prints the current latest. Inside this repository, use `pnpm install && pnpm build && pnpm playbook <command>`.
+Current distribution status (checked 2026-11-14): nothing is published to npm (`npm view @fawxzzy/playbook` and `npm view @fawxzzy/playbook-cli` return 404). The GitHub release fallback tarball is the only install path for consumers; find the current release on the [GitHub releases page](https://github.com/fawxzzy/playbook/releases) (`gh release list --repo fawxzzy/playbook --limit 1` prints it); releases can lag the packages on `main` (the version in `packages/cli/package.json`). Inside this repository, use `pnpm install && pnpm build && pnpm playbook <command>`.
 
 ## 3) Deterministic fallback artifact on each release
 
 The publish workflow now packs `packages/cli-wrapper` and uploads a deterministic release asset for CI fallback consumers:
 
 - Asset filename: `playbook-cli-<version>.tgz`
-- Example for release `v0.54.1` (illustrative; substitute the release you are installing): `playbook-cli-0.54.1.tgz`
+- Pattern: release tag `v<version>` carries the asset `playbook-cli-<version>.tgz` (the tag with the leading `v` removed); take `<version>` from the release you are installing on the releases page, not from this document.
 - Release URL shape: `https://github.com/fawxzzy/playbook/releases/download/v<version>/playbook-cli-<version>.tgz`
 
-The workflow enforces `tag version == packages/cli-wrapper package.json version` before uploading the tarball so pinned fallback URLs remain immutable and real.
+The workflow enforces `tag version == packages/cli-wrapper package.json version` before uploading the tarball so the URL, version, and filename stay consistent. A release URL is only as stable as the release itself: GitHub release assets can be replaced or deleted by a maintainer, so do not treat the URL as immutable. Verify the tarball you downloaded by computing its sha256 and comparing it with the digest GitHub shows for that asset on the release page:
+
+```bash
+curl -fsSL -o playbook-cli-<version>.tgz https://github.com/fawxzzy/playbook/releases/download/v<version>/playbook-cli-<version>.tgz
+sha256sum playbook-cli-<version>.tgz   # PowerShell: (Get-FileHash playbook-cli-<version>.tgz -Algorithm SHA256).Hash
+```
 
 Before upload, the release job now runs `node scripts/pack-release-fallback-asset.mjs`, which packs from `packages/cli-wrapper`, preserves the exact generated tarball as `dist/release/playbook-cli-<version>.tgz`, and asserts the tarball contains `package/bin/playbook.js`, `package/runtime/main.js`, and vendored `package/runtime/node_modules/**`.
 
 ## 4) Consumer pinning contract (Fawxzzy Fitness)
 
-Consumer repositories must pin `PLAYBOOK_OFFICIAL_FALLBACK_SPEC` to the exact deterministic URL:
+Consumer repositories must pin `PLAYBOOK_OFFICIAL_FALLBACK_SPEC` to the exact deterministic URL for the release they have chosen and verified (see the sha256 check above):
 
 ```bash
-PLAYBOOK_OFFICIAL_FALLBACK_SPEC=https://github.com/fawxzzy/playbook/releases/download/v0.54.1/playbook-cli-0.54.1.tgz
+PLAYBOOK_OFFICIAL_FALLBACK_SPEC=https://github.com/fawxzzy/playbook/releases/download/v<version>/playbook-cli-<version>.tgz
 ```
 
 This keeps producer (release asset) and consumer (fallback URL) ownership boundaries explicit and prevents URL/version/filename drift.
@@ -55,13 +60,13 @@ This keeps producer (release asset) and consumer (fallback URL) ownership bounda
 From this repository, run:
 
 ```bash
-pnpm release:fallback:proof --version 0.54.1 --json
+pnpm release:fallback:proof --version <version> --json
 ```
 
 Optional consumer smoke validation (for real downstream proof):
 
 ```bash
-pnpm release:fallback:proof --version 0.54.1 --consumer-repo /path/to/FawxzzyFitness --json
+pnpm release:fallback:proof --version <version> --consumer-repo /path/to/FawxzzyFitness --json
 ```
 
 Use `--asset-path dist/release/playbook-cli-<version>.tgz` to prove a locally packed release artifact before upload, and add `--consumer-repo <path>` for a clean external consumer proof.

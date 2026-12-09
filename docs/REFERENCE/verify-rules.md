@@ -18,7 +18,7 @@ Code paths checked by default:
 Base: origin/main
 
 [requireNotesOnChanges] Code changes require a notes update.
-Evidence: src/foo.ts
+Evidence: triggered files (1): src/foo.ts
 Fix: Update docs/PLAYBOOK_NOTES.md with a note describing WHAT changed and WHY.
 ```
 
@@ -122,12 +122,12 @@ Fix: Add tests/new-feature.test.mjs to one of: package.json, .github/workflows (
 
 ## `verify.rule.tests.required`
 
-This rule enforces test coverage for newly added CLI command modules and verify-rule modules.
+This rule enforces test coverage for CLI command modules and verify-rule modules that appear in the diff against the verify base (any changed file, not only newly added ones; it is a no-op without a resolved base).
 
 Validation behavior:
 
-- New command module at `packages/cli/src/commands/<command>.ts` requires `packages/cli/src/commands/<command>.test.ts`
-- New verify rule at `packages/engine/src/verify/rules/<rule>.ts` requires `packages/engine/test/<rule>.test.ts`
+- A changed file at `packages/cli/src/commands/<command>.ts` requires `packages/cli/src/commands/<command>.test.ts`, but only when that file is treated as a command module: its source must contain an `export const run<Name> = ...` export (matching `/export const run[A-Z]\w*\s*=/`). `*.test.ts` files and `index.ts` are skipped. A helper module without such an export is not checked, and a command module that exports its runner another way (for example `export function runX` or `export default`) escapes the rule.
+- A changed `.ts` file at `packages/engine/src/verify/rules/<rule>.ts` requires `packages/engine/test/<rule>.test.ts` (no export check).
 
 Example failure output:
 
