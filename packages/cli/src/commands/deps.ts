@@ -6,7 +6,11 @@ type DepsOptions = {
   quiet: boolean;
 };
 
-const firstPositionalArg = (args: string[]): string | undefined => args.find((arg) => !arg.startsWith('-'));
+// Options whose next argument is a value, not the module positional.
+const VALUE_OPTIONS = new Set(['--out', '--format']);
+
+const firstPositionalArg = (args: string[]): string | undefined =>
+  args.find((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
 
 const printGraph = (graph: RepositoryModule[]): void => {
   console.log('Dependencies');

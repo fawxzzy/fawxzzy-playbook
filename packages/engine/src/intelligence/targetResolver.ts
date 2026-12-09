@@ -99,6 +99,12 @@ export const resolveRepositoryTarget = (projectRoot: string, input: string): Res
     return resolveRule(normalized, rules);
   }
 
+  // An indexed module name wins over the reserved bare "architecture" target; use "architecture:" to force it.
+  const moduleResolution = parsed.type === 'architecture' ? null : resolveModule(normalized, modules);
+  if (moduleResolution?.matched) {
+    return moduleResolution;
+  }
+
   if (parsed.type === 'architecture' || normalized.toLowerCase() === 'architecture') {
     return {
       input,
@@ -107,11 +113,6 @@ export const resolveRepositoryTarget = (projectRoot: string, input: string): Res
       canonical: 'architecture',
       matched: true
     };
-  }
-
-  const moduleResolution = resolveModule(normalized, modules);
-  if (moduleResolution.matched) {
-    return moduleResolution;
   }
 
   const ruleResolution = resolveRule(normalized, rules);

@@ -66,6 +66,19 @@ describe('runDeps', () => {
     logSpy.mockRestore();
   });
 
+  it('does not read option values as the module argument', async () => {
+    const repo = createRepo('playbook-cli-deps-option-values');
+    writeRepoIndex(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runDeps(repo, ['--out', 'x.json', '--format', 'text', 'workouts'], { format: 'text', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    expect(logSpy.mock.calls.map((call) => String(call[0]))).toEqual(['Dependencies', '────────────', 'workouts: auth, db']);
+
+    logSpy.mockRestore();
+  });
+
   it('fails for unknown module', async () => {
     const repo = createRepo('playbook-cli-deps-missing');
     writeRepoIndex(repo);

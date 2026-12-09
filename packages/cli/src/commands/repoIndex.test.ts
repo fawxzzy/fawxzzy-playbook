@@ -156,6 +156,27 @@ describe('runIndex', () => {
     logSpy.mockRestore();
   });
 
+  it('indexes a repository with a module literally named architecture', async () => {
+    const repo = createRepo('playbook-cli-index-architecture-module');
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({}, null, 2));
+    fs.mkdirSync(path.join(repo, 'src', 'architecture'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'src', 'auth'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'architecture', 'a.ts'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(repo, 'src', 'auth', 'b.ts'), "import { a } from '../architecture/a';\nexport const b = a;\n");
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runIndex(repo, { format: 'json', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.modules).toContain('architecture');
+    const digest = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'context', 'modules', 'architecture.json'), 'utf8'));
+    expect(digest.module.name).toBe('architecture');
+    const compact = JSON.parse(fs.readFileSync(path.join(repo, '.playbook', 'module-digests.json'), 'utf8'));
+    expect(compact.modules.map((entry: { id: string }) => entry.id)).toContain('architecture');
+
+    logSpy.mockRestore();
+  });
 });
 
 describe('command registry', () => {

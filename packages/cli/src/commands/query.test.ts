@@ -525,6 +525,54 @@ describe('runQuery', () => {
     logSpy.mockRestore();
   });
 
+  it('does not read the --out value as the query field', async () => {
+    const repo = createRepo('playbook-cli-query-out-before-field');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'q.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['--json', '--out', outPath, 'modules'], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.field).toBe('modules');
+    expect(JSON.parse(fs.readFileSync(outPath, 'utf8')).data).toEqual(payload);
+
+    logSpy.mockRestore();
+  });
+
+  it('does not read the --out value as the dependencies module argument', async () => {
+    const repo = createRepo('playbook-cli-query-dependencies-out');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'x.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['dependencies', '--json', '--out', outPath], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.type).toBe('dependencies');
+    expect(payload.module).toBeNull();
+    expect(fs.existsSync(outPath)).toBe(true);
+
+    logSpy.mockRestore();
+  });
+
+  it('reads the module argument after --out and --format values for impact queries', async () => {
+    const repo = createRepo('playbook-cli-query-impact-out');
+    writeRepoIndex(repo);
+    const outPath = path.join(repo, '.playbook', 'impact.json');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runQuery(repo, ['impact', '--format', 'json', '--out', outPath, 'workouts'], { format: 'json', quiet: false, outFile: outPath });
+
+    expect(exitCode).toBe(ExitCode.Success);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.target).toBe('workouts');
+
+    logSpy.mockRestore();
+  });
+
   it('degrades risk query with deterministic corruption guidance when findings.json is invalid', async () => {
     const repo = createRepo('playbook-cli-query-risk-corrupt-artifact');
     writeRepoIndex(repo);
