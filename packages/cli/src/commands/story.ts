@@ -20,6 +20,9 @@ import {
 import { ExitCode } from '../lib/cliContract.js';
 import { runRoute } from './route.js';
 import { stageWorkflowArtifact } from '../lib/workflowPromotion.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
+
+const STORY_VALUE_OPTIONS = ['--id', '--title', '--type', '--source', '--severity', '--priority', '--confidence', '--rationale', '--execution-lane', '--suggested-route', '--acceptance', '--evidence', '--depends-on', '--status'];
 
 type StoryCommandOptions = { format: 'text' | 'json'; quiet: boolean };
 
@@ -50,7 +53,9 @@ const summarizeCandidate = (candidate: StoryCandidateRecord): Record<string, unk
 });
 
 export const runStory = async (cwd: string, args: string[], options: StoryCommandOptions): Promise<number> => {
-  const subcommand = args[0];
+  // Positionals skip option values, so `story --format json show <id>` reads `show` and `<id>`.
+  const positionals = positionalArgs(args, STORY_VALUE_OPTIONS);
+  const subcommand = args[0] === '--help' || args[0] === '-h' ? args[0] : positionals[0];
   if (!subcommand || subcommand === '--help' || subcommand === '-h') {
     print(options.format, usage);
     return subcommand ? ExitCode.Success : ExitCode.Failure;
@@ -64,7 +69,7 @@ export const runStory = async (cwd: string, args: string[], options: StoryComman
 
 
   if (subcommand === 'plan') {
-    const id = args[1];
+    const id = positionals[1];
     if (!id) {
       print(options.format, { schemaVersion: '1.0', command: 'story.plan', error: 'Usage: playbook story plan <id> --json' });
       return ExitCode.Failure;
@@ -90,7 +95,7 @@ export const runStory = async (cwd: string, args: string[], options: StoryComman
   }
 
   if (subcommand === 'promote') {
-    const candidateId = args[1];
+    const candidateId = positionals[1];
     if (!candidateId) {
       print(options.format, { schemaVersion: '1.0', command: 'story.promote', error: 'Usage: playbook story promote <candidate-id> --json' });
       return ExitCode.Failure;
@@ -124,7 +129,7 @@ export const runStory = async (cwd: string, args: string[], options: StoryComman
   }
 
   if (subcommand === 'show') {
-    const id = args[1];
+    const id = positionals[1];
     if (!id) {
       print(options.format, { schemaVersion: '1.0', command: 'story.show', error: 'Missing story id.' });
       return ExitCode.Failure;
@@ -188,7 +193,7 @@ export const runStory = async (cwd: string, args: string[], options: StoryComman
   }
 
   if (subcommand === 'status') {
-    const id = args[1];
+    const id = positionals[1];
     const status = readOption(args, '--status');
     if (!id || !status) {
       print(options.format, { schemaVersion: '1.0', command: 'story.status', error: 'Usage: playbook story status <id> --status <status>' });

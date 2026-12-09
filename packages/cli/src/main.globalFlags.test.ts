@@ -132,6 +132,31 @@ describe('cli global flags', () => {
     expect(git(repo, ['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/)).toContain('feature.txt');
   });
 
+  // These commands read args[0] as the subcommand, so a global option between the command and the subcommand
+  // (`story --format json list`) was taken as the subcommand.
+  it('reads the subcommand after a global option given after the command (story, interop, promote)', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-subcommand-after-option-');
+    const env = { ...process.env, PLAYBOOK_HOME: repo };
+    const run = (args: string[]) => spawnSync(process.execPath, [cliEntrypoint, ...args], { cwd: repo, encoding: 'utf8', timeout: 60000, env });
+
+    const story = run(['story', '--format', 'json', 'list']);
+    expect(story.status, story.stdout).toBe(0);
+    expect(JSON.parse(story.stdout).command).toBe('story.list');
+
+    const interop = run(['interop', '--format', 'json', 'health']);
+    expect(JSON.parse(interop.stdout).subcommand).toBe('health');
+
+    const promote = run(['promote', '--format', 'json', 'pattern-retire']);
+    expect(JSON.parse(promote.stdout).error).toContain('missing required <pattern-id>');
+
+    // lanes/workers read the action the same way: the option position must not change the result.
+    for (const [command, action] of [['lanes', 'start'], ['workers', 'submit']]) {
+      const before = run([command, '--format', 'json', action, 'missing-id']);
+      const after = run([command, action, 'missing-id', '--format', 'json']);
+      expect({ status: before.status, stdout: before.stdout, stderr: before.stderr }).toEqual({ status: after.status, stdout: after.stdout, stderr: after.stderr });
+    }
+  });
+
   it('honours a global --out given before the command (--json --out file index)', { timeout: 60000 }, () => {
     const repo = createTempRepo('playbook-out-before-command-');
     const outFile = path.join(repo, 'out', 'index.json');

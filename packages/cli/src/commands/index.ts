@@ -1,7 +1,7 @@
 import { parseOverrideArgs } from "../lib/changeLevelOverride.js";
 import { commandMetadata } from "../lib/commandMetadata.js";
 import { ExitCode } from "../lib/cliContract.js";
-import { firstPositionalArg, withoutFirstPositional } from "../lib/positionalArgs.js";
+import { firstPositionalArg, positionalArgs, withoutFirstPositional } from "../lib/positionalArgs.js";
 
 type CommandContext = {
   cwd: string;
@@ -278,9 +278,9 @@ const commandRunners: Record<
   },
   lanes: async ({ cwd, commandArgs, format, quiet }) => {
     const { runLanes } = await import("./lanes.js");
-    const action = commandArgs[0];
+    const [action, laneId] = positionalArgs(commandArgs);
     if (action === "start" || action === "complete") {
-      return runLanes(cwd, { format, quiet, action, laneId: commandArgs[1] });
+      return runLanes(cwd, { format, quiet, action, laneId });
     }
 
     return runLanes(cwd, { format, quiet });
@@ -305,7 +305,7 @@ const commandRunners: Record<
   },
   workers: async ({ cwd, commandArgs, format, quiet }) => {
     const { runWorkers } = await import("./workers.js");
-    const action = commandArgs[0];
+    const action = firstPositionalArg(commandArgs, ["--from"]);
     if (action === "assign") {
       return runWorkers(cwd, { format, quiet, action: "assign" });
     }
