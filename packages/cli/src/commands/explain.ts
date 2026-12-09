@@ -1,6 +1,7 @@
 import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback, type ExplainTargetResult } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 
 type ExplainOptions = {
   format: 'text' | 'json';
@@ -14,12 +15,6 @@ type ExplainOutput = {
   type: ExplainTargetResult['type'];
   explanation: Record<string, unknown>;
 };
-
-// Options whose next argument is a value, not part of the explain target.
-const VALUE_OPTIONS = new Set(['--out', '--format']);
-
-const positionalArgs = (args: string[]): string[] =>
-  args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
 
 const toExplainTarget = (args: string[]): string | undefined => {
   const positional = positionalArgs(args);

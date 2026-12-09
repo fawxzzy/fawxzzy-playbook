@@ -1,18 +1,13 @@
 import { queryDependencies, type RepositoryModule } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type DepsOptions = {
   format: 'text' | 'json';
   quiet: boolean;
   outFile?: string;
 };
-
-// Options whose next argument is a value, not the module positional.
-const VALUE_OPTIONS = new Set(['--out', '--format']);
-
-const firstPositionalArg = (args: string[]): string | undefined =>
-  args.find((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
 
 const printGraph = (graph: RepositoryModule[]): void => {
   console.log('Dependencies');

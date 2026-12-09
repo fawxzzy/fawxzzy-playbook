@@ -17,6 +17,7 @@ type GraphImpactReport = {
 };
 import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+import { firstPositionalIndex, GLOBAL_VALUE_OPTIONS } from '../lib/positionalArgs.js';
 
 type GraphOptions = {
   format: 'text' | 'json';
@@ -55,10 +56,9 @@ const printText = (result: GraphSummaryResult): void => {
 const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--out'] as const;
 
 // Global options whose next argument is a value, not the subcommand.
-const GLOBAL_VALUE_FLAGS = new Set(['--format', '--out']);
+const GLOBAL_VALUE_FLAGS = new Set<string>(GLOBAL_VALUE_OPTIONS);
 
-const subcommandIndex = (args: string[]): number =>
-  args.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_FLAGS.has(args[index - 1])));
+const subcommandIndex = (args: string[]): number => firstPositionalIndex(args);
 
 type ImpactArgs = { target: string; depth?: number; direction?: GraphImpactDirection; limit?: number };
 
