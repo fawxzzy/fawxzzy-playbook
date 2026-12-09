@@ -146,4 +146,33 @@ describe('artifact hygiene diagnostics', () => {
     expect(ignore).not.toContain('.playbook/cache');
   }, 20000);
 
+  it('reports already-done PB012/PB013/PB014 tasks as skipped so a second apply succeeds', async () => {
+    const repo = createRepo('playbook-artifact-hygiene-rerun');
+    fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules\n');
+    execSync('git add .', { cwd: repo });
+    execSync('git commit -m "seed"', { cwd: repo, stdio: 'ignore' });
+    const tasks = [
+      { id: 'pb012', ruleId: 'PB012', file: '.playbookignore', action: 'Add .playbookignore', autoFix: true },
+      { id: 'pb013', ruleId: 'PB013', file: '.gitignore', action: 'Update .gitignore for runtime artifacts', autoFix: true },
+      { id: 'pb014', ruleId: 'PB014', file: null, action: 'Move generated artifacts to .playbook runtime storage', autoFix: true }
+    ];
+
+    const { applyExecutionPlan } = await import('../src/index.js');
+    await applyExecutionPlan(repo, tasks, { dryRun: false });
+    const second = await applyExecutionPlan(repo, tasks, { dryRun: false });
+
+    expect(second.results.map((result) => ({ ruleId: result.ruleId, status: result.status }))).toEqual([
+      { ruleId: 'PB012', status: 'skipped' },
+      { ruleId: 'PB013', status: 'skipped' },
+      { ruleId: 'PB014', status: 'skipped' }
+    ]);
+    for (const result of second.results) {
+      expect(result.message, `${result.ruleId} skipped result must explain why`).toMatch(/already|No movable/);
+    }
+    const gitignoreLines = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').split(/\r?\n/);
+    for (const entry of ['.playbook/repo-index.json', '.playbook/plan.json', '.playbook/verify.json']) {
+      expect(gitignoreLines.filter((line) => line === entry), `${entry} written exactly once`).toHaveLength(1);
+    }
+  }, 20000);
+
 });
