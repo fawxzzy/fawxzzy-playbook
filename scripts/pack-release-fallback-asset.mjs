@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { withTempDir, promoteStagedFile } from './staged-artifact-workflow.mjs';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -79,15 +80,14 @@ const validateTarball = (tarballPath) => {
 
 const runPnpmPack = (stagedReleaseDir) => {
   if (process.platform === 'win32') {
-    const result = spawnSync(
-      process.env.ComSpec ?? 'cmd.exe',
-      ['/d', '/s', '/c', 'pnpm', 'pack', '--pack-destination', stagedReleaseDir],
-      {
-        cwd: wrapperDir,
-        encoding: 'utf8',
-        maxBuffer: EXEC_MAX_BUFFER,
-      },
-    );
+    // Through %ComSpec% with the destination quoted and ^-escaped, so a checkout path with spaces, & or % stays one argument.
+    const plan = createSpawnPlan('pnpm', ['pack', '--pack-destination', stagedReleaseDir]);
+    const result = spawnSync(plan.file, plan.args, {
+      cwd: wrapperDir,
+      encoding: 'utf8',
+      maxBuffer: EXEC_MAX_BUFFER,
+      ...plan.options,
+    });
 
     if (result.status !== 0) {
       const details = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();

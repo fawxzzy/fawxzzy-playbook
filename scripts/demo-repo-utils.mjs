@@ -5,29 +5,31 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const builtCliEntrypoint = path.resolve(projectRoot, 'packages/cli/dist/main.js');
 export const localCliEntrypoint = path.resolve(projectRoot, 'scripts/playbook-cli-proxy.mjs');
 
-const resolveCommand = (command, args) => {
+// npm/pnpm/yarn are .cmd shims on Windows: createSpawnPlan routes them through %ComSpec% with each argument quoted and
+// ^-escaped, so spaces and cmd metacharacters (&, |, %, ^) reach the package manager intact.
+const resolveCommand = (command, args, env) => {
   if (process.platform === 'win32' && ['npm', 'pnpm', 'yarn'].includes(command)) {
-    return {
-      command: process.env.ComSpec ?? 'cmd.exe',
-      args: ['/d', '/s', '/c', command, ...args]
-    };
+    const plan = createSpawnPlan(command, args, { env });
+    return { command: plan.file, args: plan.args, options: plan.options };
   }
 
-  return { command, args };
+  return { command, args, options: {} };
 };
 
 export const run = ({ cwd, command, args, allowFailure = false, env = process.env }) => {
-  const resolved = resolveCommand(command, args);
+  const resolved = resolveCommand(command, args, env);
   const result = spawnSync(resolved.command, resolved.args, {
     cwd,
     env,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...resolved.options
   });
 
   if (!allowFailure && result.status !== 0) {

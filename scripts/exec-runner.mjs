@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 const IS_WINDOWS = process.platform === 'win32';
 const COMSPEC = process.env.ComSpec || 'cmd.exe';
@@ -31,8 +32,9 @@ const logFailureContext = (command, options = {}) => {
 
 const runExecFileSync = (command, args, options = {}) => {
   if (shouldUseCmd(command)) {
-    // Separate argv entries: Node quotes each one for cmd. A pre-quoted single payload gets its quotes escaped as \" and splits spaced paths.
-    return execFileSync(COMSPEC, ['/d', '/s', '/c', command, ...args], options);
+    // createSpawnPlan quotes and ^-escapes each argument for cmd, so spaces, &, |, % and ^ reach the program intact.
+    const plan = createSpawnPlan(command, args, { comspec: COMSPEC });
+    return execFileSync(plan.file, plan.args, { ...options, ...plan.options });
   }
 
   return execFileSync(command, args, options);

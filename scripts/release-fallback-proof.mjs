@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createSpawnPlan } from './windows-spawn.mjs';
 
 const DEFAULT_OWNER = 'fawxzzy';
 const DEFAULT_REPO = 'playbook';
@@ -24,20 +25,18 @@ const WINDOWS_SHELL = process.env.ComSpec || 'cmd.exe';
 // `--no-install`: never let npx download the unrelated public `playbook` package when the fallback install is missing.
 export const CONSUMER_PLAYBOOK_NPX_ARGS = ['--no-install', 'playbook'];
 
-export const createSpawnInvocation = (cmd, args, platform = process.platform) => {
-  if (platform !== 'win32') return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
+export const createSpawnInvocation = (cmd, args, platform = process.platform, env = process.env) => {
+  const command = `${cmd} ${args.join(' ')}`.trim();
+  if (platform !== 'win32') return { spawnCommand: cmd, spawnArgs: args, spawnOptions: {}, command };
 
-  const lowerCommand = cmd.toLowerCase();
+  const lowerCommand = path.win32.basename(cmd).toLowerCase();
   if (lowerCommand !== 'npm' && lowerCommand !== 'npm.cmd' && lowerCommand !== 'npx' && lowerCommand !== 'npx.cmd') {
-    return { spawnCommand: cmd, spawnArgs: args, command: `${cmd} ${args.join(' ')}`.trim() };
+    return { spawnCommand: cmd, spawnArgs: args, spawnOptions: {}, command };
   }
 
-  // Separate argv entries: Node quotes each one for cmd. A pre-quoted single string gets its quotes escaped as \" and npm sees them literally.
-  return {
-    spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', cmd, ...args],
-    command: `${cmd} ${args.join(' ')}`.trim()
-  };
+  // cmd parses the line itself, so each argument is quoted and ^-escaped (spaces, &, |, %, ^ reach npm intact).
+  const plan = createSpawnPlan(cmd, args, { platform, env, comspec: WINDOWS_SHELL });
+  return { spawnCommand: plan.file, spawnArgs: plan.args, spawnOptions: plan.options, command };
 };
 
 const parseArgs = () => {
@@ -105,7 +104,7 @@ export const ensureConsumerPackageBaseline = (consumerRepo) => {
 export const run = (cmd, args, cwd = process.cwd(), spawnImpl = spawnSync, platform = process.platform) => {
   const startedAt = Date.now();
   const invocation = createSpawnInvocation(cmd, args, platform);
-  const child = spawnImpl(invocation.spawnCommand, invocation.spawnArgs, { cwd, encoding: 'utf8' });
+  const child = spawnImpl(invocation.spawnCommand, invocation.spawnArgs, { cwd, encoding: 'utf8', ...invocation.spawnOptions });
   const endedAt = Date.now();
   const spawnError = child.error ?? null;
 

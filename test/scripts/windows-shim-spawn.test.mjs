@@ -28,11 +28,12 @@ const withSpacedFixture = (fn) => {
   }
 };
 
-test('release-fallback-proof passes Windows npm args to cmd as separate argv entries without hand-added quotes', () => {
+test('release-fallback-proof builds one quoted, ^-escaped cmd line for Windows npm (verbatim, no Node re-quoting)', () => {
   const tarball = 'C:\\Users\\a b\\dist\\playbook-cli-1.0.0.tgz';
   assert.deepEqual(createSpawnInvocation('npm.cmd', ['install', '--no-save', tarball], 'win32'), {
     spawnCommand: WINDOWS_SHELL,
-    spawnArgs: ['/d', '/s', '/c', 'npm.cmd', 'install', '--no-save', tarball],
+    spawnArgs: ['/d', '/s', '/c', '"npm.cmd ^^^"install^^^" ^^^"--no-save^^^" ^^^"C:\\Users\\a^^^ b\\dist\\playbook-cli-1.0.0.tgz^^^""'],
+    spawnOptions: { windowsVerbatimArguments: true },
     command: `npm.cmd install --no-save ${tarball}`
   });
 });
