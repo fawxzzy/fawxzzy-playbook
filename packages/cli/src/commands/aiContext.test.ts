@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
 import { runAiContext } from './aiContext.js';
+import { writeMemoryCandidates, writePromotedPatternKnowledge } from '../../test/fixtures/promotedMemory.js';
 
 const repos: string[] = [];
 
@@ -85,6 +86,117 @@ describe('runAiContext', () => {
     ]);
     expect(guidance.promotedKnowledgeGuidance).toBeTruthy();
     expect(guidance.candidateKnowledgeGuidance).toBeTruthy();
+
+    logSpy.mockRestore();
+  });
+
+  it('reports absent memory artifacts as zero counts with present false', async () => {
+    const repo = createRepo();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runAiContext(repo, { format: 'json', quiet: false });
+
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.memoryState).toEqual({
+      promotedKnowledge: {
+        store: '.playbook/memory/knowledge',
+        totalActive: 0,
+        byKind: {
+          decision: { artifact: '.playbook/memory/knowledge/decisions.json', present: false, readable: true, entries: 0, active: 0 },
+          pattern: { artifact: '.playbook/memory/knowledge/patterns.json', present: false, readable: true, entries: 0, active: 0 },
+          failure_mode: { artifact: '.playbook/memory/knowledge/failure-modes.json', present: false, readable: true, entries: 0, active: 0 },
+          invariant: { artifact: '.playbook/memory/knowledge/invariants.json', present: false, readable: true, entries: 0, active: 0 }
+        }
+      },
+      pendingCandidates: {
+        memoryReplay: { artifact: '.playbook/memory/candidates.json', present: false, readable: true, count: 0 },
+        patternReview: { artifact: '.playbook/pattern-review-queue.json', present: false, readable: true, count: 0 }
+      }
+    });
+
+    logSpy.mockRestore();
+  });
+
+  it('counts promoted knowledge by kind and pending candidates from the artifacts on disk', async () => {
+    const repo = createRepo();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await runAiContext(repo, { format: 'json', quiet: false });
+    writePromotedPatternKnowledge(repo);
+    writeMemoryCandidates(repo, ['pattern-review:candidate-workouts:abc', 'cand-pending-a', 'cand-pending-b']);
+    const queuePath = path.join(repo, '.playbook', 'pattern-review-queue.json');
+    fs.writeFileSync(queuePath, JSON.stringify({ schemaVersion: '1.0', kind: 'playbook-pattern-review-queue', generatedAt: '2026-01-01T00:00:00.000Z', candidates: [{ id: 'candidate-x' }] }));
+    const decisionsPath = path.join(repo, '.playbook', 'memory', 'knowledge', 'decisions.json');
+    fs.writeFileSync(decisionsPath, '{ broken');
+
+    await runAiContext(repo, { format: 'json', quiet: false });
+
+    const memoryState = JSON.parse(String(logSpy.mock.calls[1]?.[0])).memoryState;
+    expect(memoryState.promotedKnowledge.totalActive).toBe(1);
+    expect(memoryState.promotedKnowledge.byKind.pattern).toEqual({
+      artifact: '.playbook/memory/knowledge/patterns.json',
+      present: true,
+      readable: true,
+      entries: 2,
+      active: 1
+    });
+    expect(memoryState.promotedKnowledge.byKind.decision).toEqual({
+      artifact: '.playbook/memory/knowledge/decisions.json',
+      present: true,
+      readable: false,
+      entries: 0,
+      active: 0
+    });
+    expect(memoryState.pendingCandidates.memoryReplay).toEqual({ artifact: '.playbook/memory/candidates.json', present: true, readable: true, count: 2 });
+    expect(memoryState.pendingCandidates.patternReview).toEqual({ artifact: '.playbook/pattern-review-queue.json', present: true, readable: true, count: 1 });
+
+    logSpy.mockClear();
+    await runAiContext(repo, { format: 'text', quiet: false });
+    const lines = logSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines).toContain('Promoted knowledge entries (active): 1 (decision 0, pattern 1, failure_mode 0, invariant 0)');
+    expect(lines).toContain('Pending candidates: memory replay 2, pattern review 1');
+
+    logSpy.mockRestore();
+  });
+
+  it('names only registered commands and the memory read-back loop in its memory guidance', async () => {
+    const repo = createRepo();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await runAiContext(repo, { format: 'json', quiet: false });
+
+    const guidance = JSON.parse(String(logSpy.mock.calls[0]?.[0])).guidance;
+    const text = `${guidance.promotedKnowledgeGuidance} ${guidance.candidateKnowledgeGuidance}`;
+    for (const expected of ['playbook memory replay', 'playbook memory candidates', 'playbook memory promote', '--with-memory']) {
+      expect(text, `guidance should name ${expected}`).toContain(expected);
+    }
+    const registered = new Set(listRegisteredCommands().map((entry) => entry.name));
+    const named = [...text.matchAll(/`playbook ([a-z-]+)/g)].map((match) => match[1]);
+    expect(named.length).toBeGreaterThan(0);
+    for (const command of named) {
+      expect(registered.has(command ?? ''), `guidance names unregistered command ${command}`).toBe(true);
+    }
+
+    logSpy.mockRestore();
+  });
+
+  it('replaces guidance carried by a snapshot cached before the read-back guidance existed', async () => {
+    const repo = createRepo();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await runAiContext(repo, { format: 'json', quiet: false });
+    const snapshotsDir = path.join(repo, '.playbook', 'context', 'snapshots');
+    const snapshotFiles = fs.readdirSync(snapshotsDir);
+    expect(snapshotFiles).toHaveLength(1);
+    const snapshotPath = path.join(snapshotsDir, snapshotFiles[0] ?? '');
+    const staleSnapshot = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+    staleSnapshot.guidance = { promotedKnowledgeGuidance: 'stale', candidateKnowledgeGuidance: 'stale' };
+    fs.writeFileSync(snapshotPath, JSON.stringify(staleSnapshot));
+
+    await runAiContext(repo, { format: 'json', quiet: false });
+
+    const payload = JSON.parse(String(logSpy.mock.calls[1]?.[0]));
+    expect(payload.guidance.promotedKnowledgeGuidance).toContain('--with-memory');
+    expect(payload.guidance.candidateKnowledgeGuidance).toContain('playbook memory replay');
+    expect(Object.keys(payload).slice(-2)).toEqual(['memoryState', 'guidance']);
 
     logSpy.mockRestore();
   });
