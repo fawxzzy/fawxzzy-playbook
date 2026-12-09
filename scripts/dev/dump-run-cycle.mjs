@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile, stat, mkdir, writeFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { SUBPROCESS_MAX_BUFFER } from '../subprocess-max-buffer.mjs';
 
 const repoRoot = process.cwd();
 const playbookDir = path.join(repoRoot, '.playbook');
@@ -96,7 +97,7 @@ const resolvePreviousStateSpaceSnapshot = async (currentRunCycleId) => {
 
 const getShortSha = () => {
   try {
-    return execSync('git rev-parse --short HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+    return execSync('git rev-parse --short HEAD', { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
   } catch {
     return 'unknownsha';
   }
@@ -104,7 +105,7 @@ const getShortSha = () => {
 
 const getFullSha = () => {
   try {
-    return execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8' }).trim();
+    return execSync('git rev-parse HEAD', { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
   } catch {
     return 'unknown';
   }

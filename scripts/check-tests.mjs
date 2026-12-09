@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const repoRoot = path.resolve('.');
 
 const runGit = (args) => {
-  const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
+  const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
   if (result.status !== 0) {
     throw new Error((result.stderr || result.stdout || `git ${args.join(' ')} failed`).trim());
   }
@@ -15,13 +16,13 @@ const runGit = (args) => {
 const resolveBaseRef = () => {
   const candidates = ['origin/main', 'origin/master', 'main', 'master'];
   for (const candidate of candidates) {
-    const probe = spawnSync('git', ['rev-parse', '--verify', candidate], { cwd: repoRoot, encoding: 'utf8' });
+    const probe = spawnSync('git', ['rev-parse', '--verify', candidate], { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
     if (probe.status === 0) {
       return runGit(['merge-base', 'HEAD', candidate]);
     }
   }
 
-  const fallback = spawnSync('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: repoRoot, encoding: 'utf8' });
+  const fallback = spawnSync('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
   if (fallback.status === 0) {
     return runGit(['rev-parse', 'HEAD~1']);
   }

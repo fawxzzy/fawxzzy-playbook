@@ -4,11 +4,12 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const SCRIPT_PATH = path.resolve('scripts/docs-merge.mjs');
 
 function runNode(args, cwd) {
-  const result = spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER });
   if (result.status !== 0) {
     throw new Error(`Command failed: ${result.stderr || result.stdout}`);
   }

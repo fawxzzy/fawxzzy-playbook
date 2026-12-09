@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createSpawnPlan } from './windows-spawn.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const builtCliEntrypoint = path.resolve(projectRoot, 'packages/cli/dist/main.js');
@@ -28,6 +29,7 @@ export const run = ({ cwd, command, args, allowFailure = false, env = process.en
     cwd,
     env,
     encoding: 'utf8',
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
     stdio: ['ignore', 'pipe', 'pipe'],
     ...resolved.options
   });

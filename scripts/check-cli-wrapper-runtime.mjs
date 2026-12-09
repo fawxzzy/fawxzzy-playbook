@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from './is-main-module.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const RUNTIME_RELATIVE_DIR = 'packages/cli-wrapper/runtime';
 export const REGENERATE_COMMAND = [
@@ -98,7 +99,8 @@ const main = () => {
   try {
     const generate = spawnSync(process.execPath, [path.join(scriptDir, 'prepare-cli-wrapper-runtime.mjs'), '--out', tmpDir], {
       cwd: repoRoot,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
     if (generate.status !== 0) {
       console.error(`Could not generate the cli-wrapper runtime (run "pnpm -r build" first).\n${(generate.stderr || generate.stdout || '').trim()}`);

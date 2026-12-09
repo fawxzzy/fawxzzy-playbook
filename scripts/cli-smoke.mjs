@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { assertExpectedDoctorDiagnosticFailure } from './cli-smoke-doctor-contract.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const repoRoot = path.resolve('.');
 const nodeBin = process.execPath;
@@ -16,6 +17,7 @@ const runCommand = ({ args, cwd, artifactFile, allowedExitCodes = [0], useCliOut
   const result = spawnSync(nodeBin, [cliPath, ...args], {
     cwd,
     encoding: 'utf8',
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
     env: { ...process.env }
   });
 
