@@ -132,6 +132,8 @@ describe('verifyReleaseGovernance', () => {
     expect(result.warnings).toEqual([
       expect.objectContaining({ id: 'release-governance-skipped', message: expect.stringContaining('changelog target docs/CHANGELOG.md is unmanaged') })
     ]);
+    // The skip is a repo condition: a base sha in the evidence would give the warning a new finding id on every base.
+    expect(result.warnings[0]?.evidence).not.toContain(baseSha);
     expect(verifyReleaseGovernance(repoRoot, { baseRef: 'HEAD~0', baseSha })).toEqual([]);
   }, GIT_FIXTURE_TEST_TIMEOUT_MS);
 

@@ -916,7 +916,8 @@ export const evaluateReleaseGovernance = (repoRoot: string, options: { baseRef: 
       warnings: [{
         id: 'release-governance-skipped',
         message: `Release governance skipped: ${CHANGELOG_PATH} has no managed release-notes markers, so release-relevant changes are not checked (${message}).`,
-        evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}`
+        // No base sha: the evidence feeds the warning's finding id, which must stay the same from one base to the next.
+        evidence: `changelog=${CHANGELOG_PATH}; markers=absent`
       }]
     };
   }
