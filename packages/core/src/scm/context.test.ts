@@ -102,4 +102,34 @@ describe('collectScmContext', () => {
       to: 'new-name.txt'
     });
   }, TEST_TIMEOUT_MS);
+
+  // The rename parser split on whitespace (cutting "old name.txt" short) and git quoted non-ASCII paths.
+  it('reports renames of paths with spaces and non-ASCII characters exactly', () => {
+    const repo = makeRepo('playbook-scm-renames-unicode');
+
+    fs.writeFileSync(path.join(repo, 'old café.txt'), 'value\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'add old file on main']);
+
+    git(repo, ['update-ref', 'refs/remotes/origin/main', git(repo, ['rev-parse', 'HEAD'])]);
+    git(repo, ['checkout', '-b', 'feature/rename']);
+    git(repo, ['mv', 'old café.txt', 'new café.txt']);
+    fs.writeFileSync(path.join(repo, 'README.md'), '# changed\n', 'utf8');
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-m', 'rename file']);
+
+    const context = collectScmContext(repo);
+
+    expect(context.renameSummary.entries).toEqual([{ status: expect.stringMatching(/^R/), from: 'old café.txt', to: 'new café.txt' }]);
+  }, TEST_TIMEOUT_MS);
+
+  // The status output was trimmed, so the leading space of " M README.md" was lost and an unstaged edit read as staged.
+  it('reports an unstaged edit as unstaged, not staged', () => {
+    const repo = makeRepo('playbook-scm-unstaged');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# edited\n', 'utf8');
+
+    const context = collectScmContext(repo);
+
+    expect(context.workingTree).toEqual({ dirty: true, stagedChanges: false, unstagedChanges: true, untrackedChanges: false });
+  }, TEST_TIMEOUT_MS);
 });
