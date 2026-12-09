@@ -49,7 +49,7 @@ const restorePreviousArtifact = (absolutePath: string, previous: Buffer | null):
   fs.writeFileSync(absolutePath, previous);
 };
 
-const writeRepositoryIndex = (cwd: string): { indexPath: string; result: IndexResult } => {
+const writeRepositoryIndex = (cwd: string): { indexPath: string; result: IndexResult; systemMapWritten: boolean } => {
   const index = generateRepositoryIndex(cwd);
   const graph = generateRepositoryGraph(index);
   const indexPath = path.join(cwd, INDEX_RELATIVE_PATH);
@@ -76,12 +76,14 @@ const writeRepositoryIndex = (cwd: string): { indexPath: string; result: IndexRe
   generateCompactionCandidateArtifact({ repoRoot: cwd, index, graph });
 
   const architectureRegistryPath = path.join(cwd, ARCHITECTURE_REGISTRY_RELATIVE_PATH);
-  if (fs.existsSync(architectureRegistryPath)) {
+  const systemMapWritten = fs.existsSync(architectureRegistryPath);
+  if (systemMapWritten) {
     writeSystemMapArtifact(cwd);
   }
 
   return {
     indexPath,
+    systemMapWritten,
     result: {
       command: 'index',
       ok: true,
@@ -98,7 +100,7 @@ const writeRepositoryIndex = (cwd: string): { indexPath: string; result: IndexRe
 };
 
 export const runIndex = async (cwd: string, options: IndexOptions): Promise<number> => {
-  const { result } = writeRepositoryIndex(cwd);
+  const { result, systemMapWritten } = writeRepositoryIndex(cwd);
 
   if (options.format === 'json') {
     emitJsonOutput({ cwd, command: 'index', payload: result, outFile: options.outFile });
@@ -111,7 +113,9 @@ export const runIndex = async (cwd: string, options: IndexOptions): Promise<numb
     console.log(`Index file: ${result.indexFile}`);
     console.log(`Graph file: ${result.graphFile}`);
     console.log(`Module digests: ${result.moduleDigestFile}`);
-    console.log(`System map file: ${result.systemMapFile}`);
+    console.log(
+      `System map file: ${systemMapWritten ? result.systemMapFile : `not written (needs ${ARCHITECTURE_REGISTRY_RELATIVE_PATH})`}`
+    );
     console.log(`Context digests: ${result.contextDir}`);
     console.log(`Framework: ${result.framework}`);
     console.log(`Architecture: ${result.architecture}`);

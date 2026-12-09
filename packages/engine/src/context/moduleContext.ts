@@ -334,10 +334,20 @@ export const writeModuleContextDigests = (projectRoot: string, digests: ModuleCo
   const contextDir = path.join(projectRoot, MODULE_CONTEXT_DIR_RELATIVE_PATH);
   fs.mkdirSync(contextDir, { recursive: true });
 
+  const written = new Set<string>();
   for (const digest of digests) {
     const fileName = `${digest.module.name.replace(/[\\/]/g, '__')}.json`;
     const digestPath = path.join(contextDir, fileName);
     fs.writeFileSync(digestPath, `${JSON.stringify(digest, null, 2)}\n`, 'utf8');
+    written.add(fileName);
+  }
+
+  // Readers prefer digest data over the index, so a digest left behind by a removed or renamed module would keep
+  // serving stale impact data. Remove every other digest file; leave non-JSON files alone.
+  for (const entry of fs.readdirSync(contextDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.json') && !written.has(entry.name)) {
+      fs.rmSync(path.join(contextDir, entry.name), { force: true });
+    }
   }
 };
 
