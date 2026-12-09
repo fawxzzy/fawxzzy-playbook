@@ -61,6 +61,10 @@ export const writeRepositoryOnlyIndex = (root: string, total: number): void =>
     by_event_type: { lane_transition: { count: total, latest_timestamp: '2026-11-01T00:00:00Z' } }
   });
 
+/** Writes a playbook note file (`docs/playbook-notes/<name>` unless a full repo path is given). */
+export const writeNote = (root: string, name: string, lines: string[]): void =>
+  writeRepoFile(root, name.includes('/') ? name : `docs/playbook-notes/${name}`, `${lines.join('\n')}\n`);
+
 export type TemporalEventSpec = {
   id: string;
   fingerprint: string;

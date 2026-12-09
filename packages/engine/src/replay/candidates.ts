@@ -13,6 +13,7 @@ import type {
 import { buildSessionReplayEvidence } from '../memory/index.js';
 import type { SessionReplayEvidence } from '../memory/types.js';
 import { decideAdmission, readCurrentMemoryPressureBand, toAdmissionKey } from '../memory/admission.js';
+import { readNoteLessonReplaySource, summarizeNoteLessonGroup } from './sourceNoteLessons.js';
 import { readRepositoryEventReplaySource, summarizeRepositoryEventGroup } from './sourceRepositoryEvents.js';
 import { MEMORY_INDEX_RELATIVE_PATH, readTemporalReplaySource } from './sourceTemporal.js';
 import { compareText, sanitizeReplayText, stableReplayHash } from './text.js';
@@ -44,10 +45,15 @@ export type ReplayCandidatesArtifact = MemoryReplayResult & {
 };
 
 /** Every source the funnel reads, in a fixed order. Each reader skips and reports what it cannot read. */
-const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [readTemporalReplaySource, readRepositoryEventReplaySource];
+const SOURCE_READERS: Array<(projectRoot: string) => ReplaySourceRead> = [
+  readNoteLessonReplaySource,
+  readTemporalReplaySource,
+  readRepositoryEventReplaySource
+];
 
 /** Group summaries for sources whose units carry no summary text of their own. */
 const GROUP_SUMMARIZERS: Partial<Record<ReplayUnit['source'], (units: ReplayUnit[]) => string>> = {
+  'note-lessons': summarizeNoteLessonGroup,
   'repository-events': summarizeRepositoryEventGroup
 };
 
@@ -126,14 +132,16 @@ const describeSources = (cluster: ReplayCluster): string =>
 const toCandidate = (cluster: ReplayCluster, priorCandidates: MemoryReplayCandidate[]): MemoryReplayCandidate => {
   const salienceFactors = scoreCluster(cluster);
   const representative = cluster.groups[0];
-  const lead = representative.units[0];
+  // Lead = first unit of the representative source in stable (path, id) order, not the first by hash.
+  const representativeUnits = cluster.units.filter((unit) => unit.source === representative.source);
+  const lead = representativeUnits[0];
   const candidateId = stableReplayHash(cluster.key);
   const kind = dominantValue(representative.units.map((unit) => unit.kind).filter((value): value is MemoryCandidateKind => value !== null)) ?? chooseCandidateKind(salienceFactors);
   const module = dominantValue(representative.units.flatMap((unit) => unit.modules)) ?? (lead.module || dominantValue(cluster.units.flatMap((unit) => unit.modules)) || 'unknown-module');
   const ruleId = dominantValue(representative.units.flatMap((unit) => unit.ruleIds)) ?? (lead.ruleId || dominantValue(cluster.units.flatMap((unit) => unit.ruleIds)) || 'unknown-rule');
   const timestamps = cluster.units.map((unit) => unit.createdAt).filter((value): value is string => value !== null);
   const lastSeenAt = timestamps.length > 0 ? timestamps.reduce((latest, value) => (Date.parse(value) > Date.parse(latest) ? value : latest), new Date(0).toISOString()) : undefined;
-  const baseSummary = lead.summary || GROUP_SUMMARIZERS[representative.source]?.(representative.units) || `${cluster.units.length} replayed memory events for fingerprint ${cluster.key}.`;
+  const baseSummary = GROUP_SUMMARIZERS[representative.source]?.(representativeUnits) || lead.summary || `${cluster.units.length} replayed memory events for fingerprint ${cluster.key}.`;
   const summary = cluster.sources.length > 1 ? `${baseSummary} Joined sources: ${describeSources(cluster)}.` : baseSummary;
 
   return {
