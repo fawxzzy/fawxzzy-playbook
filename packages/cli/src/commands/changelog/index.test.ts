@@ -13,7 +13,7 @@ const validateChangelogGenerationSpy = vi.fn();
 const planChangelogAppendSpy = vi.fn();
 const loadChangelogConfigSpy = vi.fn();
 const mergeChangelogConfigSpy = vi.fn((value?: unknown) => value ?? {});
-const validateChangelogConfigSpy = vi.fn((..._args: unknown[]): unknown[] => []);
+const validateChangelogConfigSpy = vi.fn<(...args: unknown[]) => unknown[]>(() => []);
 
 vi.mock('@zachariahredfield/playbook-engine', () => ({
   collectGitChangelogChanges: (...args: unknown[]) => collectGitChangelogChangesSpy(...args),
