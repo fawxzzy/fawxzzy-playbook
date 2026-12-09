@@ -55,7 +55,7 @@ jobs:
             echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-core."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-core"
+          package_name="@zachariahredfield/playbook-core"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."
@@ -78,7 +78,7 @@ jobs:
             echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-node."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-node"
+          package_name="@zachariahredfield/playbook-node"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."
@@ -101,7 +101,7 @@ jobs:
             echo "SKIP_NPM_PUBLISH=true; skipping npm publish for @fawxzzy/playbook-engine."
             exit 0
           fi
-          package_name="@fawxzzy/playbook-engine"
+          package_name="@zachariahredfield/playbook-engine"
           package_version="$(node -p "require('./package.json').version")"
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
             echo "${package_name}@${package_version} already published; skipping publish."
