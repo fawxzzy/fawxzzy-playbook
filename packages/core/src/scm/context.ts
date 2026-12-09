@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { WorkflowProviderKind, WorkflowStatusAuthority } from '../contracts/localVerification.js';
+import { SUBPROCESS_MAX_BUFFER } from '../subprocess.js';
 
 type GitRef = string;
 
@@ -56,7 +57,8 @@ const git = (repoRoot: string, args: string[]): string =>
   execFileSync('git', args, {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   }).trim();
 
 const tryGit = (repoRoot: string, args: string[]): string | undefined => {
@@ -104,7 +106,7 @@ const resolveDefaultDiffBase = (repoRoot: string, headRef: GitRef, headSha: stri
 // Raw `-z` output: no trimming, because leading spaces are significant in porcelain status codes.
 const tryGitRaw = (repoRoot: string, args: string[]): string | undefined => {
   try {
-    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: SUBPROCESS_MAX_BUFFER });
   } catch {
     return undefined;
   }

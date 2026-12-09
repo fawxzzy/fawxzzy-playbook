@@ -11,6 +11,7 @@ declare module "@zachariahredfield/playbook-core" {
   export const resolveRepoProfile: (repoRoot: string) => { profile: 'product' | 'consumer'; source: 'config' | 'product-layout' | 'consumer-evidence' | 'fail-closed'; reason: string };
   export const LOCAL_VERIFICATION_RECEIPT_RELATIVE_PATH: '.playbook/local-verification-receipt.json';
   export const LOCAL_VERIFICATION_RECEIPT_LOG_RELATIVE_PATH: '.playbook/local-verification-receipts.json';
+  export const SUBPROCESS_MAX_BUFFER: number;
   export type CommandExecutionQualityArtifact = any;
   export const TEST_AUTOFIX_ARTIFACT_KIND: any;
   export const TEST_AUTOFIX_SCHEMA_VERSION: any;

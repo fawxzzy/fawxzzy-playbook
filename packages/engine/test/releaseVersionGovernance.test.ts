@@ -120,6 +120,19 @@ describe('verifyReleaseGovernance', () => {
     ]);
   }, GIT_FIXTURE_TEST_TIMEOUT_MS);
 
+  // The changed-file read ran outside the governance try, so a failed git diff (a bad base, or ENOBUFS on a huge diff)
+  // crashed verify instead of giving the explicit governance outcome.
+  it('fails closed with release.governance.error when the changed-file diff cannot be read', () => {
+    const { repoRoot } = createRepo();
+    const missingSha = '0'.repeat(40);
+
+    const failures = verifyReleaseGovernance(repoRoot, { baseRef: 'gone', baseSha: missingSha });
+
+    expect(failures).toEqual([
+      expect.objectContaining({ id: 'release.governance.error', evidence: expect.stringContaining(`base_sha=${missingSha}`) })
+    ]);
+  }, GIT_FIXTURE_TEST_TIMEOUT_MS);
+
   it('keeps passing but reports an explicit skip when a repo without managed changelog markers cannot build a plan', () => {
     const { repoRoot, baseSha } = createRepo();
     write(path.join(repoRoot, 'docs', 'CHANGELOG.md'), '# Changelog\n\n- Hand-written notes.\n');

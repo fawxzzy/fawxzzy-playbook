@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { RawChangelogChange } from './types.js';
+import { SUBPROCESS_MAX_BUFFER } from '../../util/subprocess.js';
 
 export type CollectGitChangelogChangesOptions = {
   baseRef: string;
@@ -15,7 +16,8 @@ function runGit(repoRoot: string, args: string[]): string {
     return execFileSync('git', args, {
       cwd: repoRoot,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
   } catch (error) {
     const details = error instanceof Error && 'stderr' in error ? String(error.stderr ?? '').trim() : '';
@@ -29,7 +31,8 @@ function ensureRefExists(repoRoot: string, ref: string, label: 'baseRef' | 'head
     execFileSync('git', ['rev-parse', '--verify', ref], {
       cwd: repoRoot,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
   } catch (error) {
     const details = error instanceof Error && 'stderr' in error ? String(error.stderr ?? '').trim() : '';

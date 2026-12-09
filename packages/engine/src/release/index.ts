@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { collectScmContext } from '@zachariahredfield/playbook-core';
 import { resolveScmDiffBase } from '../git/context.js';
+import { SUBPROCESS_MAX_BUFFER } from '../util/subprocess.js';
 
 export type ReleaseBump = 'none' | 'patch' | 'minor' | 'major';
 
@@ -377,14 +378,15 @@ export const readWorkspacePackages = (repoRoot: string, policy: VersionPolicy): 
 
 const resolveHeadSha = (repoRoot: string): string =>
   collectScmContext(repoRoot).git.headSha
-    ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
+    ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
 
 const readPackageVersionAtGitRef = (repoRoot: string, gitRef: string, packagePath: string): string | null => {
   try {
     const previous = execFileSync('git', ['show', `${gitRef}:${packagePath}/package.json`], {
       cwd: repoRoot,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: SUBPROCESS_MAX_BUFFER
     });
     const parsed = JSON.parse(previous) as { version?: unknown };
     return typeof parsed.version === 'string' ? parsed.version : null;
@@ -397,7 +399,9 @@ export const readChangedFiles = (repoRoot: string, baseSha: string): Array<{ pat
   // -z: unquoted non-ASCII paths and no whitespace splitting, so "src/my file.ts" is not truncated to "file.ts".
   const output = execFileSync('git', ['diff', '-z', '--name-status', '--find-renames', baseSha, '--'], {
     cwd: repoRoot,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 
   const tokens = output.split('\0');
@@ -664,7 +668,7 @@ export const buildReleasePlan = (repoRoot: string, options: { baseRef?: string; 
 
 const readJsonAtGitRef = <T>(repoRoot: string, gitRef: string, relativePath: string): T | null => {
   try {
-    const raw = execFileSync('git', ['show', `${gitRef}:${relativePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const raw = execFileSync('git', ['show', `${gitRef}:${relativePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: SUBPROCESS_MAX_BUFFER });
     return JSON.parse(raw) as T;
   } catch {
     return null;
@@ -698,7 +702,7 @@ const hasManagedChangelogUpdate = (repoRoot: string, baseSha: string): boolean =
     return false;
   }
   try {
-    const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const previous = execFileSync('git', ['show', `${baseSha}:${CHANGELOG_PATH}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: SUBPROCESS_MAX_BUFFER });
     // The blob is LF while a core.autocrlf working copy is CRLF: compare content, not line endings.
     return normalizeEol(previous) !== normalizeEol(current);
   } catch {
@@ -864,11 +868,12 @@ export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: st
 
 export const evaluateReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceEvaluation => {
   const policy = readVersionPolicy(repoRoot);
-  const changedFiles = readChangedFiles(repoRoot, options.baseSha);
-  const changedPaths = new Set(changedFiles.map((file) => file.path));
 
+  let changedFiles: Array<{ path: string; status: string }>;
   let plan: ReleasePlan;
   try {
+    // Inside the try: a diff git cannot produce (bad base, ENOBUFS past the buffer cap) is a governance outcome, not a crash.
+    changedFiles = readChangedFiles(repoRoot, options.baseSha);
     const scmContext = collectScmContext(repoRoot, { baseRef: options.baseRef });
     plan = buildReleasePlanFromInputs(repoRoot, {
       generatedAt: new Date().toISOString(),
@@ -922,6 +927,7 @@ export const evaluateReleaseGovernance = (repoRoot: string, options: { baseRef: 
     };
   }
 
+  const changedPaths = new Set(changedFiles.map((file) => file.path));
   const workspacePackages = readWorkspacePackages(repoRoot, policy);
   const actualBumpByPackage = new Map(workspacePackages.map((pkg) => {
     const previous = readJsonAtGitRef<{ version?: string }>(repoRoot, options.baseSha, `${pkg.path}/package.json`);
