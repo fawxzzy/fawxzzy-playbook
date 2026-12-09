@@ -20,6 +20,7 @@ import type {
   ChangelogValidationDiagnosticSeverity
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type ChangelogCommandOptions = {
   format: 'text' | 'json';
@@ -523,7 +524,7 @@ export const runChangelog = async (
   options: ChangelogCommandOptions
 ): Promise<number> => {
   const help = parseFlag(args, '--help') || parseFlag(args, '-h');
-  const subcommand = args.find((arg) => !arg.startsWith('-')) as
+  const subcommand = firstPositionalArg(args) as
     | ChangelogSubcommand
     | undefined;
 

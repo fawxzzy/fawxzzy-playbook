@@ -3,6 +3,7 @@ import { validateArtifacts } from '@zachariahredfield/playbook-engine';
 import { commandMetadata } from '../../lib/commandMetadata.js';
 import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type ArchitectureCommandOptions = {
   format: 'text' | 'json';
@@ -18,7 +19,7 @@ export const runArchitecture = async (
   args: string[],
   options: ArchitectureCommandOptions
 ): Promise<number> => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
 
   if (!subcommand || args.includes('--help') || args.includes('-h')) {
     printArchitectureHelp();

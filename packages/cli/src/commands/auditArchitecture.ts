@@ -1,5 +1,6 @@
 import { runArchitectureAudit } from '@zachariahredfield/playbook-core';
 import { ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type AuditArchitectureOptions = {
   format: 'text' | 'json';
@@ -64,7 +65,7 @@ const printHumanReport = (report: ReturnType<typeof runArchitectureAudit>): void
 };
 
 export const runAuditArchitecture = async (cwd: string, commandArgs: string[], options: AuditArchitectureOptions): Promise<number> => {
-  const subcommand = commandArgs.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(commandArgs);
 
   if (subcommand !== 'architecture') {
     if (!options.quiet) {

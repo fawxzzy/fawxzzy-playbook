@@ -95,6 +95,13 @@ export const writeJsonArtifactAbsolute = (targetPath: string, payload: Record<st
   }
 };
 
+/** Text mode: write the command's JSON document to `--out` when given, without printing it. */
+export const writeRequestedJsonArtifact = (options: { cwd: string; command: string; payload: unknown; outFile?: string }): void => {
+  if (options.outFile) {
+    writeJsonArtifact(options.cwd, options.outFile, options.payload, options.command);
+  }
+};
+
 export const emitJsonOutput = (options: {
   cwd: string;
   command: string;

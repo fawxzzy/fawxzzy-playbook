@@ -246,6 +246,40 @@ describe('runUpgrade', () => {
     expect(payload.actions).toContain('Review .playbook/managed-surfaces.json and perform any explicit migrations manually before re-running upgrade --apply.');
   });
 
+  it('fails instead of targeting a made-up version when the CLI package.json has no version', async () => {
+    const { runUpgrade } = await import('./upgrade.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const realReadFileSync = fs.readFileSync;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
+      if (file instanceof URL && file.pathname.endsWith('/package.json') && !file.pathname.includes(path.basename(repoRoot))) {
+        return '{"name":"@fawxzzy/playbook"}';
+      }
+      return (realReadFileSync as (...args: unknown[]) => unknown)(file, ...rest);
+    }) as typeof fs.readFileSync);
+
+    fs.writeFileSync(
+      path.join(repoRoot, 'package.json'),
+      JSON.stringify({ packageManager: 'pnpm@9.0.0', devDependencies: { '@fawxzzy/playbook': '^0.1.0' } })
+    );
+
+    const exitCode = await runUpgrade(repoRoot, {
+      check: true,
+      apply: false,
+      dryRun: false,
+      offline: false,
+      ci: false,
+      explain: false,
+      format: 'json',
+      quiet: false
+    });
+
+    expect(exitCode).toBe(ExitCode.Failure);
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.status).toBe('upgrade_blocked');
+    expect(payload.targetVersion).toBe('unknown');
+    expect(payload.summary).toContain('--to <version>');
+  });
+
   it('applies bounded dependency mutation in apply mode', async () => {
     const { runUpgrade } = await import('./upgrade.js');
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);

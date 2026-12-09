@@ -14,6 +14,7 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { resolveSessionMergeInputs } from './sessionMergeInputs.js';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg, withoutFirstPositional } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 
 type SessionConflict = ReturnType<typeof mergeSessionSnapshots>['conflicts'][number];
@@ -65,8 +66,8 @@ const toTimeMs = (value: string | null | undefined): number => {
 };
 
 export const runSession = async (cwd: string, args: string[], options: SessionOptions): Promise<number> => {
-  const subcommand = args[0];
-  const rest = args.slice(1);
+  const subcommand = firstPositionalArg(args);
+  const rest = withoutFirstPositional(args);
 
   if (!subcommand) {
     emitResult({

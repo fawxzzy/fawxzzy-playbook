@@ -7,7 +7,7 @@ import { scanWorkspaceDeps } from '../diagrams/scanWorkspaceDeps.js';
 import { extractDependencyEdges, type RepositoryDependencyEdge } from './extractDependencies.js';
 
 export type { RepositoryDependencyEdge } from './extractDependencies.js';
-import { getDefaultPlaybookIgnoreSuggestions, isPlaybookIgnored, parsePlaybookIgnore } from './playbookIgnore.js';
+import { getDefaultPlaybookIgnoreSuggestions, isPlaybookIgnored, normalizePlaybookIgnorePattern, parsePlaybookIgnore } from './playbookIgnore.js';
 import {
   expandRootGlobs,
   findOwningRoot,
@@ -383,22 +383,9 @@ const detectModules = (
   const explicitIgnoreRules = parsePlaybookIgnore(projectRoot)
     .filter((rule) => !rule.negated)
     .map((rule) => rule.pattern);
-  const defaultIgnoreRules = getDefaultPlaybookIgnoreSuggestions().map((entry) => {
-    const normalized = entry.trim().replace(/\\/g, '/').replace(/^\//, '');
-    if (normalized.length === 0) {
-      return '';
-    }
-    if (normalized.endsWith('/')) {
-      return `${normalized}**`;
-    }
-    if (!normalized.includes('*') && !normalized.includes('/')) {
-      return `**/${normalized}/**`;
-    }
-    if (!normalized.includes('*') && normalized.includes('/')) {
-      return `${normalized}/**`;
-    }
-    return normalized;
-  }).filter((entry) => entry.length > 0);
+  const defaultIgnoreRules = getDefaultPlaybookIgnoreSuggestions()
+    .map(normalizePlaybookIgnorePattern)
+    .filter((entry) => entry.length > 0);
   const workspaceIgnoreRules = Array.from(new Set([...defaultIgnoreRules, ...explicitIgnoreRules]));
   const workspaceGraph = scanWorkspaceDeps(projectRoot, {
     excludeGlobs: workspaceIgnoreRules.length > 0 ? workspaceIgnoreRules : undefined

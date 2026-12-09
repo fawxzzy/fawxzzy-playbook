@@ -20,6 +20,7 @@ export type { VerifyReport } from './report/types.js';
 export type { AnalyzeResult, AnalyzeRecommendation, AnalyzeSeverity } from './analyze/index.js';
 
 export { generateArchitectureDiagrams, scanRepoStructure, scanWorkspaceDeps, generateMermaidStructure, generateMermaidDeps } from './diagrams/index.js';
+export { parsePnpmWorkspacePackages } from './diagrams/scanWorkspaceDeps.js';
 export type { DiagramOptions, StructureModel, DependencyModel, MermaidDiagramResult, DiagramRunOptions, DiagramOutput } from './diagrams/index.js';
 export { generateSystemMapArtifact, writeSystemMapArtifact, SYSTEM_MAP_RELATIVE_PATH, SYSTEM_MAP_SCHEMA_VERSION } from './diagrams/systemMap.js';
 export type { SystemMapArtifact, SystemMapLayer, SystemMapNode, SystemMapEdge } from './diagrams/systemMap.js';

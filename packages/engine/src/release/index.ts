@@ -841,7 +841,28 @@ export const classifyReleaseSyncReconciliation = (assessment: ReleaseSyncAssessm
   };
 };
 
-export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceFailure[] => {
+/** True when docs/CHANGELOG.md carries both managed release-notes markers, i.e. the repo opted into release governance. */
+export const hasManagedChangelogMarkers = (repoRoot: string): boolean => {
+  const current = readFileText(repoRoot, CHANGELOG_PATH);
+  if (!current) {
+    return false;
+  }
+  const startIndex = current.indexOf(CHANGELOG_START_MARKER);
+  return startIndex >= 0 && current.indexOf(CHANGELOG_END_MARKER, startIndex + CHANGELOG_START_MARKER.length) >= 0;
+};
+
+export type ReleaseGovernanceWarning = { id: string; message: string; evidence?: string };
+
+export type ReleaseGovernanceEvaluation = {
+  failures: ReleaseGovernanceFailure[];
+  /** Explicit skip notes: the check could not run in a repo that has not opted into managed release governance. */
+  warnings: ReleaseGovernanceWarning[];
+};
+
+export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceFailure[] =>
+  evaluateReleaseGovernance(repoRoot, options).failures;
+
+export const evaluateReleaseGovernance = (repoRoot: string, options: { baseRef: string; baseSha: string }): ReleaseGovernanceEvaluation => {
   const policy = readVersionPolicy(repoRoot);
   const changedFiles = readChangedFiles(repoRoot, options.baseSha);
   const changedPaths = new Set(changedFiles.map((file) => file.path));
@@ -868,14 +889,37 @@ export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: st
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('lockstep version group')) {
-      return [{
-        id: 'release.versionGroup.inconsistent',
-        message: 'Release governance requires every configured lockstep version group to stay complete and version-aligned.',
-        evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
-        fix: 'Align the version group members and rerun `pnpm playbook verify --json`.'
-      }];
+      return {
+        failures: [{
+          id: 'release.versionGroup.inconsistent',
+          message: 'Release governance requires every configured lockstep version group to stay complete and version-aligned.',
+          evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
+          fix: 'Align the version group members and rerun `pnpm playbook verify --json`.'
+        }],
+        warnings: []
+      };
     }
-    return [];
+    // A repo with the managed changelog markers opted into release governance: a check that cannot run must not read as a pass.
+    if (hasManagedChangelogMarkers(repoRoot)) {
+      return {
+        failures: [{
+          id: 'release.governance.error',
+          message: `Release governance could not evaluate this change: ${message}`,
+          evidence: `base_ref=${options.baseRef}; base_sha=${options.baseSha}; error=${message}`,
+          fix: 'Fix the reported release-plan input (package versions, version policy or docs/CHANGELOG.md) and rerun `pnpm playbook verify --json`.'
+        }],
+        warnings: []
+      };
+    }
+    return {
+      failures: [],
+      warnings: [{
+        id: 'release-governance-skipped',
+        message: `Release governance skipped: ${CHANGELOG_PATH} has no managed release-notes markers, so release-relevant changes are not checked (${message}).`,
+        // No base sha: the evidence feeds the warning's finding id, which must stay the same from one base to the next.
+        evidence: `changelog=${CHANGELOG_PATH}; markers=absent`
+      }]
+    };
   }
 
   const workspacePackages = readWorkspacePackages(repoRoot, policy);
@@ -955,7 +999,7 @@ export const verifyReleaseGovernance = (repoRoot: string, options: { baseRef: st
     }
   }
 
-  return failures;
+  return { failures, warnings: [] };
 };
 
 export const assessReleaseSync = (repoRoot: string, options: { baseRef?: string; mode?: 'check' | 'apply' } = {}): ReleaseSyncAssessment => {

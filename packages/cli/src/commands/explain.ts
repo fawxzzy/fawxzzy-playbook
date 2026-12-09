@@ -1,9 +1,11 @@
 import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback, type ExplainTargetResult } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 
 type ExplainOptions = {
   format: 'text' | 'json';
   quiet: boolean;
+  outFile?: string;
 };
 
 type ExplainOutput = {
@@ -458,9 +460,11 @@ export const runExplain = async (cwd: string, commandArgs: string[], options: Ex
     }
 
     if (options.format === 'json') {
-      console.log(JSON.stringify(output, null, 2));
+      emitJsonOutput({ cwd, command: 'explain', payload: output, outFile: options.outFile });
       return explanation.type === 'unknown' ? ExitCode.Failure : ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'explain', payload: output, outFile: options.outFile });
 
     if (!options.quiet) {
       printText(target, explanation);
@@ -474,17 +478,16 @@ export const runExplain = async (cwd: string, commandArgs: string[], options: Ex
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (options.format === 'json') {
-      console.log(
-        JSON.stringify(
-          {
-            command: 'explain',
-            target,
-            error: message
-          },
-          null,
-          2
-        )
-      );
+      emitJsonOutput({
+        cwd,
+        command: 'explain',
+        payload: {
+          command: 'explain',
+          target,
+          error: message
+        },
+        outFile: options.outFile
+      });
     } else {
       console.error(message);
     }

@@ -11,14 +11,14 @@ Atomically run release sync, stage all changes, and execute `git commit`.
 
 Runs three steps in order and stops at the first one that fails:
 
-1. `pnpm playbook release sync` (see [`release.md`](./release.md)).
+1. `playbook release sync` (see [`release.md`](./release.md)), run by re-entering the same CLI entry with `node`.
 2. `git add -A`: **stages every change in the working tree, including unrelated and untracked files.** It does not stage by name.
-3. `git commit <args>`: every argument after `commit` is passed through to `git commit` unchanged (for example `-m <message>`).
+3. `git commit <args>`: the arguments after `commit` are passed through to `git commit` (for example `-m <message>`), except Playbook's own global flags, which git would reject: `--json`, `--ci`, `--explain`, `--format <value>` and `--out <value>` (also in the `--format=<value>` / `--out=<value>` form). `--quiet` is passed through, because `git commit --quiet` means the same thing. The value after a git option such as `-m` is never dropped, so `-m "--json"` still works.
 
 Notes:
 
-- Exit code: `0` when all three steps succeed, `1` when any of them fails (the failing step's own output is shown). `--help` exits `0`.
-- It shells out to `pnpm playbook release sync`, so it only works in a repository that defines a `playbook` script (this repository does; see [README.md](../../README.md), "Install status").
+- Exit code: `0` when all three steps succeed, `1` when any of them fails (the failing step's own output is shown, or `playbook commit: could not start <command>: <reason>` when a step could not be launched, for example when `git` is not on `PATH`). `--help` exits `0`.
+- Step 1 runs the CLI that is already running, so it works in any repository where Playbook is installed; no `playbook` package script is needed.
 - Because step 2 stages everything, review `git status` first, or stage and commit named files with plain `git` when the working tree holds unrelated changes. `release sync` itself can rewrite `docs/CHANGELOG.md` and `packages/**/package.json` (the artifacts the help text lists as owned by this command).
 - `commit` takes no `--json` output; the child processes print directly to the terminal.
 

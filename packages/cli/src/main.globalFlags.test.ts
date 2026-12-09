@@ -92,4 +92,79 @@ describe('cli global flags', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(() => JSON.parse(result.stdout)).not.toThrow();
   });
+
+  it.each([[['--format', 'json', 'rules']], [['--format=json', 'rules']], [['rules', '--format=json']]])('reads the command and JSON format from %j', { timeout: 60000 }, (cliArgs) => {
+    const repo = createTempRepo('playbook-format-before-command-');
+
+    const result = runCli(repo, cliArgs);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(() => JSON.parse(result.stdout)).not.toThrow();
+  });
+
+  it.each([
+    [['schema', '--format', 'json'], (json: Record<string, unknown>) => expect(Object.keys(json).length).toBeGreaterThan(1)],
+    [['security', '--format', 'json', 'baseline', 'summary'], (json: Record<string, unknown>) => expect(json.error ?? '').not.toContain('unsupported subcommand')]
+  ])('does not read a --format value as the subcommand: %j', { timeout: 60000 }, (cliArgs, check) => {
+    const repo = createTempRepo('playbook-format-before-subcommand-');
+
+    const result = runCli(repo, cliArgs as string[]);
+
+    expect(result.stderr).not.toContain('Usage: playbook schema');
+    const json = JSON.parse(result.stdout) as Record<string, unknown>;
+    (check as (value: Record<string, unknown>) => void)(json);
+  });
+
+  it('leaves an `--out=` / `--format=` value after a pass-through command alone (commit -m "--out=x")', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-commit-passthrough-');
+    git(repo, ['init', '-q']);
+    git(repo, ['config', 'user.email', 'bot@example.com']);
+    git(repo, ['config', 'user.name', 'Playbook Bot']);
+    git(repo, ['add', '.']);
+    git(repo, ['commit', '-q', '-m', 'chore: initial']);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n', 'utf8');
+
+    const result = runCli(repo, ['commit', '-m', '--out=x', '--format=json']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(git(repo, ['log', '-1', '--format=%s'])).toBe('--out=x');
+    expect(git(repo, ['show', '--name-only', '--format=', 'HEAD']).split(/\r?\n/)).toContain('feature.txt');
+  });
+
+  // These commands read args[0] as the subcommand, so a global option between the command and the subcommand
+  // (`story --format json list`) was taken as the subcommand.
+  it('reads the subcommand after a global option given after the command (story, interop, promote)', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-subcommand-after-option-');
+    const env = { ...process.env, PLAYBOOK_HOME: repo };
+    const run = (args: string[]) => spawnSync(process.execPath, [cliEntrypoint, ...args], { cwd: repo, encoding: 'utf8', timeout: 60000, env });
+
+    const story = run(['story', '--format', 'json', 'list']);
+    expect(story.status, story.stdout).toBe(0);
+    expect(JSON.parse(story.stdout).command).toBe('story.list');
+
+    const interop = run(['interop', '--format', 'json', 'health']);
+    expect(JSON.parse(interop.stdout).subcommand).toBe('health');
+
+    const promote = run(['promote', '--format', 'json', 'pattern-retire']);
+    expect(JSON.parse(promote.stdout).error).toContain('missing required <pattern-id>');
+
+    // lanes/workers read the action the same way: the option position must not change the result.
+    for (const [command, action] of [['lanes', 'start'], ['workers', 'submit']]) {
+      const before = run([command, '--format', 'json', action, 'missing-id']);
+      const after = run([command, action, 'missing-id', '--format', 'json']);
+      expect({ status: before.status, stdout: before.stdout, stderr: before.stderr }).toEqual({ status: after.status, stdout: after.stdout, stderr: after.stderr });
+    }
+  });
+
+  it('honours a global --out given before the command (--json --out file index)', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-out-before-command-');
+    const outFile = path.join(repo, 'out', 'index.json');
+
+    const result = runCli(repo, ['--json', '--out', outFile, 'index']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.existsSync(outFile)).toBe(true);
+    expect((JSON.parse(fs.readFileSync(outFile, 'utf8')) as { artifact?: string }).artifact).toBe('playbook.index');
+  });
 });

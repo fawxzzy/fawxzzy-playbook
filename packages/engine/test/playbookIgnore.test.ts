@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isPlaybookIgnored, parsePlaybookIgnoreContent } from '../src/indexer/playbookIgnore.js';
 import {
   applySafePlaybookIgnoreRecommendations,
   suggestPlaybookIgnore
@@ -135,6 +136,19 @@ describe('playbook ignore workflow', () => {
     expect(firstContent).not.toContain('tmp_file.txt');
     expect(second.changed).toBe(false);
     expect(secondContent).toBe(firstContent);
+  });
+
+  it('dry run reports the same change without writing .playbookignore or runtime artifacts', () => {
+    const repo = createRepo();
+    writeRecommendations(repo);
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'coverage/\nnode_modules/\n', 'utf8');
+
+    const preview = applySafePlaybookIgnoreRecommendations(repo, { dryRun: true });
+
+    expect(preview.changed).toBe(true);
+    expect(preview.applied_entries).toEqual(['.git/']);
+    expect(fs.readFileSync(path.join(repo, '.playbookignore'), 'utf8')).toBe('coverage/\nnode_modules/\n');
+    expect(fs.existsSync(path.join(repo, '.playbook', 'runtime', 'current', 'ignore-apply.json'))).toBe(false);
   });
 
   it('normalizes legacy nested-repo recommendation paths during suggest', () => {
@@ -284,5 +298,22 @@ describe('playbook ignore workflow', () => {
     expect(secondHistory.safe_default_deferred_total).toBe(1);
     expect(secondHistory.review_first_total).toBe(0);
     expect(secondHistory.last_cycle_id).toBe('cycle-1');
+  });
+});
+
+// A `./` prefix, a doubled leading slash or backslashes used to leave the pattern unable to match any repo path.
+describe('.playbookignore pattern normalisation', () => {
+  it.each([['./dist/'], ['./dist'], ['//dist'], ['.\\dist\\'], ['./dist/**']])('normalises %s', (line) => {
+    const rules = parsePlaybookIgnoreContent(line);
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('src/index.ts', rules)).toBe(false);
+  });
+
+  it('keeps a normalised negation working', () => {
+    const rules = parsePlaybookIgnoreContent('dist/\n!./dist/keep.js\n');
+
+    expect(isPlaybookIgnored('dist/bundle.js', rules)).toBe(true);
+    expect(isPlaybookIgnored('dist/keep.js', rules)).toBe(false);
   });
 });

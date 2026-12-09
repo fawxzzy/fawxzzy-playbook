@@ -1,5 +1,6 @@
 import { ExitCode } from '../../lib/cliContract.js';
 import { runSecurityBaseline } from './baseline.js';
+import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
 
 type SecurityCommandOptions = {
   format: 'text' | 'json';
@@ -20,7 +21,7 @@ export const runSecurity = async (
   args: string[],
   options: SecurityCommandOptions
 ): Promise<number> => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
 
   if (!subcommand || args.includes('--help') || args.includes('-h')) {
     printSecurityHelp();
@@ -38,6 +39,6 @@ export const runSecurity = async (
     return ExitCode.Failure;
   }
 
-  const baselineArgs = args.filter((arg, index) => !(index === 0 && arg === 'baseline'));
+  const baselineArgs = withoutFirstPositional(args);
   return runSecurityBaseline(cwd, baselineArgs, options);
 };

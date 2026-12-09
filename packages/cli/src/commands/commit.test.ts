@@ -31,6 +31,43 @@ describe('runCommit', () => {
     expect(spawnSyncMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps Playbook-only global flags out of git commit', async () => {
+    const { runCommit } = await import('./commit.js');
+    spawnSyncMock.mockReset();
+    spawnSyncMock.mockReturnValue({ status: 0 });
+
+    const exitCode = await runCommit(
+      '/repo',
+      ['--json', '-m', 'test commit', '--ci', '--format', 'json', '--explain', '--out', 'x.json', '--quiet'],
+      { format: 'json', quiet: true }
+    );
+
+    expect(exitCode).toBe(ExitCode.Success);
+    // --quiet is a real git commit flag with the same meaning, so it still reaches git.
+    expect(spawnSyncMock).toHaveBeenNthCalledWith(3, 'git', ['commit', '-m', 'test commit', '--quiet'], { cwd: '/repo', stdio: 'inherit' });
+  });
+
+  it('keeps a git option value that looks like a Playbook flag', async () => {
+    const { toGitCommitArgs } = await import('./commit.js');
+    expect(toGitCommitArgs(['-m', '--json', '--json', '--author', '--ci <a@b.c>'])).toEqual(['-m', '--json', '--author', '--ci <a@b.c>']);
+  });
+
+  it('reports a child that could not start instead of failing silently', async () => {
+    const { runCommit } = await import('./commit.js');
+    spawnSyncMock.mockReset();
+    spawnSyncMock
+      .mockReturnValueOnce({ status: 0 })
+      .mockReturnValueOnce({ status: null, error: Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' }) });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const exitCode = await runCommit('/repo', ['-m', 'test commit'], { format: 'text', quiet: false });
+
+    expect(exitCode).toBe(ExitCode.Failure);
+    expect(spawnSyncMock).toHaveBeenCalledTimes(2);
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('could not start git: spawnSync git ENOENT');
+    errorSpy.mockRestore();
+  });
+
   it('registers commit command', () => {
     const command = listRegisteredCommands().find((entry) => entry.name === 'commit');
     expect(command).toBeDefined();

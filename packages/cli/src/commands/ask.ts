@@ -2,10 +2,12 @@ import { answerRepositoryQuestion, formatPromotedMemoryReadback, type ContextCac
 import { loadAskRepoContext } from '../ai/repoContext.js';
 import { getResponseModeInstruction, parseResponseMode, type ResponseMode } from '../ai/responseModes.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 
 type AskOptions = {
   format: 'text' | 'json';
   quiet: boolean;
+  outFile?: string;
   mode?: string;
   repoContext?: boolean;
   module?: string;
@@ -323,9 +325,11 @@ export const runAsk = async (cwd: string, commandArgs: string[], options: AskOpt
     };
 
     if (options.format === 'json') {
-      console.log(JSON.stringify(result, null, 2));
+      emitJsonOutput({ cwd, command: 'ask', payload: result, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'ask', payload: result, outFile: options.outFile });
 
     if (!options.quiet) {
       console.log(result.answer);
@@ -347,17 +351,16 @@ export const runAsk = async (cwd: string, commandArgs: string[], options: AskOpt
     const message = error instanceof Error ? error.message : String(error);
 
     if (options.format === 'json') {
-      console.log(
-        JSON.stringify(
-          {
-            command: 'ask',
-            question: questionArg,
-            error: message
-          },
-          null,
-          2
-        )
-      );
+      emitJsonOutput({
+        cwd,
+        command: 'ask',
+        payload: {
+          command: 'ask',
+          question: questionArg,
+          error: message
+        },
+        outFile: options.outFile
+      });
     } else {
       console.error(message);
     }

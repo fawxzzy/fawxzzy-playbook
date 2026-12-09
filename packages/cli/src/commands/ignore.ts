@@ -5,6 +5,7 @@ import {
   type PlaybookIgnoreSuggestResult
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type IgnoreOptions = {
   format: 'text' | 'json';
@@ -50,7 +51,7 @@ const printApplyText = (result: PlaybookIgnoreApplyResult): void => {
 };
 
 export const runIgnore = async (cwd: string, commandArgs: string[], options: IgnoreOptions): Promise<number> => {
-  const subcommand = commandArgs.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(commandArgs);
   if (!subcommand || subcommand === 'help') {
     if (!options.quiet) {
       printUsage();

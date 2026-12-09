@@ -42,6 +42,7 @@ pnpm playbook verify --local-only --json
 `verify` can now run a deterministic low-cost subset before the full repository gate.
 
 - `--phase preflight` currently selects only `release.version-governance`.
+- `release.version-governance` fails closed in a repo whose `docs/CHANGELOG.md` has the managed `PLAYBOOK:CHANGELOG_RELEASE_NOTES` markers: when the release plan cannot be built (for example a prerelease package version) verify fails with `release.governance.error` naming the error. In a repo without the markers it keeps passing and adds one `release-governance-skipped` warning instead.
 - `--rule <id>` restricts execution to explicit rule ids without teaching CI any workflow-local semver logic.
 - JSON output includes `phase` and `selectedRules` so `.playbook/verify-preflight.json` stays machine-auditable.
 - The full later `pnpm playbook verify --json` run remains the final merge authority.
@@ -74,7 +75,9 @@ pnpm playbook verify --phase preflight --json --out .playbook/verify-preflight.j
 
 `--policy` evaluates verify findings against `verify.policy.rules` in `playbook.config.json`.
 
+- A wrong-type rule list, entry or policy list in `playbook.config.json` fails verify with `config.invalid` naming the key. The same applies when `verify`, `verify.rules`, `verify.policy` or `verify.local` is not an object; verify then uses the defaults for that key.
 - Configured policy rules are treated as enforcement gates.
+- An id in `verify.policy.rules` that is neither a registered verify rule (`pnpm playbook rules`) nor a declared policy id stops `--policy` with `playbook verify: unknown rule id(s) in verify.policy.rules: <ids>. Valid rule ids: <ids>.`, the same style as `--rule`.
 - Violations return exit code `3`.
 - Non-policy verify failures remain informational in policy output.
 - JSON responses include a `policyViolations` array.

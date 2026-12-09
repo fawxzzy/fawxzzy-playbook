@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ExitCode } from '../../lib/cliContract.js';
 import { runApply } from '../apply.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type ReleaseCommandOptions = {
   format: 'text' | 'json';
@@ -68,7 +69,7 @@ export const runRelease = async (
   args: string[],
   options: ReleaseCommandOptions
 ): Promise<number> => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
   if (!subcommand || args.includes('--help') || args.includes('-h')) {
     printReleaseHelp();
     return subcommand ? ExitCode.Success : ExitCode.Failure;

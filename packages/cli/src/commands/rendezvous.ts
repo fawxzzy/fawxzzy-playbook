@@ -8,6 +8,7 @@ import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
 import { renderBriefOutput } from '../lib/briefOutput.js';
+import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type RendezvousArtifactId = 'failure-log' | 'test-triage' | 'test-fix-plan' | 'apply-result' | 'test-autofix' | 'remediation-status';
 
@@ -366,7 +367,7 @@ const buildStatusPayload = (cwd: string, subcommand: 'status' | 'release', dryRu
 };
 
 export const runRendezvous = async (cwd: string, commandArgs: string[], options: RendezvousOptions): Promise<number> => {
-  const subcommand = commandArgs.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(commandArgs);
   if (options.help || !subcommand || subcommand === 'help') {
     printCommandHelp({
       usage: 'playbook rendezvous <create|status|release> [--dry-run] [--json]',

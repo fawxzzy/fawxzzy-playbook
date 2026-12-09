@@ -27,6 +27,7 @@ import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
 import { emitCommandFailure, hasHelpFlag, printCommandHelp } from '../../lib/commandSurface.js';
 import { createCommandQualityTracker } from '../../lib/commandQuality.js';
+import { firstPositionalArg } from '../../lib/positionalArgs.js';
 
 type TelemetryCommandOptions = {
   format: 'text' | 'json';
@@ -341,7 +342,7 @@ export const runTelemetry = async (
   options: TelemetryCommandOptions
 ): Promise<number> => {
   const tracker = createCommandQualityTracker(cwd, 'telemetry');
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = firstPositionalArg(args);
 
   if (options.help || !subcommand || hasHelpFlag(args)) {
     printCommandHelp({

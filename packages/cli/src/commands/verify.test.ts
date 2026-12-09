@@ -25,7 +25,11 @@ const runLocalVerification = vi.fn();
 const VERIFY_PHASE_RULES = { preflight: ['release.version-governance'] } as const;
 
 vi.mock('@zachariahredfield/playbook-engine', () => ({ verifyRepo, loadConfig, formatHuman, getLatestMutableRun, createExecutionIntent, createExecutionRun, appendExecutionStep, completeExecutionRun, executionRunPath, attachSessionRunState, appendCommandExecutionQualityRecord, safeRecordRepositoryEvent, recordCommandExecution, recordCommandQuality, resolveLocalVerificationCommand, runLocalVerification, VERIFY_PHASE_RULES }));
-vi.mock('../lib/loadVerifyRules.js', () => ({ loadVerifyRules }));
+const loadRuleListing = vi.fn(async () => [
+  { id: 'requireNotesOnChanges', description: 'require notes updates', source: 'core' },
+  { id: 'release.version-governance', description: 'release governance', source: 'core' }
+]);
+vi.mock('../lib/loadVerifyRules.js', () => ({ loadVerifyRules, loadRuleListing }));
 
 describe('runVerify policy mode', () => {
   beforeEach(() => {
@@ -224,6 +228,28 @@ describe('runVerify policy mode', () => {
       expect.objectContaining({ id: 'verify.rule.notes.empty', level: 'info' })
     ]);
 
+    logSpy.mockRestore();
+  });
+
+  it('rejects an unknown rule id in verify.policy.rules, naming it and the valid ids', async () => {
+    const { runVerify } = await import('./verify.js');
+    verifyRepo.mockReturnValue({ ok: true, summary: { failures: 0, warnings: 0 }, failures: [], warnings: [] });
+    loadConfig.mockReturnValue({ config: { verify: { policy: { rules: ['requireNotesOnChange', 'notes.empty'] } } } });
+
+    await expect(runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true })).rejects.toThrow(
+      'playbook verify: unknown rule id(s) in verify.policy.rules: requireNotesOnChange. Valid rule ids: notes.empty, release.version-governance, requireNotesOnChanges.'
+    );
+  });
+
+  it('accepts registered rule ids and guidance policy ids in verify.policy.rules', async () => {
+    const { runVerify } = await import('./verify.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    verifyRepo.mockReturnValue({ ok: true, summary: { failures: 0, warnings: 0 }, failures: [], warnings: [] });
+    loadConfig.mockReturnValue({ config: { verify: { policy: { rules: ['release.version-governance', 'notes.empty'] } } } });
+
+    const exitCode = await runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true });
+
+    expect(exitCode).toBe(ExitCode.Success);
     logSpy.mockRestore();
   });
 

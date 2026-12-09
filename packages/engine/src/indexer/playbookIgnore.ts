@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { minimatch } from 'minimatch';
 import { toPosixPath } from '../util/paths.js';
+import { normalizeGlobPattern } from '../util/globs.js';
 
 const DEFAULT_PLAYBOOK_IGNORE = [
   '.git',
@@ -141,8 +142,10 @@ const MANAGED_IGNORE_HEADER = [
   '# Only safe-default recommendations are auto-applied. Review-first and lower-confidence entries stay suggestion-only.'
 ] as const;
 
-const normalizePattern = (value: string): string => {
-  const normalized = toPosixPath(value.trim()).replace(/^\//, '');
+// Exported so the indexer's built-in ignore defaults share one normaliser. `./`, leading `/` and backslashes are
+// normalised the same way as verify config globs; the caller strips the leading `!` of a negation first.
+export const normalizePlaybookIgnorePattern = (value: string): string => {
+  const normalized = normalizeGlobPattern(value.trim());
   if (normalized.length === 0) {
     return normalized;
   }
@@ -225,7 +228,7 @@ const parsePlaybookIgnoreLines = (lines: string[]): PlaybookIgnoreRule[] =>
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => ({
       negated: line.startsWith('!'),
-      pattern: normalizePattern(line.startsWith('!') ? line.slice(1) : line)
+      pattern: normalizePlaybookIgnorePattern(line.startsWith('!') ? line.slice(1) : line)
     }))
     .filter((entry) => entry.pattern.length > 0);
 
@@ -479,7 +482,8 @@ export const suggestPlaybookIgnore = (repoRoot: string): PlaybookIgnoreSuggestRe
 const renderManagedIgnoreBlock = (entries: string[]): string =>
   [...MANAGED_IGNORE_HEADER, ...entries, PLAYBOOK_IGNORE_MANAGED_END].join('\n');
 
-export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): PlaybookIgnoreApplyResult => {
+// `dryRun` computes the same result without writing .playbookignore or the runtime outcome artifacts.
+export const applySafePlaybookIgnoreRecommendations = (repoRoot: string, options: { dryRun?: boolean } = {}): PlaybookIgnoreApplyResult => {
   const suggestionResult = suggestPlaybookIgnore(repoRoot);
   const recommendationArtifact = requireIgnoreRecommendationArtifact(repoRoot);
   const ignorePath = path.join(repoRoot, '.playbookignore');
@@ -518,7 +522,7 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
       : (userContent.length > 0 ? `${userContent}\n\n${managedBlock}\n` : `${managedBlock}\n`);
 
   const changed = nextContent !== currentContent.replace(/\r\n/g, '\n');
-  if (changed) {
+  if (changed && !options.dryRun) {
     fs.writeFileSync(ignorePath, nextContent, 'utf8');
   }
   const outcome: PlaybookIgnoreApplyOutcomeArtifact = {
@@ -538,11 +542,13 @@ export const applySafePlaybookIgnoreRecommendations = (repoRoot: string): Playbo
     deferred_count: reviewFirstEntries.length,
     deferred_paths: reviewFirstEntries
   };
-  const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
-  writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
-  const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
-  writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
-  writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  if (!options.dryRun) {
+    const runtimeRoot = path.join(repoRoot, '.playbook', 'runtime');
+    writeJson(path.join(runtimeRoot, 'current', 'ignore-apply.json'), outcome);
+    const cycleDir = path.join(runtimeRoot, 'cycles', outcome.cycle_id);
+    writeJson(path.join(cycleDir, 'ignore-apply.json'), outcome);
+    writeIgnoreApplyHistory(runtimeRoot, outcome, changed);
+  }
 
   return {
     schemaVersion: '1.0',

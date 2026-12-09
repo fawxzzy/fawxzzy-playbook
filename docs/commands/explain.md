@@ -26,6 +26,7 @@ Explain deterministic intelligence targets from repository artifacts and the rul
 - Unknown targets return an `unknown` explanation type and a non-zero exit code (`1`).
 - Module explanations also carry `riskAwareShaping` when a module digest exists (`.playbook/module-digests.json`, written by `pnpm playbook index`).
 - `--with-memory` adds deterministic memory descriptors without changing default output.
+- `--out <file>` writes the same JSON document (wrapped in the standard artifact envelope) to `<file>`, in text and JSON mode; with `--json` it is also printed.
 - With `--with-memory`, known targets also report `explanation.memory`: the promoted store state (`available`, `promotedEntries`, `byKind`, `reason`) for `.playbook/memory/knowledge`. A missing or empty store yields `available: false` with a `reason`; text output prints a `Promoted memory: ...` line.
 
 Memory-aware responses may include:

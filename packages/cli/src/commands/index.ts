@@ -1,6 +1,7 @@
 import { parseOverrideArgs } from "../lib/changeLevelOverride.js";
 import { commandMetadata } from "../lib/commandMetadata.js";
 import { ExitCode } from "../lib/cliContract.js";
+import { firstPositionalArg, positionalArgs, withoutFirstPositional } from "../lib/positionalArgs.js";
 
 type CommandContext = {
   cwd: string;
@@ -277,9 +278,9 @@ const commandRunners: Record<
   },
   lanes: async ({ cwd, commandArgs, format, quiet }) => {
     const { runLanes } = await import("./lanes.js");
-    const action = commandArgs[0];
+    const [action, laneId] = positionalArgs(commandArgs);
     if (action === "start" || action === "complete") {
-      return runLanes(cwd, { format, quiet, action, laneId: commandArgs[1] });
+      return runLanes(cwd, { format, quiet, action, laneId });
     }
 
     return runLanes(cwd, { format, quiet });
@@ -304,7 +305,7 @@ const commandRunners: Record<
   },
   workers: async ({ cwd, commandArgs, format, quiet }) => {
     const { runWorkers } = await import("./workers.js");
-    const action = commandArgs[0];
+    const action = firstPositionalArg(commandArgs, ["--from"]);
     if (action === "assign") {
       return runWorkers(cwd, { format, quiet, action: "assign" });
     }
@@ -391,7 +392,7 @@ const commandRunners: Record<
   },
   status: async ({ cwd, ci, format, quiet, commandArgs }) => {
     const { runStatus } = await import("./status.js");
-    const scopeArg = commandArgs.find((arg) => !arg.startsWith("-"));
+    const scopeArg = firstPositionalArg(commandArgs);
     const proofGate = parseFlag(commandArgs, "--proof-gate");
     const scope =
       scopeArg === "fleet"
@@ -451,7 +452,7 @@ const commandRunners: Record<
   },
   diagram: async ({ cwd, commandArgs, format, quiet }) => {
     const { runDiagram } = await import("./diagram.js");
-    const diagramTarget = commandArgs.find((arg) => !arg.startsWith("-"));
+    const diagramTarget = firstPositionalArg(commandArgs, ["--repo"]);
     return runDiagram(cwd, {
       repo: parseOptionValue(commandArgs, "--repo") ?? ".",
       out:
@@ -466,7 +467,11 @@ const commandRunners: Record<
   },
   explain: async ({ cwd, commandArgs, format, quiet }) => {
     const { runExplain } = await import("./explain.js");
-    return runExplain(cwd, commandArgs, { format, quiet });
+    return runExplain(cwd, commandArgs, {
+      format,
+      quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   context: async ({ cwd, format, quiet }) => {
     const { runContext } = await import("./context.js");
@@ -554,7 +559,7 @@ const commandRunners: Record<
     } = await import("./improve.js");
     const help =
       parseFlag(commandArgs, "--help") || parseFlag(commandArgs, "-h");
-    const subcommand = commandArgs.find((arg) => !arg.startsWith("-"));
+    const subcommand = firstPositionalArg(commandArgs);
 
     if (subcommand === "opportunities") {
       return runImproveOpportunities(cwd, { format, quiet, help });
@@ -593,7 +598,7 @@ const commandRunners: Record<
   learn: async ({ cwd, commandArgs, format, quiet }) => {
     const { runLearnDraft } = await import("./learnDraft.js");
     const { runLearnDoctrine } = await import("./learnDoctrine.js");
-    const subcommand = commandArgs.find((arg) => !arg.startsWith("-"));
+    const subcommand = firstPositionalArg(commandArgs);
 
     if (subcommand !== "draft" && subcommand !== "doctrine") {
       const message =
@@ -612,12 +617,7 @@ const commandRunners: Record<
       return ExitCode.Failure;
     }
 
-    const subcommandArgs = commandArgs.filter((arg, index) => {
-      if (index === 0 && arg === subcommand) {
-        return false;
-      }
-      return true;
-    });
+    const subcommandArgs = withoutFirstPositional(commandArgs);
 
     if (subcommand === "doctrine") {
       return runLearnDoctrine(cwd, subcommandArgs, {
@@ -651,13 +651,19 @@ const commandRunners: Record<
   },
   graph: async ({ cwd, commandArgs, format, quiet }) => {
     const { runGraph } = await import("./graph.js");
-    return runGraph(cwd, { format, quiet, args: commandArgs });
+    return runGraph(cwd, {
+      format,
+      quiet,
+      args: commandArgs,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   ask: async ({ cwd, commandArgs, format, quiet }) => {
     const { runAsk } = await import("./ask.js");
     return runAsk(cwd, commandArgs, {
       format,
       quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
       mode: parseOptionValue(commandArgs, "--mode"),
       repoContext: parseFlag(commandArgs, "--repo-context"),
       module: parseOptionValue(commandArgs, "--module"),
@@ -676,7 +682,11 @@ const commandRunners: Record<
   },
   deps: async ({ cwd, commandArgs, format, quiet }) => {
     const { runDeps } = await import("./deps.js");
-    return runDeps(cwd, commandArgs, { format, quiet });
+    return runDeps(cwd, commandArgs, {
+      format,
+      quiet,
+      outFile: parseOptionValue(commandArgs, "--out"),
+    });
   },
   route: async ({ cwd, commandArgs, format, quiet }) => {
     const { runRoute } = await import("./route.js");

@@ -199,4 +199,26 @@ describe('module context digest', () => {
     expect(digest?.module.name).toBe('auth');
     expect(readModuleContextDigest(repo, 'unknown')).toBeNull();
   });
+
+  // Digests of removed or renamed modules used to stay on disk, and readers prefer digest data over the index.
+  it('removes digests of modules that are no longer in the index and keeps other files', () => {
+    const repo = createRepo('playbook-module-context-prune');
+    fs.mkdirSync(path.join(repo, '.playbook'), { recursive: true });
+    fs.writeFileSync(path.join(repo, '.playbook', 'verify-report.json'), JSON.stringify({ failures: [] }, null, 2));
+    fs.writeFileSync(path.join(repo, '.playbook', 'repo-index.json'), JSON.stringify(sampleIndex, null, 2));
+    const graph = generateRepositoryGraph(sampleIndex, new Date('2026-01-01T00:00:00.000Z'));
+    writeModuleContextDigests(repo, buildModuleContextDigests(repo, sampleIndex, graph, new Date('2026-01-01T00:00:00.000Z')));
+    const contextDir = path.join(repo, '.playbook', 'context', 'modules');
+    fs.writeFileSync(path.join(contextDir, 'notes.txt'), 'keep\n');
+    expect(readModuleContextDigest(repo, 'workouts')).not.toBeNull();
+
+    const renamedIndex: RepositoryIndex = { ...sampleIndex, modules: [{ name: 'auth', dependencies: [] }] };
+    fs.writeFileSync(path.join(repo, '.playbook', 'repo-index.json'), JSON.stringify(renamedIndex, null, 2));
+    const renamedGraph = generateRepositoryGraph(renamedIndex, new Date('2026-01-01T00:00:00.000Z'));
+    writeModuleContextDigests(repo, buildModuleContextDigests(repo, renamedIndex, renamedGraph, new Date('2026-01-01T00:00:00.000Z')));
+
+    expect(readModuleContextDigest(repo, 'workouts')).toBeNull();
+    expect(readModuleContextDigest(repo, 'auth')?.module.name).toBe('auth');
+    expect(fs.readdirSync(contextDir).sort()).toEqual(['auth.json', 'notes.txt']);
+  });
 });

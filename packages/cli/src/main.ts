@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { ExitCode } from './lib/cliContract.js';
 import { hasRegisteredCommand, listRegisteredCommands, runRegisteredCommand } from './commands/index.js';
 import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js';
+import { firstPositionalArg } from './lib/positionalArgs.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 
 const rawArgs = process.argv.slice(2);
@@ -13,7 +14,21 @@ const parseOptionValue = (allArgs: string[], name: string): string | undefined =
   return index >= 0 && allArgs[index + 1] ? String(allArgs[index + 1]) : undefined;
 };
 
-const { args, repo } = stripGlobalRepoOption(rawArgs);
+const stripped = stripGlobalRepoOption(rawArgs);
+const repo = stripped.repo;
+// Global options whose next argument is a value, not the command name (`--format json rules`).
+const GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
+const findCommandIndex = (list: string[]): number =>
+  list.findIndex((arg, index) => !arg.startsWith('-') && !(index > 0 && GLOBAL_VALUE_OPTIONS.has(list[index - 1])));
+// Commands whose arguments go to another program as-is (`commit -m "--out=x"` is a message, not an option).
+const PASS_THROUGH_COMMANDS = new Set(['commit']);
+const rawCommandIndex = findCommandIndex(stripped.args);
+const passThroughFrom = rawCommandIndex >= 0 && PASS_THROUGH_COMMANDS.has(stripped.args[rawCommandIndex]) ? rawCommandIndex : stripped.args.length;
+// Command parsers read `--format X` / `--out X` as two arguments; split the documented `--format=json` form.
+const args = stripped.args.flatMap((arg, index) => {
+  const match = index <= passThroughFrom ? /^(--format|--out)=(.*)$/.exec(arg) : null;
+  return match ? [match[1], match[2]] : [arg];
+});
 
 const formatFromArgs = (allArgs: string[]): 'text' | 'json' => {
   if (parseFlag(allArgs, '--json')) {
@@ -23,13 +38,19 @@ const formatFromArgs = (allArgs: string[]): 'text' | 'json' => {
   return format === 'json' ? 'json' : 'text';
 };
 
-const commandArg = args.find((arg) => !arg.startsWith('-'));
-const commandIndex = commandArg ? args.indexOf(commandArg) : -1;
+const commandIndex = findCommandIndex(args);
+const commandArg = commandIndex >= 0 ? args[commandIndex] : undefined;
 const command = commandArg ?? '';
-const commandArgs = commandIndex >= 0 ? args.slice(commandIndex + 1) : [];
+// Commands read --out from their own arguments; carry a global --out given before the command along.
+const globalOutArgs = (): string[] => {
+  const before = commandIndex >= 0 ? args.slice(0, commandIndex) : [];
+  const index = before.indexOf('--out');
+  return index >= 0 ? before.slice(index, index + 2) : [];
+};
+const commandArgs = commandIndex >= 0 ? [...args.slice(commandIndex + 1), ...globalOutArgs()] : [];
 const pilotRepoFromCommandArgs = command === 'pilot' ? parseOptionValue(commandArgs, '--repo') : undefined;
 
-const isReportOnlyCommand = (): boolean => command === 'learn' && commandArgs.find((arg) => !arg.startsWith('-')) === 'doctrine';
+const isReportOnlyCommand = (): boolean => command === 'learn' && firstPositionalArg(commandArgs) === 'doctrine';
 
 const ci = parseFlag(args, '--ci');
 const format = formatFromArgs(args);
