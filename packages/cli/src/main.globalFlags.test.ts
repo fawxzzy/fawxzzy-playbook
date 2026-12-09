@@ -29,6 +29,18 @@ describe('cli global flags', () => {
     }
   });
 
+  // `void run()` turned an error thrown by a command into an unhandled-rejection stack trace.
+  it('reports an error a command throws as one playbook line with exit 1, not a stack trace', () => {
+    const repo = createTempRepo('playbook-fatal-error-');
+    fs.writeFileSync(path.join(repo, 'playbook.config.json'), '{bad', 'utf8');
+
+    const result = runCli(repo, ['verify']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^playbook: .*JSON/m);
+    expect(result.stderr).not.toMatch(/^\s+at /m);
+  });
+
   it.each([['--version'], ['-V']])('%s prints the real package version', (flag) => {
     const result = runCli(process.cwd(), [flag]);
 

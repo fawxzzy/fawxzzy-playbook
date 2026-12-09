@@ -6,6 +6,7 @@ import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js'
 import { firstPositionalArg } from './lib/positionalArgs.js';
 import { withoutGitOptionValues } from './commands/commit.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
+import { exitAfterFlush, formatFatalError } from './lib/processExit.js';
 
 const rawArgs = process.argv.slice(2);
 
@@ -135,7 +136,8 @@ const recordRuntimeCycle = (...input: Parameters<typeof endRuntimeCycle>): void 
 const run = async () => {
   if (!hasRegisteredCommand(command)) {
     showHelp();
-    process.exit(ExitCode.Failure);
+    exitAfterFlush(ExitCode.Failure);
+    return;
   }
 
   let targetCwd = '';
@@ -144,7 +146,8 @@ const run = async () => {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(message);
-    process.exit(ExitCode.Failure);
+    exitAfterFlush(ExitCode.Failure);
+    return;
   }
 
   const playbookVersion = readCliVersion();
@@ -182,7 +185,7 @@ const run = async () => {
       });
     }
 
-    process.exit(commandResult.exitCode);
+    exitAfterFlush(commandResult.exitCode);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (cycle) {
@@ -196,4 +199,8 @@ const run = async () => {
   }
 };
 
-void run();
+// A command that throws gets one readable line and exit 1, not an unhandled-rejection stack trace.
+run().catch((error: unknown) => {
+  console.error(formatFatalError(error));
+  exitAfterFlush(ExitCode.Failure);
+});
