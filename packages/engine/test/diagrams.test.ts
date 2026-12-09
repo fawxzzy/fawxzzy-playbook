@@ -89,6 +89,47 @@ describe('diagram generation', () => {
     expect(model.edges).toEqual([{ from: '@scope/a', to: '@scope/b' }]);
   });
 
+  // pnpm-workspace.yaml used to be read as "every `- ` line in the file": other lists (onlyBuiltDependencies) became
+  // workspace patterns, `!` exclusions were added as patterns, inline lists and quoted values with a trailing
+  // comment were lost, and a glob with no `*` (`packages/{a,b}`) was treated as a literal folder.
+  it('reads only the packages list of pnpm-workspace.yaml, with exclusions, comments and brace globs', () => {
+    const repo = createRepo('playbook-diagram-pnpm-yaml');
+    writeJson(path.join(repo, 'package.json'), { name: 'root' });
+    fs.writeFileSync(
+      path.join(repo, 'pnpm-workspace.yaml'),
+      [
+        '# workspace',
+        'packages:',
+        "  - 'packages/*' # all packages",
+        '  - "!packages/legacy"',
+        '',
+        '  - tools/{lint,fmt}',
+        'onlyBuiltDependencies:',
+        '  - esbuild',
+        ''
+      ].join('\r\n')
+    );
+    writeJson(path.join(repo, 'packages/a/package.json'), { name: 'a' });
+    writeJson(path.join(repo, 'packages/legacy/package.json'), { name: 'legacy' });
+    writeJson(path.join(repo, 'tools/lint/package.json'), { name: 'lint' });
+    writeJson(path.join(repo, 'tools/fmt/package.json'), { name: 'fmt' });
+    writeJson(path.join(repo, 'esbuild/package.json'), { name: 'not-a-workspace' });
+
+    expect(scanWorkspaceDeps(repo).workspaces.map((workspace) => workspace.name)).toEqual(['a', 'fmt', 'lint']);
+  });
+
+  it('reads an inline pnpm-workspace.yaml packages list and package.json exclusions', () => {
+    const repo = createRepo('playbook-diagram-pnpm-inline');
+    writeJson(path.join(repo, 'package.json'), { workspaces: ['apps/*', '!apps/old'] });
+    fs.writeFileSync(path.join(repo, 'pnpm-workspace.yaml'), "packages: ['packages/*', \"libs/core\"] # inline\n");
+    writeJson(path.join(repo, 'apps/web/package.json'), { name: 'web' });
+    writeJson(path.join(repo, 'apps/old/package.json'), { name: 'old' });
+    writeJson(path.join(repo, 'packages/a/package.json'), { name: 'a' });
+    writeJson(path.join(repo, 'libs/core/package.json'), { name: 'core' });
+
+    expect(scanWorkspaceDeps(repo).workspaces.map((workspace) => workspace.name)).toEqual(['a', 'core', 'web']);
+  });
+
   it('expands nested, recursive and partial-segment workspace globs', () => {
     const repo = createRepo('playbook-diagram-workspace-globs');
     writeJson(path.join(repo, 'package.json'), { workspaces: ['apps/*/*', 'packages/**', 'plugins/plugin-*'] });

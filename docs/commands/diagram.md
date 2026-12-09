@@ -17,6 +17,8 @@ Generates deterministic architecture visualization artifacts from Playbook-owned
 - `--structure`: include structure diagram only.
 - `system` target: writes canonical `.playbook/system-map.json` for Observer/UI blueprint rendering.
 
+Workspaces come from `package.json#workspaces` and the `packages` list of `pnpm-workspace.yaml` (block or inline list; comments allowed). `!pattern` entries exclude workspaces, and any glob character (`*`, `?`, `[`, `{`) is expanded. The import-fallback scan skips paths `.playbookignore` ignores.
+
 ## System-map refresh policy
 `pnpm playbook diagram system` remains the canonical direct generation path.
 

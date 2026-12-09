@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parsePnpmWorkspacePackages } from '@zachariahredfield/playbook-engine';
 
 type PackageDescriptor = {
   name?: string;
@@ -97,27 +98,8 @@ const readWorkspacePatterns = (repoRoot: string): string[] => {
 
   const pnpmWorkspacePath = path.join(repoRoot, 'pnpm-workspace.yaml');
   if (fs.existsSync(pnpmWorkspacePath)) {
-    const lines = fs.readFileSync(pnpmWorkspacePath, 'utf8').split('\n');
-    let inPackages = false;
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (line === 'packages:' || line === 'packages: []') {
-        inPackages = line === 'packages:';
-        continue;
-      }
-      if (!inPackages) {
-        continue;
-      }
-      if (!line.startsWith('- ')) {
-        if (line.length > 0 && !line.startsWith('#')) {
-          inPackages = false;
-        }
-        continue;
-      }
-      const value = line.slice(2).trim().replace(/^['"]|['"]$/g, '');
-      if (value.length > 0) {
-        patterns.add(value.replace(/\/package\.json$/, ''));
-      }
+    for (const value of parsePnpmWorkspacePackages(fs.readFileSync(pnpmWorkspacePath, 'utf8'))) {
+      patterns.add(value.replace(/\/package\.json$/, ''));
     }
   }
 
@@ -147,7 +129,9 @@ export const detectPublishableNodePnpmPackages = (repoRoot: string): PackageDesc
 
   const rootPackage = packageDescriptorFor(repoRoot, packageJsonPath);
   const workspacePatterns = readWorkspacePatterns(repoRoot);
-  const workspaceMatchers = workspacePatterns.map((pattern) => globToRegExp(pattern));
+  // `!pattern` entries exclude packages; they are not packages themselves.
+  const workspaceMatchers = workspacePatterns.filter((pattern) => !pattern.startsWith('!')).map((pattern) => globToRegExp(pattern));
+  const excludedMatchers = workspacePatterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => globToRegExp(pattern.slice(1)));
   const packageJsonFiles = collectPackageJsonPaths(repoRoot);
   const seen = new Set<string>();
   const packages: PackageDescriptor[] = [];
@@ -168,7 +152,11 @@ export const detectPublishableNodePnpmPackages = (repoRoot: string): PackageDesc
       continue;
     }
 
-    if (workspaceMatchers.some((matcher) => matcher.test(descriptor.path)) && !seen.has(descriptor.path)) {
+    if (
+      workspaceMatchers.some((matcher) => matcher.test(descriptor.path)) &&
+      !excludedMatchers.some((matcher) => matcher.test(descriptor.path)) &&
+      !seen.has(descriptor.path)
+    ) {
       seen.add(descriptor.path);
       packages.push(descriptor);
     }
