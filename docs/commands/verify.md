@@ -76,6 +76,7 @@ pnpm playbook verify --phase preflight --json --out .playbook/verify-preflight.j
 `--policy` evaluates verify findings against `verify.policy.rules` in `playbook.config.json`.
 
 - Configured policy rules are treated as enforcement gates.
+- An id in `verify.policy.rules` that is neither a registered verify rule (`pnpm playbook rules`) nor a declared policy id stops `--policy` with `playbook verify: unknown rule id(s) in verify.policy.rules: <ids>. Valid rule ids: <ids>.`, the same style as `--rule`.
 - Violations return exit code `3`.
 - Non-policy verify failures remain informational in policy output.
 - JSON responses include a `policyViolations` array.
