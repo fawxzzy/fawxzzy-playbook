@@ -92,7 +92,7 @@ const parseAskInput = (args) => {
         if (arg === '--help' || arg === '-h') {
             return { help: true };
         }
-        if (arg === '--mode' || arg === '--module' || arg === '--base') {
+        if (arg === '--mode' || arg === '--module' || arg === '--base' || arg === '--format' || arg === '--out') {
             index += 1;
             continue;
         }

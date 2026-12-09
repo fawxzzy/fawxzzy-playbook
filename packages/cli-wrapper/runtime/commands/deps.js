@@ -1,6 +1,8 @@
 import { queryDependencies } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-const firstPositionalArg = (args) => args.find((arg) => !arg.startsWith('-'));
+// Options whose next argument is a value, not the module positional.
+const VALUE_OPTIONS = new Set(['--out', '--format']);
+const firstPositionalArg = (args) => args.find((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
 const printGraph = (graph) => {
     console.log('Dependencies');
     console.log('────────────');

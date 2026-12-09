@@ -211,7 +211,7 @@ const collectMemoryDiagnostics = (repoRoot: string): MemoryDiagnosticsReport => 
       code: 'memory-artifacts-missing',
       severity: 'warning',
       message: `Missing required memory artifacts: ${missingPaths.map((entry) => toRepoRelativePath(repoRoot, entry)).join(', ')}`,
-      recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
+      recommendation: 'Regenerate missing memory artifacts with `playbook memory replay` before relying on replay or promotion diagnostics.'
     });
     suggestions.add('PB015');
   }
@@ -346,7 +346,7 @@ const collectMemoryDiagnostics = (repoRoot: string): MemoryDiagnosticsReport => 
     PB015: {
       id: 'PB015',
       title: 'Repair memory artifact integrity',
-      actions: ['Rebuild .playbook/memory/index.json', 'Regenerate .playbook/memory/candidates.json', 'Validate JSON artifacts before commit']
+      actions: ['Rebuild .playbook/memory/index.json', 'Regenerate .playbook/memory/candidates.json with `playbook memory replay`', 'Validate JSON artifacts before commit']
     },
     PB016: {
       id: 'PB016',

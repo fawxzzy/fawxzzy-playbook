@@ -87,12 +87,12 @@ Scope: Not related to this change
 
 ## 6) Network-restricted failure mode
 
-In network-restricted CI environments, dependency install may fail with npm 403 errors. This can cascade into `pnpm pack:smoke` failures, including fallback tar extraction errors, even when packaging logic is correct.
+In network-restricted CI environments, dependency install may fail with npm 403 errors. This can cascade into `pnpm pack:smoke` failures even when packaging logic is correct: pack-smoke fails as soon as the consumer `npm install` fails (there is no tar-extraction fallback).
 
 Preferred warning phrasing for this case:
 
 ```text
-⚠️ pnpm pack:smoke (failed in this environment due to network/registry restrictions causing npm 403 during dependency install and fallback tar extraction).
+⚠️ pnpm pack:smoke (failed in this environment due to network/registry restrictions causing npm 403 during dependency install).
 ```
 
 ## 7) Engine test timeouts and heavy fixtures

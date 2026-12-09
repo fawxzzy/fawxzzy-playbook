@@ -5,16 +5,37 @@ import { ExitCode } from '../lib/cliContract.js';
 import { emitJsonOutput, writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
 const INDEX_RELATIVE_PATH = '.playbook/repo-index.json';
 const ARCHITECTURE_REGISTRY_RELATIVE_PATH = '.playbook/architecture/subsystems.json';
+const readPreviousArtifact = (absolutePath) => (fs.existsSync(absolutePath) ? fs.readFileSync(absolutePath) : null);
+const restorePreviousArtifact = (absolutePath, previous) => {
+    if (previous === null) {
+        fs.rmSync(absolutePath, { force: true });
+        return;
+    }
+    fs.writeFileSync(absolutePath, previous);
+};
 const writeRepositoryIndex = (cwd) => {
     const index = generateRepositoryIndex(cwd);
     const graph = generateRepositoryGraph(index);
     const indexPath = path.join(cwd, INDEX_RELATIVE_PATH);
     const graphPath = path.join(cwd, REPOSITORY_GRAPH_RELATIVE_PATH);
+    const previousIndex = readPreviousArtifact(indexPath);
+    const previousGraph = readPreviousArtifact(graphPath);
     writeJsonArtifactAbsolute(indexPath, index, 'index', { envelope: false });
     writeJsonArtifactAbsolute(graphPath, graph, 'index', { envelope: false });
-    const moduleDigests = buildModuleContextDigests(cwd, index, graph);
+    // Digest builders read the index from disk, so build every digest before writing any; on failure put the
+    // previous index and graph back so the artifacts on disk never mix new and stale generations.
+    let moduleDigests;
+    let compactModuleDigests;
+    try {
+        moduleDigests = buildModuleContextDigests(cwd, index, graph);
+        compactModuleDigests = buildModuleDigestsArtifact(cwd, index, graph);
+    }
+    catch (error) {
+        restorePreviousArtifact(indexPath, previousIndex);
+        restorePreviousArtifact(graphPath, previousGraph);
+        throw error;
+    }
     writeModuleContextDigests(cwd, moduleDigests);
-    const compactModuleDigests = buildModuleDigestsArtifact(cwd, index, graph);
     writeModuleDigestsArtifact(cwd, compactModuleDigests);
     generateCompactionCandidateArtifact({ repoRoot: cwd, index, graph });
     const architectureRegistryPath = path.join(cwd, ARCHITECTURE_REGISTRY_RELATIVE_PATH);

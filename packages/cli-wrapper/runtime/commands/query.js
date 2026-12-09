@@ -88,7 +88,11 @@ const buildContinuitySnapshot = (cwd, runs) => {
         staleSignals
     };
 };
-const firstPositionalArg = (args) => args.find((arg) => !arg.startsWith('-'));
+// Options whose next argument is a value, not a positional (query field or module).
+const VALUE_OPTIONS = new Set(['--out', '--format', '--id']);
+const positionalArgs = (args) => args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
+const firstPositionalArg = (args) => positionalArgs(args)[0];
+const secondPositionalArg = (args) => positionalArgs(args)[1];
 const printText = (field, result, architectureRoleInference) => {
     const heading = field.charAt(0).toUpperCase() + field.slice(1);
     console.log(heading);
@@ -304,7 +308,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         return ExitCode.Failure;
     }
     if (fieldArg === 'dependencies') {
-        const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const moduleArg = secondPositionalArg(commandArgs);
         try {
             const payload = queryDependencies(cwd, moduleArg);
             if (options.format === 'json') {
@@ -334,7 +338,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
     }
     if (fieldArg === 'impact') {
-        const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const moduleArg = secondPositionalArg(commandArgs);
         if (!moduleArg) {
             const message = 'playbook query impact: missing required <module> argument';
             if (options.format === 'json') {
@@ -380,7 +384,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
     }
     if (fieldArg === 'docs-coverage') {
-        const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const moduleArg = secondPositionalArg(commandArgs);
         try {
             const payload = queryDocsCoverage(cwd, moduleArg);
             if (options.format === 'json') {
@@ -410,7 +414,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
     }
     if (fieldArg === 'rule-owners') {
-        const ruleIdArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const ruleIdArg = secondPositionalArg(commandArgs);
         try {
             const payload = queryRuleOwners(ruleIdArg);
             if (options.format === 'json') {
@@ -440,7 +444,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
     }
     if (fieldArg === 'module-owners') {
-        const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const moduleArg = secondPositionalArg(commandArgs);
         try {
             const payload = queryModuleOwners(cwd, moduleArg);
             if (options.format === 'json') {
@@ -680,7 +684,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
         }
     }
     if (fieldArg === 'risk') {
-        const moduleArg = commandArgs.find((arg, index) => index > commandArgs.indexOf(fieldArg) && !arg.startsWith('-'));
+        const moduleArg = secondPositionalArg(commandArgs);
         if (!moduleArg) {
             const message = 'playbook query risk: missing required <module> argument';
             if (options.format === 'json') {

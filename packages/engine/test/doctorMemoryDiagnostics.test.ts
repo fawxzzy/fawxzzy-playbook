@@ -36,7 +36,7 @@ describe('doctor memory diagnostics', () => {
         code: 'memory-artifacts-missing',
         severity: 'warning',
         message: 'Missing required memory artifacts: .playbook/memory/index.json',
-        recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
+        recommendation: 'Regenerate missing memory artifacts with `playbook memory replay` before relying on replay or promotion diagnostics.'
       }
     ]);
     expect(report.memoryDiagnostics.suggestions).toEqual([
@@ -45,7 +45,7 @@ describe('doctor memory diagnostics', () => {
         title: 'Repair memory artifact integrity',
         actions: [
           'Rebuild .playbook/memory/index.json',
-          'Regenerate .playbook/memory/candidates.json',
+          'Regenerate .playbook/memory/candidates.json with `playbook memory replay`',
           'Validate JSON artifacts before commit'
         ]
       }
@@ -190,7 +190,7 @@ describe('doctor memory diagnostics', () => {
       code: 'memory-artifacts-missing',
       severity: 'warning',
       message: 'Missing required memory artifacts: .playbook/memory/candidates.json',
-      recommendation: 'Regenerate missing memory artifacts before relying on replay or promotion diagnostics.'
+      recommendation: 'Regenerate missing memory artifacts with `playbook memory replay` before relying on replay or promotion diagnostics.'
     });
   });
 });

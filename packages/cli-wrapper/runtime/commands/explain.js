@@ -1,6 +1,8 @@
 import { describePromotedMemoryReadback, explainTarget, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-const positionalArgs = (args) => args.filter((arg) => !arg.startsWith('-'));
+// Options whose next argument is a value, not part of the explain target.
+const VALUE_OPTIONS = new Set(['--out', '--format']);
+const positionalArgs = (args) => args.filter((arg, index) => !arg.startsWith('-') && !(index > 0 && VALUE_OPTIONS.has(args[index - 1])));
 const toExplainTarget = (args) => {
     const positional = positionalArgs(args);
     if (positional.length === 0) {
