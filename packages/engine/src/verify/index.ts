@@ -24,15 +24,32 @@ export type VerifyRepoOptions = {
 const filterRulesForExecution = <T extends { id: string }>(rules: T[], options: VerifyRepoOptions): T[] => {
   const phaseRuleIds = options.phase ? VERIFY_PHASE_RULES[options.phase] : undefined;
   const requestedRuleIds = options.ruleIds?.filter((ruleId) => ruleId.trim().length > 0);
+  if (requestedRuleIds && requestedRuleIds.length > 0) {
+    const registeredRuleIds = [...new Set(rules.map((rule) => rule.id))].sort();
+    const unknownRuleIds = requestedRuleIds.filter((ruleId) => !registeredRuleIds.includes(ruleId));
+    if (unknownRuleIds.length > 0) {
+      throw new Error(`playbook verify: unknown rule id(s): ${unknownRuleIds.join(', ')}. Valid rule ids: ${registeredRuleIds.join(', ')}.`);
+    }
+    if (phaseRuleIds) {
+      const outsidePhaseRuleIds = requestedRuleIds.filter((ruleId) => !phaseRuleIds.includes(ruleId as (typeof phaseRuleIds)[number]));
+      if (outsidePhaseRuleIds.length > 0) {
+        throw new Error(`playbook verify: rule id(s) not in phase "${options.phase}": ${outsidePhaseRuleIds.join(', ')}. Valid rule ids for this phase: ${[...phaseRuleIds].sort().join(', ')}.`);
+      }
+    }
+  }
   const selectedRuleIds = requestedRuleIds && requestedRuleIds.length > 0
-    ? new Set(phaseRuleIds ? requestedRuleIds.filter((ruleId) => phaseRuleIds.includes(ruleId as (typeof phaseRuleIds)[number])) : requestedRuleIds)
+    ? new Set(requestedRuleIds)
     : (phaseRuleIds ? new Set(phaseRuleIds) : null);
 
   if (!selectedRuleIds) {
     return rules;
   }
 
-  return rules.filter((rule) => selectedRuleIds.has(rule.id));
+  const selectedRules = rules.filter((rule) => selectedRuleIds.has(rule.id));
+  if (selectedRules.length === 0) {
+    throw new Error(`playbook verify: rule selection matched no registered rules (${[...selectedRuleIds].join(', ')}).`);
+  }
+  return selectedRules;
 };
 
 export const verifyRepo = (repoRoot: string, options: VerifyRepoOptions = {}): VerifyReport => {
