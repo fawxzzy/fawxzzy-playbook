@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MEMORY_CANDIDATES_RELATIVE_PATH, REPLAY_CANDIDATES_RELATIVE_PATH, replayMemoryToCandidates } from '../src/memory/replay.js';
+import { CONSOLIDATION_CANDIDATES_RELATIVE_PATH, consolidateReplayCandidates } from '../src/consolidation/candidates.js';
 import { blockedLane, executionOutcome, makeReplayRepo, writeRepoJson, writeRepositoryEvent } from './__fixtures__/replayFunnel.fixture.js';
 
 const writeBand = (root: string, band: string): void => writeRepoJson(root, '.playbook/memory-pressure.json', { band });
@@ -53,6 +54,19 @@ describe('memory replay: admission decision is acted on', () => {
     expect(replay.candidates).toHaveLength(1);
     expect(replay.admission).toMatchObject({ band: 'critical', action: 'admit', written: true });
     expect(fs.existsSync(path.join(root, MEMORY_CANDIDATES_RELATIVE_PATH))).toBe(true);
+  });
+
+  it('writes the review-critical consolidation candidates in the critical band too', () => {
+    const root = makeReplayRepo();
+    writeBand(root, 'critical');
+    writeRepositoryEvent(root, blockedLane('evt-lane-1', 'pr-3', 'first-sha-red-test-failure'));
+    writeRepositoryEvent(root, blockedLane('evt-lane-2', 'pr-4', 'first-sha-red-test-failure'));
+    replayMemoryToCandidates(root);
+
+    const consolidation = consolidateReplayCandidates(root);
+
+    expect(consolidation.candidates).toHaveLength(1);
+    expect(fs.existsSync(path.join(root, CONSOLIDATION_CANDIDATES_RELATIVE_PATH))).toBe(true);
   });
 
   it('dedupes an unchanged empty queue in the warm band and keeps the file as it was', () => {

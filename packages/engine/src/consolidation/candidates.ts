@@ -186,9 +186,16 @@ export const writeConsolidationCandidatesArtifact = (projectRoot: string, artifa
   return outputPath;
 };
 
+/**
+ * Build and write `.playbook/memory/consolidation-candidates.json`.
+ *
+ * Public engine API only: no CLI command calls it today (`buildMemoryCompactionReviewArtifact` uses `buildConsolidationCandidatesArtifact` and writes nothing here).
+ * The artifact is review-critical, so admission always admits it in every pressure band; the decision is still honoured so a
+ * future policy change cannot write past it silently.
+ */
 export const consolidateReplayCandidates = (projectRoot: string): ConsolidationCandidatesArtifact => {
   const artifact = buildConsolidationCandidatesArtifact(projectRoot);
-  decideAdmission({
+  const decision = decideAdmission({
     band: readCurrentMemoryPressureBand(projectRoot),
     isCanonical: false,
     isReviewCritical: true,
@@ -201,6 +208,6 @@ export const consolidateReplayCandidates = (projectRoot: string): ConsolidationC
       payload: { replayCandidatesRead: artifact.summary.replayCandidatesRead, consolidatedCandidates: artifact.summary.consolidatedCandidates }
     })
   });
-  writeConsolidationCandidatesArtifact(projectRoot, artifact);
+  if (decision.action === 'admit') writeConsolidationCandidatesArtifact(projectRoot, artifact);
   return artifact;
 };
