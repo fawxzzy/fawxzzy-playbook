@@ -17,6 +17,7 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { positionalArgs } from '../lib/positionalArgs.js';
 
 type MemoryOptions = {
   format: 'text' | 'json';
@@ -167,43 +168,19 @@ const parseOrderOption = (raw: string | null): 'asc' | 'desc' => {
   throw new Error(`playbook memory: invalid --order value \"${raw}\"; expected asc or desc`);
 };
 
-const resolveSubcommandArgument = (args: string[]): string | null => {
-  const positional = args.filter((arg) => !arg.startsWith('-'));
-  if (positional.length < 2) {
-    return null;
-  }
-  return positional[1] ?? null;
-};
+// memory options whose next argument is a value: never the subcommand or an id (`memory retire --reason "dup" <id>`).
+const MEMORY_VALUE_OPTIONS = [
+  '--action', '--band', '--bucket', '--by', '--class', '--decision', '--event-type', '--fingerprint', '--from-candidate', '--kind',
+  '--limit', '--module', '--order', '--reason', '--related-artifact', '--rule', '--run-id', '--source', '--state', '--subject', '--subsystem', '--view'
+];
 
-const resolvePositionalsWithoutOptionValues = (args: string[], valueOptions: string[]): string[] => {
-  const positional: string[] = [];
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index] as string;
-    if (valueOptions.includes(arg)) {
-      index += 1;
-      continue;
-    }
-    if (!arg.startsWith('-')) {
-      positional.push(arg);
-    }
-  }
-  return positional;
-};
+const memoryPositionals = (args: string[]): string[] => positionalArgs(args, MEMORY_VALUE_OPTIONS);
 
-const resolvePressureNestedSubcommand = (args: string[]): string | null => {
-  const pressureIndex = args.findIndex((arg) => arg === 'pressure');
-  if (pressureIndex < 0) {
-    return null;
-  }
-  const nested = args[pressureIndex + 1];
-  if (!nested || nested.startsWith('-')) {
-    return null;
-  }
-  return nested;
-};
+/** The argument after the subcommand (`memory show <id>`, `memory pressure followups`), skipping option values. */
+const resolveSubcommandArgument = (args: string[]): string | null => memoryPositionals(args)[1] ?? null;
 
 const parseSubcommand = (args: string[]): MemorySubcommand | null => {
-  const subcommand = args.find((arg) => !arg.startsWith('-'));
+  const subcommand = memoryPositionals(args)[0];
   if (!subcommand) {
     return null;
   }
@@ -377,7 +354,7 @@ const emitMemoryError = (options: MemoryOptions, subcommand: string, error: unkn
 };
 
 export const runMemory = async (cwd: string, args: string[], options: MemoryOptions): Promise<number> => {
-  const requestedSubcommand = args.find((arg) => !arg.startsWith('-'));
+  const requestedSubcommand = memoryPositionals(args)[0];
   const subcommand = parseSubcommand(args);
 
   if (!requestedSubcommand || args.includes('--help') || args.includes('-h')) {
@@ -781,7 +758,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
     }
 
     if (subcommand === 'pressure') {
-      const pressureSubcommand = resolvePressureNestedSubcommand(args);
+      const pressureSubcommand = resolveSubcommandArgument(args);
       if (pressureSubcommand && pressureSubcommand !== 'followups') {
         throw new Error('playbook memory pressure: unsupported nested subcommand. Use followups or omit nested subcommand.');
       }
@@ -1132,8 +1109,7 @@ export const runMemory = async (cwd: string, args: string[], options: MemoryOpti
       return ExitCode.Success;
     }
     if (subcommand === 'supersede') {
-      const positional = resolvePositionalsWithoutOptionValues(args, ['--by']);
-      const supersededId = positional[1];
+      const supersededId = resolveSubcommandArgument(args);
       if (!supersededId) {
         throw new Error('playbook memory supersede: missing required <knowledge-id> argument');
       }

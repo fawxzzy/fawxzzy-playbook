@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { emitJsonOutput } from '../../lib/jsonArtifact.js';
 import { ExitCode } from '../../lib/cliContract.js';
+import { positionalArgs } from '../../lib/positionalArgs.js';
 import { readContractPatternGraph } from './graph.js';
 
 type PatternGraphPattern = PatternGraphArtifact['patterns'][number];
@@ -146,7 +147,8 @@ export const summarizePatternOutcomeSignals = (
 };
 
 export const runPatternsOutcomes = (cwd: string, commandArgs: string[], options: PatternsOptions): number => {
-  const patternId = commandArgs[1];
+  // commandArgs still holds the `outcomes` subcommand; the id is the next positional, past option values.
+  const patternId = positionalArgs(commandArgs)[1];
   if (!patternId) {
     throw new Error('playbook patterns outcomes: requires <patternId>.');
   }

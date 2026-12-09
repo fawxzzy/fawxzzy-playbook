@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ExitCode } from '../lib/cliContract.js';
 import { listRegisteredCommands } from './index.js';
-import { runImprove, runImproveCommands, runImproveOpportunities, runImproveApplySafe, runImproveApprove } from './improve.js';
+import { parseImproveApproveProposalId, runImprove, runImproveCommands, runImproveOpportunities, runImproveApplySafe, runImproveApprove } from './improve.js';
 
 const createRepo = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-improve-cli-'));
 
@@ -209,6 +209,15 @@ describe('runImprove', () => {
     expect(payload.findings[0].id).toBe('improve.approve.proposal-id.required');
 
     logSpy.mockRestore();
+  });
+});
+
+describe('parseImproveApproveProposalId', () => {
+  it('reads the proposal id past option values', () => {
+    expect(parseImproveApproveProposalId(['approve', 'p-1'])).toBe('p-1');
+    expect(parseImproveApproveProposalId(['approve', '--format', 'json', 'p-1'])).toBe('p-1');
+    expect(parseImproveApproveProposalId(['--out', 'x.json', 'approve', 'p-1'])).toBe('p-1');
+    expect(parseImproveApproveProposalId(['approve', '--json'])).toBeUndefined();
   });
 });
 

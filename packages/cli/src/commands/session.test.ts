@@ -60,3 +60,20 @@ describe('resolveSessionMergeInputs', () => {
     expect(warn).toHaveBeenCalledWith('No snapshot files matched glob pattern: .playbook/sessions/*.json');
   });
 });
+
+describe('runSession pin', () => {
+  it('reads the artifact positional past option values', async () => {
+    const { runSession } = await import('./session.js');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-cli-session-pin-'));
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const exitCode = await runSession(repo, ['pin', '--kind', 'plan', '.playbook/plan.json'], { format: 'json', quiet: false });
+      expect(exitCode).toBe(0);
+      const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+      expect(payload.summary).toBe('Pinned artifact: .playbook/plan.json');
+    } finally {
+      logSpy.mockRestore();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});

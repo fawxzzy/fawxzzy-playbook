@@ -962,4 +962,41 @@ describe('runMemory', () => {
     logSpy.mockRestore();
   });
 
+  // An option value before or after the subcommand was read as the subcommand or the id
+  // (`memory --format json status` ran nothing; `memory retire --reason "dup" k-1` retired "dup").
+  it('reads the subcommand and ids past option values', async () => {
+    const { runMemory } = await import('./memory.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    buildMemoryStatus.mockReturnValue({
+      events: { repository: { total: 0, byType: {}, unreadable: 0 }, temporal: 0 },
+      noteLessons: { files: 0, lessons: 0, ignored: 0 },
+      candidates: { present: false, total: 0, byKind: {} },
+      knowledge: { total: 0, byKind: {} },
+      lastReplay: { at: null }
+    });
+    lookupMemoryCandidateKnowledge.mockReturnValue([{ candidateId: 'cand-1', title: 'Candidate 1', provenance: [] }]);
+    expandMemoryProvenance.mockReturnValue([]);
+    retirePromotedKnowledge.mockReturnValue({ knowledgeId: 'k-1' });
+    promoteMemoryCandidate.mockReturnValue({ artifactPath: '.playbook/memory/knowledge/patterns.json' });
+    const lastPayload = () => JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+
+    expect(await runMemory('/repo', ['--format', 'json', 'status'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(buildMemoryStatus).toHaveBeenCalledWith('/repo');
+
+    expect(await runMemory('/repo', ['show', '--format', 'json', 'cand-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(lastPayload()).toMatchObject({ command: 'memory-show', id: 'cand-1' });
+
+    retirePromotedKnowledge.mockClear();
+    expect(await runMemory('/repo', ['retire', '--reason', 'duplicate entry', 'k-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(retirePromotedKnowledge).toHaveBeenCalledWith('/repo', 'k-1', { reason: 'duplicate entry' });
+
+    promoteMemoryCandidate.mockClear();
+    expect(await runMemory('/repo', ['promote', '--out', 'x.json', 'cand-1'], { format: 'json', quiet: false })).toBe(ExitCode.Success);
+    expect(promoteMemoryCandidate).toHaveBeenCalledWith('/repo', 'cand-1');
+
+    expect(await runMemory('/repo', ['pressure', '--format', 'json', 'followups'], { format: 'json', quiet: false })).toBe(ExitCode.Failure);
+    expect(lastPayload().error).toContain('followups: missing required artifact');
+    logSpy.mockRestore();
+  });
+
 });

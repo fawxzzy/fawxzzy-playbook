@@ -10,7 +10,7 @@ import {
   replayExecutionOutcomeInput,
   type ExecutionReplayResult,
 } from "./execution/replay.js";
-import { firstPositionalArg } from "../lib/positionalArgs.js";
+import { firstPositionalArg, positionalArgs } from "../lib/positionalArgs.js";
 
 type ReceiptOptions = { format: "text" | "json"; quiet: boolean };
 
@@ -101,10 +101,11 @@ export const runReceipt = async (
         : ExitCode.Success;
     }
 
-    const ingestArgs = args
-      .slice(args.indexOf("ingest") + 1)
-      .filter((arg) => !arg.startsWith("--"));
-    const fileArg = ingestArgs[0] ?? readOptionValue(args, "--file");
+    // The input file is the positional after `ingest`, skipping option values (`--format json`).
+    const positionals = positionalArgs(args, ["--file", "--input"]);
+    const fileArg =
+      positionals[positionals.indexOf("ingest") + 1] ??
+      readOptionValue(args, "--file");
     if (!fileArg)
       throw new Error("playbook receipt ingest: missing <file> argument");
     const absoluteInput = path.isAbsolute(fileArg)

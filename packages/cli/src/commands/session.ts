@@ -14,7 +14,7 @@ import {
 } from '@zachariahredfield/playbook-engine';
 import { resolveSessionMergeInputs } from './sessionMergeInputs.js';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
-import { firstPositionalArg, withoutFirstPositional } from '../lib/positionalArgs.js';
+import { firstPositionalArg, positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 
 type SessionConflict = ReturnType<typeof mergeSessionSnapshots>['conflicts'][number];
@@ -173,7 +173,8 @@ export const runSession = async (cwd: string, args: string[], options: SessionOp
   }
 
   if (subcommand === 'pin') {
-    const artifact = rest[0] && !rest[0]?.startsWith('--') ? rest[0] : parseOption(rest, '--artifact');
+    // The artifact positional skips option values (`pin --kind plan <artifact>`).
+    const artifact = positionalArgs(rest, ['--artifact', '--kind'])[0] ?? parseOption(rest, '--artifact');
     const kind = parseOption(rest, '--kind') as 'finding' | 'plan' | 'run' | 'pattern' | 'artifact' | undefined;
     if (!artifact) {
       throw new Error('playbook session pin requires <artifact> or --artifact <path>.');

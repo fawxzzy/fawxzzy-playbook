@@ -596,6 +596,37 @@ describe('runPatterns', () => {
     logSpy.mockRestore();
   });
 
+  // `args[0]` was the subcommand and `args[1]` the id, so an option value before either was read in their place
+  // (`patterns --format json related <id>` was unsupported, `patterns candidates --json` and `patterns verta --format json` failed).
+  it('reads the subcommand and ids past option values', async () => {
+    const repo = createRepo('playbook-cli-patterns-option-values');
+    writePatternKnowledge(repo);
+    writeVertaDerivativeDocs(repo);
+    writeContractPatternGraph(repo);
+    writePatternOutcomes(repo);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const run = async (args: string[]) => {
+      logSpy.mockClear();
+      const exitCode = await runPatterns(repo, args, { format: 'json', quiet: false });
+      return { exitCode, payload: JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as Record<string, unknown> };
+    };
+
+    try {
+      expect(await run(['--format', 'json', 'related', 'pattern-2'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'related', id: 'pattern-2' } });
+      expect(await run(['show', '--format', 'json', 'pattern-1'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'show' } });
+      expect(await run(['candidates', '--json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'candidates' } });
+      expect(await run(['candidates', '--format', 'json', 'show', 'cand-x'])).toMatchObject({ payload: { error: expect.stringContaining('candidate not found: cand-x') } });
+      expect(await run(['verta', '--format', 'json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { action: 'verta' } });
+      expect(await run(['proposals', '--format', 'json', 'promote'])).toMatchObject({ exitCode: ExitCode.Failure, payload: { action: 'proposals-promote' } });
+      expect(await run(['outcomes', '--format', 'json', 'pattern.modularity'])).toMatchObject({ exitCode: ExitCode.Success, payload: { patternId: 'pattern.modularity' } });
+      expect(await run(['--json'])).toMatchObject({ exitCode: ExitCode.Success, payload: { subcommands: expect.arrayContaining(['list']) } });
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
   it('lists admitted verta derivative doctrine through a read-only lookup surface', async () => {
     const repo = createRepo('playbook-cli-patterns-verta');
     writeVertaDerivativeDocs(repo);

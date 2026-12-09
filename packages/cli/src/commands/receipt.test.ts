@@ -167,7 +167,8 @@ describe("runReceipt", () => {
     const { runReceipt } = await import("./receipt.js");
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
-    const exitCode = await runReceipt(cwd, ["ingest", "results.json"], {
+    // `--format json` after `ingest` must not be read as the input file.
+    const exitCode = await runReceipt(cwd, ["ingest", "--format", "json", "results.json"], {
       format: "json",
       quiet: false,
     });

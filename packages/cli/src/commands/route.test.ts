@@ -157,7 +157,8 @@ describe("runRoute", () => {
     compileCodexPrompt.mockReturnValue("compiled prompt");
     buildStoryPatternContext.mockReturnValue({ patterns: [] });
 
-    const exitCode = await runRoute(repo, ["update", "command", "docs"], {
+    // `--format json` before the task words must not leak "json" into the task.
+    const exitCode = await runRoute(repo, ["--format", "json", "update", "command", "docs"], {
       format: "json",
       quiet: false,
       codexPrompt: true,

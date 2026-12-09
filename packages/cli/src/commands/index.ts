@@ -556,6 +556,7 @@ const commandRunners: Record<
       runImproveOpportunities,
       runImproveApplySafe,
       runImproveApprove,
+      parseImproveApproveProposalId,
     } = await import("./improve.js");
     const help =
       parseFlag(commandArgs, "--help") || parseFlag(commandArgs, "-h");
@@ -574,10 +575,7 @@ const commandRunners: Record<
     }
 
     if (subcommand === "approve") {
-      const proposalId = commandArgs.find(
-        (arg, index) =>
-          index > commandArgs.indexOf("approve") && !arg.startsWith("-"),
-      );
+      const proposalId = parseImproveApproveProposalId(commandArgs);
       return runImproveApprove(cwd, proposalId, { format, quiet, help });
     }
 

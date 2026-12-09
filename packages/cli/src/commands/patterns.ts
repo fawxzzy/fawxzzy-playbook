@@ -1,6 +1,7 @@
 import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatternTransferPackage, listTopPatterns, PATTERN_TRANSFER_PACKAGES_RELATIVE_DIR, promotePatternCandidate, scorePatternGraph } from '@zachariahredfield/playbook-engine';
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
+import { positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
 import { findPatternNode, findRelatedPatterns, readContractPatternGraph, patternKnowledgeStoreExists, PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH, readPatternKnowledgeGraph, summarizePatternLayers } from './patterns/graph.js';
 import { runPatternsOutcomes } from './patterns/outcomes.js';
 import { runPatternsDoctrineCandidates } from './patterns/doctrineCandidates.js';
@@ -22,6 +23,13 @@ const readOptionValue = (args: string[], flag: string): string | undefined => {
   const index = args.indexOf(flag);
   return index >= 0 ? args[index + 1] : undefined;
 };
+
+// patterns options (all subcommands) whose next argument is a value: never the subcommand or an id.
+const PATTERNS_VALUE_OPTIONS = [
+  '--limit', '--pattern', '--target-repo', '--risk-class', '--sanitization-status', '--target-tag', '--file', '--repo', '--repo-tag',
+  '--id', '--decision', '--intent', '--constraint', '--resolution', '--min-confidence', '--left', '--right', '--from', '--regime',
+  '--primitive', '--proposal', '--target'
+];
 
 const emitError = (cwd: string, options: PatternsOptions, message: string): number => {
   if (options.format === 'json') {
@@ -86,7 +94,7 @@ const runTop = (cwd: string, commandArgs: string[], options: PatternsOptions): n
 
 
 const runTransfer = (cwd: string, commandArgs: string[], options: PatternsOptions): number => {
-  const action = commandArgs[1];
+  const action = positionalArgs(commandArgs, PATTERNS_VALUE_OPTIONS)[1];
   if (action === 'export') {
     const patternId = readOptionValue(commandArgs, '--pattern');
     const targetRepo = readOptionValue(commandArgs, '--target-repo');
@@ -141,7 +149,11 @@ const runPromote = (cwd: string, commandArgs: string[], options: PatternsOptions
 
 export const runPatterns = async (cwd: string, commandArgs: string[], options: PatternsOptions): Promise<number> => {
   try {
-    const subcommand = commandArgs[0];
+    // Positionals skip option values, so `patterns --format json show <id>` reads `show` and `<id>`.
+    const positionals = positionalArgs(commandArgs, PATTERNS_VALUE_OPTIONS);
+    const subcommand = commandArgs[0] === '--help' || commandArgs[0] === '-h' ? commandArgs[0] : positionals[0];
+    // The subcommand's own arguments, keeping options given before the subcommand.
+    const subcommandArgs = withoutFirstPositional(commandArgs, PATTERNS_VALUE_OPTIONS);
 
     if (!subcommand || subcommand === '--help' || subcommand === '-h') {
       if (options.format === 'json') {
@@ -183,7 +195,7 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
     }
 
     if (subcommand === 'candidates') {
-      return runPatternsCandidates(cwd, commandArgs.slice(1), options);
+      return runPatternsCandidates(cwd, subcommandArgs, options);
     }
 
     if (subcommand === 'anti-patterns') {
@@ -191,11 +203,11 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
     }
 
     if (subcommand === 'proposals') {
-      return runPatternsProposals(cwd, commandArgs.slice(1), options);
+      return runPatternsProposals(cwd, subcommandArgs, options);
     }
 
     if (subcommand === 'convergence') {
-      return runPatternsConvergence(cwd, commandArgs.slice(1), options);
+      return runPatternsConvergence(cwd, subcommandArgs, options);
     }
 
     if (subcommand === 'transfer') {
@@ -223,7 +235,7 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
     }
 
     if (subcommand === 'verta') {
-      return runPatternsVerta(cwd, commandArgs.slice(1), options);
+      return runPatternsVerta(cwd, subcommandArgs, options);
     }
 
     if (subcommand === 'list' && !patternKnowledgeStoreExists(cwd)) {
@@ -254,7 +266,7 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
     }
 
     if (subcommand === 'show') {
-      const id = commandArgs[1];
+      const id = positionals[1];
       if (!id) {
         return emitError(cwd, options, 'playbook patterns show: requires <id>.');
       }
@@ -275,7 +287,7 @@ export const runPatterns = async (cwd: string, commandArgs: string[], options: P
     }
 
     if (subcommand === 'related') {
-      const id = commandArgs[1];
+      const id = positionals[1];
       if (!id) {
         return emitError(cwd, options, 'playbook patterns related: requires <id>.');
       }
