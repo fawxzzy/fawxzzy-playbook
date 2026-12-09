@@ -18,7 +18,8 @@ export const runCommit = async (cwd, commitArgs, options) => {
         });
         return ExitCode.Success;
     }
-    if (runChild(cwd, 'pnpm', ['playbook', 'release', 'sync']) !== 0)
+    // Re-enter the running CLI entry with node: a bare `pnpm` is a .cmd shim on Windows (ENOENT without a shell) and `pnpm playbook` does not exist in consumer repos.
+    if (runChild(cwd, process.execPath, [process.argv[1], 'release', 'sync']) !== 0)
         return ExitCode.Failure;
     if (runChild(cwd, 'git', ['add', '-A']) !== 0)
         return ExitCode.Failure;
