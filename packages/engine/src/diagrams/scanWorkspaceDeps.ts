@@ -4,6 +4,7 @@ import { minimatch } from 'minimatch';
 import { normalizeGlobPattern } from '../util/globs.js';
 import type { DependencyModel, DiagramOptions, WorkspaceNode } from './types.js';
 import { toPosixPath } from '../util/paths.js';
+import { isPlaybookIgnored, parsePlaybookIgnore } from '../indexer/playbookIgnore.js';
 
 const DEFAULT_EXCLUDES = ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/.next/**'];
 
@@ -139,6 +140,8 @@ export const discoverWorkspaces = (root: string, options: DiagramOptions = {}): 
   // `!pattern` entries exclude workspaces (pnpm and npm/yarn workspaces both support them); they are not folders.
   const negated = patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => toWorkspaceGlob(pattern.slice(1)));
   const isNegated = (workspacePath: string): boolean => negated.some((pattern) => minimatch(workspacePath, pattern));
+  // A workspace inside a .playbookignore path is not part of the repository model (same rule as the indexer and graph walks).
+  const ignoreRules = parsePlaybookIgnore(root);
 
   const workspacePaths = sortUnique(
     patterns
@@ -148,7 +151,7 @@ export const discoverWorkspaces = (root: string, options: DiagramOptions = {}): 
         const literal = toWorkspaceGlob(pattern);
         return fs.existsSync(path.join(root, literal, 'package.json')) ? [literal] : [];
       })
-      .filter((workspacePath) => !isNegated(workspacePath))
+      .filter((workspacePath) => !isNegated(workspacePath) && !isPlaybookIgnored(workspacePath, ignoreRules))
   );
 
   return workspacePaths.map((workspacePath) => {

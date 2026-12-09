@@ -74,6 +74,23 @@ describe('diagram generation', () => {
     expect(model.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
   });
 
+  it('skips .playbookignore paths in the structure scan and the workspace dependency scan', () => {
+    const repo = createRepo('playbook-diagram-structure-ignore');
+    writeJson(path.join(repo, 'package.json'), { workspaces: ['packages/*', 'tools/fixture'] });
+    writeJson(path.join(repo, 'packages/a/package.json'), { name: 'a', dependencies: { b: 'workspace:*' } });
+    writeJson(path.join(repo, 'packages/b/package.json'), { name: 'b' });
+    writeJson(path.join(repo, 'tools/fixture/package.json'), { name: 'fixture' });
+    fs.writeFileSync(path.join(repo, '.playbookignore'), 'packages/b/\ntools/\n');
+
+    const structure = scanRepoStructure(repo, { includeDirs: ['packages', 'tools'], excludeGlobs: [] });
+    const deps = scanWorkspaceDeps(repo, { excludeGlobs: [] });
+
+    expect(structure.topLevelDirs).toEqual(['packages']);
+    expect(structure.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
+    expect(deps.workspaces.map((workspace) => workspace.name)).toEqual(['a']);
+    expect(deps.edges).toEqual([]);
+  });
+
   it('parses workspace dependencies from manifests', () => {
     const repo = createRepo('playbook-diagram-deps');
     writeJson(path.join(repo, 'package.json'), { workspaces: ['packages/*'] });
