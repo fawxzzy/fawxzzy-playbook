@@ -1,4 +1,12 @@
 <!-- PLAYBOOK:CHANGELOG_RELEASE_NOTES_START -->
+## 0.81.0 - 2026-12-09
+- Recommended bump: minor
+- @fawxzzy/playbook: 0.80.0 -> 0.81.0 (playbook-installable-workspace)
+- @fawxzzy/playbook-cli: 0.80.0 -> 0.81.0 (playbook-installable-workspace)
+- @zachariahredfield/playbook-core: 0.80.0 -> 0.81.0 (playbook-installable-workspace)
+- @zachariahredfield/playbook-engine: 0.80.0 -> 0.81.0 (playbook-installable-workspace)
+- @zachariahredfield/playbook-node: 0.80.0 -> 0.81.0 (playbook-installable-workspace)
+
 ## 0.80.0 - 2026-12-09
 - Recommended bump: minor
 - @fawxzzy/playbook: 0.79.0 -> 0.80.0 (playbook-installable-workspace)
