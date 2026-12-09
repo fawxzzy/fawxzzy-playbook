@@ -9,7 +9,8 @@ import { lookupPromotedMemoryKnowledge } from '../memory/inspection.js';
  * `patterns promote --decision approve`). This view derives the older `playbook-promoted-patterns` shape from the
  * canonical pattern entries that came from the review queue, joined with the human decision log for the review
  * fields. A legacy `.playbook/patterns-promoted.json` (written by v0.79.0 and earlier) is read only as a fallback for
- * patterns that are not in the canonical store yet, and the view then carries a one-line deprecation note.
+ * patterns that are not in the canonical store yet (in any status: a retired or superseded canonical entry keeps its
+ * legacy copy hidden), and the view then carries a one-line deprecation note.
  * This module must not import promotionQueue (promotionQueue -> learning/patternConvergence -> this view).
  */
 
@@ -96,13 +97,30 @@ const readLegacyPatterns = (repoRoot: string): PromotedPatternView[] => {
   );
 };
 
-const deriveCanonicalPatterns = (repoRoot: string): PromotedPatternView[] => {
+type CanonicalPatternsRead = {
+  /** Active review-queue entries, derived into the promoted-patterns shape. */
+  derived: PromotedPatternView[];
+  /**
+   * Pattern ids and review candidate ids of every review-queue canonical entry in ANY status (active, retired,
+   * superseded). A legacy entry matching one of these is never read: the canonical store already decided it, and a
+   * retired or superseded entry must not come back through the legacy file.
+   */
+  knownIds: Set<string>;
+  knownCandidateIds: Set<string>;
+};
+
+const readCanonicalPatterns = (repoRoot: string): CanonicalPatternsRead => {
   const approvals = readLatestApprovals(repoRoot);
-  const entries = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern' }).filter((entry) => entry.status === 'active');
+  const allEntries = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern', includeSuperseded: true });
   const derived: PromotedPatternView[] = [];
-  for (const entry of entries) {
+  const knownIds = new Set<string>();
+  const knownCandidateIds = new Set<string>();
+  for (const entry of allEntries) {
     const reviewProvenance = entry.provenance.find((provenance) => provenance.sourcePath === REVIEW_QUEUE_RELATIVE_PATH);
     if (!reviewProvenance) continue;
+    knownIds.add(entry.ruleId);
+    knownCandidateIds.add(reviewProvenance.eventId);
+    if (entry.status !== 'active' || entry.supersededBy.length > 0) continue;
     const reviewCandidateId = reviewProvenance.eventId;
     const approval = approvals.get(reviewCandidateId);
     const reviewRecord: PromotedPatternReviewRecordView = approval
@@ -142,15 +160,16 @@ const deriveCanonicalPatterns = (repoRoot: string): PromotedPatternView[] => {
       reviewRecord
     });
   }
-  return derived;
+  return { derived, knownIds, knownCandidateIds };
 };
 
 export const readPromotedPatternsWithSources = (
   repoRoot: string
 ): { artifact: PromotedPatternsViewArtifact; sources: PromotedPatternsViewSources; legacyPatterns: PromotedPatternView[] } => {
-  const canonical = deriveCanonicalPatterns(repoRoot);
-  const canonicalIds = new Set(canonical.map((entry) => entry.id));
-  const legacy = readLegacyPatterns(repoRoot).filter((entry) => !canonicalIds.has(entry.id));
+  const { derived: canonical, knownIds, knownCandidateIds } = readCanonicalPatterns(repoRoot);
+  const legacy = readLegacyPatterns(repoRoot).filter(
+    (entry) => !knownIds.has(entry.id) && !knownCandidateIds.has(entry.sourceCandidateId)
+  );
   const byId = new Map<string, PromotedPatternView>();
   for (const entry of [...canonical, ...legacy]) if (!byId.has(entry.id)) byId.set(entry.id, entry);
   const promotedPatterns = [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));

@@ -509,14 +509,28 @@ export const findCanonicalPatternKnowledge = (
   return match ? { artifactPath: PATTERN_KNOWLEDGE_RELATIVE_PATH, knowledgeId: match.knowledgeId } : null;
 };
 
-// A rerun of an approval whose candidate already left the queue: re-land it if the canonical entry is missing and
-// return the stored review record without appending another decision.
+// A rerun of an approval whose candidate already left the queue: re-land it if the canonical entry is missing but a
+// legacy patterns-promoted.json still lists it, and return the stored review record without appending another
+// decision. A retired or superseded canonical entry, or an approval with neither store holding it, fails with a
+// message naming the entry and the store instead of the generic unknown-id error.
 const replayRecordedApproval = (repoRoot: string, reviewCandidateId: string): PromotionReviewRecord | null => {
   const recorded = readPatternReviewDecisions(repoRoot).decisions.filter((entry) => entry.candidateId === reviewCandidateId);
   const latest = recorded[recorded.length - 1];
   if (!latest || latest.decision.decision !== 'approve') return null;
   const isPromoted = readPromotedPatterns(repoRoot).promotedPatterns.some((entry) => entry.sourceCandidateId === reviewCandidateId);
-  if (!isPromoted) return null;
+  if (!isPromoted) {
+    const decided = lookupPromotedMemoryKnowledge(repoRoot, { kind: 'pattern', includeSuperseded: true }).find((entry) =>
+      entry.provenance.some((provenance) => provenance.eventId === reviewCandidateId && provenance.sourcePath === REVIEW_QUEUE_RELATIVE_PATH)
+    );
+    if (decided) {
+      throw new Error(
+        `playbook patterns promote: candidate "${reviewCandidateId}" was approved earlier, but its canonical entry ${decided.knowledgeId} in ${PATTERN_KNOWLEDGE_RELATIVE_PATH} is ${decided.status}; a retired or superseded entry is not re-promoted by a rerun.`
+      );
+    }
+    throw new Error(
+      `playbook patterns promote: candidate "${reviewCandidateId}" was approved earlier (${REVIEW_DECISIONS_RELATIVE_PATH}), but no entry for it exists in ${PATTERN_KNOWLEDGE_RELATIVE_PATH} and there is no legacy ${PROMOTED_PATTERNS_RELATIVE_PATH} to re-land it from; re-queue it (playbook verify rebuilds ${REVIEW_QUEUE_RELATIVE_PATH}) and approve it again.`
+    );
+  }
 
   const { sourcePatternId, evidenceFingerprint, ...reviewRecord } = latest;
   landPatternInCanonicalStore(repoRoot, {
