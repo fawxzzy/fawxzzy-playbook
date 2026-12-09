@@ -53,6 +53,15 @@ test('resolveWindowsCommand finds a bare name on PATH x PATHEXT and keeps explic
   });
 });
 
+// `{ ...process.env, PATH: x }` on Windows keeps the inherited `Path` key next to the new `PATH`. A child process
+// gets the key that sorts first (`PATH`), so resolution must read that one too, not whichever key came first.
+test('resolveWindowsCommand reads the PATH key a child process would get when the env has two spellings', () => {
+  withEchoShim((dir, shim) => {
+    const env = { Path: path.join(dir, 'missing'), PATHEXT: '.CMD', PATH: dir };
+    assert.equal(resolveWindowsCommand('echoargs', env).toLowerCase(), shim.toLowerCase());
+  });
+});
+
 test('exec-runner passes cmd metacharacters through a .cmd shim intact', { skip: !IS_WINDOWS }, () => {
   withEchoShim((_dir, shim) => {
     assert.deepEqual(JSON.parse(execRunnerRun(shim, HOSTILE_ARGS).trim()), HOSTILE_ARGS);

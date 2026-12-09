@@ -23,8 +23,12 @@ export const escapeCmdArgument = (value, doubleEscape) => {
 
 const escapeCmdCommand = (value) => String(value).replace(CMD_META_CHARS, '^$1');
 
+// Windows env names are case-insensitive. When an env object holds two spellings (`{ ...process.env, PATH }` keeps the
+// inherited `Path`), Node gives the child the key that sorts first, so read that same key.
 const readEnv = (env, name) => {
-  const key = Object.keys(env).find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+  const key = Object.keys(env)
+    .filter((candidate) => candidate.toLowerCase() === name.toLowerCase())
+    .sort()[0];
   return key ? env[key] : undefined;
 };
 
