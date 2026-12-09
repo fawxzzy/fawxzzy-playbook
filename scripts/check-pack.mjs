@@ -1,6 +1,12 @@
 import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('npm', ['pack', '--dry-run'], {
+// npm is a .cmd shim on Windows: spawning it directly is ENOENT, so go through cmd (fixed literal args).
+const [packCommand, packArgs] =
+  process.platform === 'win32'
+    ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm', 'pack', '--dry-run']]
+    : ['npm', ['pack', '--dry-run']];
+
+const result = spawnSync(packCommand, packArgs, {
   cwd: 'packages/cli',
   encoding: 'utf8'
 });

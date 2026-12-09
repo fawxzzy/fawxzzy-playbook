@@ -11,6 +11,8 @@ export const shouldUseCmd = (command) => {
     normalized.endsWith('.cmd') ||
     normalized.endsWith('.bat') ||
     normalized === 'pnpm' ||
+    normalized === 'npm' ||
+    normalized === 'npx' ||
     normalized === 'corepack'
   );
 };
@@ -19,13 +21,6 @@ const withMergedEnv = (options = {}) => ({
   ...options,
   env: { ...process.env, ...(options.env ?? {}) }
 });
-
-const quoteIfNeeded = (arg) => {
-  if (!arg.includes(' ')) return arg;
-  return `"${arg.replaceAll('"', '\\"')}"`;
-};
-
-const buildCommandString = (command, args = []) => `${quoteIfNeeded(command)} ${args.map(quoteIfNeeded).join(' ')}`;
 
 const logFailureContext = (command, options = {}) => {
   if (command !== PNPM_BIN) return;
@@ -36,8 +31,8 @@ const logFailureContext = (command, options = {}) => {
 
 const runExecFileSync = (command, args, options = {}) => {
   if (shouldUseCmd(command)) {
-    const payload = buildCommandString(command, args);
-    return execFileSync(COMSPEC, ['/d', '/s', '/c', payload], options);
+    // Separate argv entries: Node quotes each one for cmd. A pre-quoted single payload gets its quotes escaped as \" and splits spaced paths.
+    return execFileSync(COMSPEC, ['/d', '/s', '/c', command, ...args], options);
   }
 
   return execFileSync(command, args, options);
