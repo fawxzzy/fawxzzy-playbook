@@ -394,22 +394,25 @@ const readPackageVersionAtGitRef = (repoRoot: string, gitRef: string, packagePat
 };
 
 export const readChangedFiles = (repoRoot: string, baseSha: string): Array<{ path: string; status: string }> => {
-  const output = execFileSync('git', ['diff', '--name-status', '--find-renames', baseSha, '--'], {
+  // -z: unquoted non-ASCII paths and no whitespace splitting, so "src/my file.ts" is not truncated to "file.ts".
+  const output = execFileSync('git', ['diff', '-z', '--name-status', '--find-renames', baseSha, '--'], {
     cwd: repoRoot,
     encoding: 'utf8'
   });
 
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [status, ...rest] = line.split(/\s+/u);
-      const filePath = rest.at(-1);
-      return filePath ? { path: filePath, status } : null;
-    })
-    .filter((value): value is { path: string; status: string } => value !== null)
-    .sort((left, right) => left.path.localeCompare(right.path));
+  const tokens = output.split('\0');
+  const changes: Array<{ path: string; status: string }> = [];
+  for (let index = 0; index < tokens.length; ) {
+    const status = tokens[index++];
+    if (!status) continue;
+    // Renames and copies carry two paths (old, new); the new path is the changed file.
+    const pathCount = status.startsWith('R') || status.startsWith('C') ? 2 : 1;
+    const filePath = tokens[index + pathCount - 1];
+    index += pathCount;
+    if (filePath) changes.push({ path: filePath, status });
+  }
+
+  return changes.sort((left, right) => left.path.localeCompare(right.path));
 };
 
 const readFileText = (repoRoot: string, relativePath: string): string => {
