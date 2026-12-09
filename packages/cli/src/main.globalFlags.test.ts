@@ -92,4 +92,24 @@ describe('cli global flags', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(() => JSON.parse(result.stdout)).not.toThrow();
   });
+
+  it.each([[['--format', 'json', 'rules']], [['--format=json', 'rules']], [['rules', '--format=json']]])('reads the command and JSON format from %j', { timeout: 60000 }, (cliArgs) => {
+    const repo = createTempRepo('playbook-format-before-command-');
+
+    const result = runCli(repo, cliArgs);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(() => JSON.parse(result.stdout)).not.toThrow();
+  });
+
+  it('honours a global --out given before the command (--json --out file index)', { timeout: 60000 }, () => {
+    const repo = createTempRepo('playbook-out-before-command-');
+    const outFile = path.join(repo, 'out', 'index.json');
+
+    const result = runCli(repo, ['--json', '--out', outFile, 'index']);
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.existsSync(outFile)).toBe(true);
+    expect((JSON.parse(fs.readFileSync(outFile, 'utf8')) as { artifact?: string }).artifact).toBe('playbook.index');
+  });
 });
