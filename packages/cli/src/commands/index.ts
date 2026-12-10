@@ -2,6 +2,7 @@ import { parseOverrideArgs } from "../lib/changeLevelOverride.js";
 import { commandMetadata } from "../lib/commandMetadata.js";
 import { ExitCode } from "../lib/cliContract.js";
 import { firstPositionalArg, positionalArgs, withoutFirstPositional } from "../lib/positionalArgs.js";
+import { unsupportedSubcommandOutMessage } from "../lib/outOption.js";
 
 type CommandContext = {
   cwd: string;
@@ -168,6 +169,7 @@ const commandRunners: Record<
       format,
       quiet,
       input: parseOptionValue(commandArgs, '--input'),
+      outFile: parseOptionValue(commandArgs, '--out'),
       help: parseFlag(commandArgs, '--help') || parseFlag(commandArgs, '-h')
     });
   },
@@ -348,8 +350,11 @@ const commandRunners: Record<
       goal: parseOptionValue(commandArgs, "--goal"),
       tasksFile: parseOptionValue(commandArgs, "--tasks-file"),
       lanes,
+      // --out-dir is the documented option; --out is its older spelling (a directory here, not a JSON file).
       outDir:
-        parseOptionValue(commandArgs, "--out") ?? ".playbook/orchestrator",
+        parseOptionValue(commandArgs, "--out-dir") ??
+        parseOptionValue(commandArgs, "--out") ??
+        ".playbook/orchestrator",
       artifactFormat: parseOrchestrateArtifactFormat(commandArgs, format),
       help: parseFlag(commandArgs, "--help") || parseFlag(commandArgs, "-h"),
     });
@@ -625,7 +630,7 @@ const commandRunners: Record<
     if (subcommand === "doctrine") {
       // `learn doctrine` is report-only and writes no artifact; refuse `--out` rather than drop it.
       if (subcommandArgs.includes("--out")) {
-        const message = "playbook learn doctrine: --out is not supported (report-only, writes no artifact).";
+        const message = unsupportedSubcommandOutMessage("learn", "doctrine");
         if (format === "json") {
           console.log(JSON.stringify({ schemaVersion: "1.0", command: "learn", error: message }, null, 2));
         } else {

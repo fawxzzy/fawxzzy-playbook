@@ -146,7 +146,12 @@ const run = async () => {
   }
 
   // A `--out` the command would drop is an error, not a silent exit 0 with no file.
-  const outOptionError = PASS_THROUGH_COMMANDS.has(command) ? undefined : unsupportedOutOptionMessage(command, commandArgs);
+  // A pass-through command (`commit`) drops Playbook's --out given before it or among its own options; git option values
+  // and pathspecs (`commit -m "--out"`) are not options.
+  const outCheckArgs = PASS_THROUGH_COMMANDS.has(command)
+    ? [...args.slice(0, commandIndex), ...withoutGitOptionValues(commandArgs)]
+    : commandArgs;
+  const outOptionError = unsupportedOutOptionMessage(command, outCheckArgs);
   if (outOptionError) {
     if (format === 'json') {
       console.log(JSON.stringify({ schemaVersion: '1.0', command, error: outOptionError }, null, 2));

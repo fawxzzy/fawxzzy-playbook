@@ -4,6 +4,7 @@ import { clearSession, cleanupSessionSnapshots, formatMergeReportMarkdown, impor
 import { resolveSessionMergeInputs } from './sessionMergeInputs.js';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
 import { firstPositionalArg, positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
+import { unsupportedSubcommandOutMessage } from '../lib/outOption.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 const requireOption = (value, flag) => {
     if (!value) {
@@ -32,6 +33,8 @@ const toTimeMs = (value) => {
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : 0;
 };
+// Only `import` and `merge` write a file at `--out`; the others refuse it rather than drop it.
+const SESSION_SUBCOMMANDS_WITHOUT_OUT = new Set(['show', 'pin', 'resume', 'clear', 'cleanup']);
 // Session options whose next argument is a value: `session --name x pin` names `pin`.
 const SESSION_VALUE_OPTIONS = [
     '--artifact', '--in', '--json-report', '--kind', '--max-count', '--max-days', '--max-entry-length', '--name', '--report', '--sessions-dir'
@@ -49,6 +52,20 @@ export const runSession = async (cwd, args, options) => {
             summary: 'Usage: playbook session <import|merge|cleanup|show|pin|resume|clear> [options]',
             findings: [{ id: 'session.subcommand.missing', level: 'error', message: 'Missing session subcommand.' }],
             nextActions: ['Provide one of: import, merge, cleanup, show, pin, resume, clear.']
+        });
+        return ExitCode.Failure;
+    }
+    if (SESSION_SUBCOMMANDS_WITHOUT_OUT.has(subcommand) && rest.includes('--out')) {
+        const message = unsupportedSubcommandOutMessage('session', subcommand);
+        emitResult({
+            format: options.format,
+            quiet: false,
+            command: `session.${subcommand}`,
+            ok: false,
+            exitCode: ExitCode.Failure,
+            summary: message,
+            findings: [{ id: 'session.out.unsupported', level: 'error', message }],
+            nextActions: ['Remove --out; use --json to print the result.']
         });
         return ExitCode.Failure;
     }

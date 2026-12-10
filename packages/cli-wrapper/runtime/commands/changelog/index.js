@@ -3,6 +3,7 @@ import path from 'node:path';
 import { buildChangelogEntries, classifyChangelogChanges, collectGitChangelogChanges, loadChangelogConfig, mergeChangelogConfig, planChangelogAppend, renderJsonChangelog, renderMarkdownChangelog, validateChangelogConfig, validateChangelogGeneration } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
 import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
+import { unsupportedSubcommandOutMessage } from '../../lib/outOption.js';
 const printHelp = () => {
     console.log(`Usage: playbook changelog <generate|validate|append> [options]
 
@@ -362,6 +363,10 @@ export const runChangelog = async (cwd, args, options) => {
     const shared = parseSharedOptions(subcommandArgs, options.format);
     if (typeof shared === 'string') {
         return emitCommandError(options, subcommand, shared);
+    }
+    // Only `generate` writes `--out`; `validate` prints a report and `append` writes `--file`.
+    if (subcommand !== 'generate' && shared.outFile) {
+        return emitCommandError(options, subcommand, unsupportedSubcommandOutMessage('changelog', subcommand));
     }
     const configDiagnostics = validateOverrides(buildConfigOverrides(shared));
     const resolvedConfig = resolveCommandConfig(cwd, shared);

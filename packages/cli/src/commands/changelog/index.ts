@@ -21,6 +21,7 @@ import type {
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
 import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
+import { unsupportedSubcommandOutMessage } from '../../lib/outOption.js';
 
 type ChangelogCommandOptions = {
   format: 'text' | 'json';
@@ -553,6 +554,11 @@ export const runChangelog = async (
   const shared = parseSharedOptions(subcommandArgs, options.format);
   if (typeof shared === 'string') {
     return emitCommandError(options, subcommand, shared);
+  }
+
+  // Only `generate` writes `--out`; `validate` prints a report and `append` writes `--file`.
+  if (subcommand !== 'generate' && shared.outFile) {
+    return emitCommandError(options, subcommand, unsupportedSubcommandOutMessage('changelog', subcommand));
   }
 
   const configDiagnostics = validateOverrides(buildConfigOverrides(shared));
