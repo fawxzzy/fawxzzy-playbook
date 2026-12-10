@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { hasRegisteredCommand } from '../commands/index.js';
-import { OUT_OPTION_COMMANDS, unsupportedOutOptionMessage, unsupportedSubcommandOutMessage } from './outOption.js';
+import { OUT_OPTION_COMMANDS, subcommandRejectsOut, unsupportedOutOptionMessage, unsupportedSubcommandOutMessage } from './outOption.js';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -25,10 +25,11 @@ const listFiles = (dir: string): string[] => {
 // `pnpm playbook`, `npx playbook`, `node packages/cli/dist/main.js` and `"${playbook_cli[@]}"`, then global options, then the command.
 const SHELL_INVOCATION = /(?:\bplaybook|dist\/main\.js["']?|playbook_cli\[@\]\}["']?)\s+(.*)$/;
 const GLOBAL_VALUE_OPTIONS = new Set(['--repo', '--format', '--out']);
-// Argument arrays: `['verify', '--json', '--out', file]` or `[...NPX_ARGS, 'plan', '--json', '--out', file]`.
-const ARRAY_INVOCATION = /\[\s*(?:\.\.\.[\w.]+,\s*)?'([a-z][a-z-]*)'[^\]]*'--out'/g;
+// Argument arrays: `['verify', '--json', '--out', file]`, `['session', 'show', '--out', file]` or `[...NPX_ARGS, 'plan', '--out', file]`.
+const ARRAY_INVOCATION = /\[\s*(?:\.\.\.[\w.]+,\s*)?'([a-z][a-z-]*)'(?:\s*,\s*'([a-z][a-z-]*)')?[^\]]*'--out'/g;
+const WORD = /^[a-z][a-z-]*$/;
 
-const commandAfterInvocation = (rest: string): string | undefined => {
+const commandAfterInvocation = (rest: string): { command: string; subcommand?: string } | undefined => {
   const tokens = rest.split(/\s+/).map((token) => token.replace(/^["']|["']$/g, ''));
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
@@ -37,29 +38,54 @@ const commandAfterInvocation = (rest: string): string | undefined => {
       if (GLOBAL_VALUE_OPTIONS.has(token)) index += 1;
       continue;
     }
-    return /^[a-z][a-z-]*$/.test(token) ? token : undefined;
+    if (!WORD.test(token)) return undefined;
+    const next = tokens[index + 1];
+    return { command: token, subcommand: next && WORD.test(next) ? next : undefined };
   }
   return undefined;
 };
 
-type OutCallSite = { file: string; line: number; command: string };
+type OutCallSite = { file: string; line: number; command: string; subcommand?: string };
 
-const findOutCallSites = (): OutCallSite[] => {
-  const files = [...SCANNED_DIRS.flatMap((dir) => listFiles(path.join(repoRoot, dir))), ...SCANNED_FILES.map((file) => path.join(repoRoot, file))];
+// Shell `\` continuations are joined first, so a call split over lines is read as one; `line` is its first line.
+const joinContinuedLines = (text: string): Array<{ line: number; text: string }> => {
+  const joined: Array<{ line: number; text: string }> = [];
+  let pending: { line: number; text: string } | undefined;
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const continued = /\\\s*$/.test(raw);
+    const part = continued ? raw.replace(/\\\s*$/, ' ') : raw;
+    pending = pending ? { line: pending.line, text: `${pending.text} ${part.trim()}` } : { line: index + 1, text: part };
+    if (!continued) {
+      joined.push(pending);
+      pending = undefined;
+    }
+  });
+  if (pending) joined.push(pending);
+  return joined;
+};
+
+const findOutCallSitesInText = (file: string, contents: string): OutCallSite[] => {
   const sites: OutCallSite[] = [];
-  for (const file of files) {
-    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-    lines.forEach((text, index) => {
-      if (!/--out[\s=]|'--out'/.test(text)) return;
-      const relative = path.relative(repoRoot, file).replace(/\\/g, '/');
-      const shell = SHELL_INVOCATION.exec(text);
-      const shellCommand = shell ? commandAfterInvocation(shell[1]) : undefined;
-      if (shellCommand && /--out[\s=]/.test(shell?.[1] ?? '')) sites.push({ file: relative, line: index + 1, command: shellCommand });
-      for (const match of text.matchAll(ARRAY_INVOCATION)) sites.push({ file: relative, line: index + 1, command: match[1] });
-    });
+  for (const { line, text } of joinContinuedLines(contents)) {
+    if (!/--out[\s=]|'--out'/.test(text)) continue;
+    const shell = SHELL_INVOCATION.exec(text);
+    const call = shell ? commandAfterInvocation(shell[1]) : undefined;
+    if (call && /--out[\s=]/.test(shell?.[1] ?? '')) sites.push({ file, line, ...call });
+    for (const match of text.matchAll(ARRAY_INVOCATION)) sites.push({ file, line, command: match[1], subcommand: match[2] });
   }
   return sites;
 };
+
+const findOutCallSites = (): OutCallSite[] => {
+  const files = [...SCANNED_DIRS.flatMap((dir) => listFiles(path.join(repoRoot, dir))), ...SCANNED_FILES.map((file) => path.join(repoRoot, file))];
+  return files.flatMap((file) => findOutCallSitesInText(path.relative(repoRoot, file).replace(/\\/g, '/'), fs.readFileSync(file, 'utf8')));
+};
+
+/** Call sites that pass `--out` to a command or subcommand that rejects it. */
+const unsupportedOutCallSites = (sites: OutCallSite[]): string[] =>
+  sites
+    .filter((site) => !OUT_OPTION_COMMANDS.has(site.command) || subcommandRejectsOut(site.command, site.subcommand))
+    .map((site) => `${site.file}:${site.line} playbook ${[site.command, site.subcommand].filter(Boolean).join(' ')}`);
 
 describe('unsupportedOutOptionMessage', () => {
   it('names only registered commands in the --out allowlist', () => {
@@ -103,8 +129,35 @@ describe('repo --out call sites', () => {
     expect(sites.length).toBeGreaterThanOrEqual(15);
   });
 
-  it('only passes --out to commands that write it', () => {
-    const unsupported = sites.filter((site) => !OUT_OPTION_COMMANDS.has(site.command)).map((site) => `${site.file}:${site.line} playbook ${site.command}`);
-    expect(unsupported).toEqual([]);
+  it('only passes --out to commands and subcommands that write it', () => {
+    expect(unsupportedOutCallSites(sites)).toEqual([]);
+  });
+
+  it('catches planted offenders: continued lines, rejecting subcommands, argument arrays', () => {
+    const fixture = [
+      'pnpm playbook status \\',
+      '  --json --out c.json',
+      'pnpm playbook session show --json --out s.json',
+      'node packages/cli/dist/main.js changelog validate --base main \\',
+      '  --head HEAD --out v.json',
+      "run(['learn', 'doctrine', '--out', 'd.json'])",
+      'pnpm playbook session import --in a.txt --out ok.json',
+      'pnpm playbook changelog generate --base main --out ok.md',
+      "run(['session', 'merge', '--in', 'a', '--in', 'b', '--out', 'ok.json'])"
+    ].join('\n');
+    expect(unsupportedOutCallSites(findOutCallSitesInText('fixture.yml', fixture))).toEqual([
+      'fixture.yml:1 playbook status',
+      'fixture.yml:3 playbook session show',
+      'fixture.yml:4 playbook changelog validate',
+      'fixture.yml:6 playbook learn doctrine'
+    ]);
+  });
+
+  it('keeps the rejecting-subcommand list in step with the commands', () => {
+    expect(subcommandRejectsOut('session', 'show')).toBe(true);
+    expect(subcommandRejectsOut('session', 'import')).toBe(false);
+    expect(subcommandRejectsOut('changelog', 'generate')).toBe(false);
+    expect(subcommandRejectsOut('verify', undefined)).toBe(false);
+    expect(subcommandRejectsOut('toString', 'x')).toBe(false);
   });
 });

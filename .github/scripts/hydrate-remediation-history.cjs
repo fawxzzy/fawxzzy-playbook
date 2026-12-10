@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
+const { isArtifactEnvelope } = require('./artifact-envelope.cjs');
 const { execFileSync } = require('node:child_process');
 
 // Captured child output above Node's 1 MiB default fails with ENOBUFS. Mirrors scripts/subprocess-max-buffer.mjs; keep the two equal.
@@ -34,8 +34,19 @@ function parseArgs(argv) {
   return args;
 }
 
-function readWrappedJson(filePath) {
-  return unwrapArtifactEnvelope(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+// A history file comes in three shapes: the --out envelope test-autofix (and this script, since 2026-12-10) writes,
+// the bare `{ data }` wrapper this script wrote before, which older CI artifacts still hold, and a bare history.
+function readHistoryJson(filePath) {
+  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  if (isArtifactEnvelope(parsed)) return parsed.data;
+  const isBareDataWrapper = Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed.runs) && parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data));
+  return isBareDataWrapper ? parsed.data : parsed;
+}
+
+// Written with the engine's artifact writer, so remediation-status (engine readArtifactJson, which checks the
+// envelope checksum) and test-autofix read the same runs; a bare `{ data }` file reads as a history with no runs there.
+function writeHistoryJson(engine, filePath, history) {
+  engine.writeArtifactJson(filePath, history);
 }
 
 async function listArtifacts({ repo, token, artifactName, currentRunId, limit }) {
@@ -97,14 +108,15 @@ async function main() {
   const args = parseArgs(process.argv);
   const repoRoot = path.resolve(args.cwd);
   const historyOutPath = path.join(repoRoot, args.outFile);
-  const { mergeRemediationHistoryArtifacts, normalizeRemediationHistoryArtifact } = require(path.join(repoRoot, 'packages/engine/dist/index.js'));
+  const engine = require(path.join(repoRoot, 'packages/engine/dist/index.js'));
+  const { mergeRemediationHistoryArtifacts, normalizeRemediationHistoryArtifact } = engine;
 
   const sources = [];
   if (fs.existsSync(historyOutPath)) {
     sources.push({
       sourceId: 'runtime:existing-local-history',
       artifactPath: args.outFile,
-      artifact: normalizeRemediationHistoryArtifact(readWrappedJson(historyOutPath))
+      artifact: normalizeRemediationHistoryArtifact(readHistoryJson(historyOutPath))
     });
   }
 
@@ -125,7 +137,7 @@ async function main() {
         sources.push({
           sourceId: `github-actions:${artifact.workflow_run?.id || 'unknown-run'}:${artifact.id}`,
           artifactPath: `github-actions-artifact://${artifact.name}/${artifact.id}/test-autofix-history.json`,
-          artifact: normalizeRemediationHistoryArtifact(readWrappedJson(historyPath))
+          artifact: normalizeRemediationHistoryArtifact(readHistoryJson(historyPath))
         });
       } catch (error) {
         if (!(error instanceof Error) || !String(error.message).includes('exit status 2')) {
@@ -140,15 +152,18 @@ async function main() {
     }
 
     const merged = mergeRemediationHistoryArtifacts(sources);
-    fs.mkdirSync(path.dirname(historyOutPath), { recursive: true });
-    fs.writeFileSync(historyOutPath, JSON.stringify({ data: merged }, null, 2) + '\n', 'utf8');
+    writeHistoryJson(engine, historyOutPath, merged);
     console.log(`playbook-remediation-history-hydration=merged:${merged.runs.length}`);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { readHistoryJson, writeHistoryJson };

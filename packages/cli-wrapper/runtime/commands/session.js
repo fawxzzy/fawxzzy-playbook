@@ -4,7 +4,7 @@ import { clearSession, cleanupSessionSnapshots, formatMergeReportMarkdown, impor
 import { resolveSessionMergeInputs } from './sessionMergeInputs.js';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
 import { firstPositionalArg, positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
-import { unsupportedSubcommandOutMessage } from '../lib/outOption.js';
+import { SUBCOMMANDS_WITHOUT_OUT, unsupportedSubcommandOutMessage } from '../lib/outOption.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 const requireOption = (value, flag) => {
     if (!value) {
@@ -34,7 +34,7 @@ const toTimeMs = (value) => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 // Only `import` and `merge` write a file at `--out`; the others refuse it rather than drop it.
-const SESSION_SUBCOMMANDS_WITHOUT_OUT = new Set(['show', 'pin', 'resume', 'clear', 'cleanup']);
+const SESSION_SUBCOMMANDS_WITHOUT_OUT = SUBCOMMANDS_WITHOUT_OUT.session;
 // Session options whose next argument is a value: `session --name x pin` names `pin`.
 const SESSION_VALUE_OPTIONS = [
     '--artifact', '--in', '--json-report', '--kind', '--max-count', '--max-days', '--max-entry-length', '--name', '--report', '--sessions-dir'

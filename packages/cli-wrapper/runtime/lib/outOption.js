@@ -27,6 +27,16 @@ export const OUT_OPTION_COMMANDS = new Set([
     'test-triage',
     'verify'
 ]);
+// Subcommands of OUT_OPTION_COMMANDS that write no artifact and reject `--out`. `session` reads this set; `changelog`
+// rejects every subcommand but `generate`; `learn doctrine` is checked in commands/index.ts. outOption.test.ts fails
+// when a repo caller passes `--out` to one of these.
+export const SUBCOMMANDS_WITHOUT_OUT = {
+    changelog: new Set(['validate', 'append']),
+    learn: new Set(['doctrine']),
+    session: new Set(['show', 'pin', 'resume', 'clear', 'cleanup'])
+};
+/** True when `command subcommand` writes no artifact and rejects `--out`. */
+export const subcommandRejectsOut = (command, subcommand) => subcommand !== undefined && Object.prototype.hasOwnProperty.call(SUBCOMMANDS_WITHOUT_OUT, command) && SUBCOMMANDS_WITHOUT_OUT[command].has(subcommand);
 /** The error for a `--out` the command would ignore, or undefined when the command reads it (or it is absent). */
 export const unsupportedOutOptionMessage = (command, commandArgs) => {
     if (OUT_OPTION_COMMANDS.has(command) || !commandArgs.some((arg) => arg === '--out' || arg.startsWith('--out=')))
