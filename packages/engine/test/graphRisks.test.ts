@@ -8,7 +8,7 @@ import { REPOSITORY_GRAPH_RELATIVE_PATH, generateRepositoryGraph } from '../src/
 import type { RepositoryIndex } from '../src/indexer/repoIndexer.js';
 
 const graphOf = (modules: Array<{ name: string; dependencies: string[] }>) => {
-  const index: RepositoryIndex = {
+  const index = {
     schemaVersion: '1.0',
     framework: 'node',
     language: 'typescript',
@@ -16,7 +16,7 @@ const graphOf = (modules: Array<{ name: string; dependencies: string[] }>) => {
     modules,
     database: 'none',
     rules: ['PB001']
-  };
+  } as RepositoryIndex;
   return generateRepositoryGraph(index, new Date('2026-01-01T00:00:00.000Z'));
 };
 

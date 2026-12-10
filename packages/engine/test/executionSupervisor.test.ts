@@ -17,6 +17,7 @@ const worksetPlanFixture = (): WorksetPlanArtifact => ({
   lanes: [
     {
       lane_id: 'lane-1',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-1'],
       task_families: ['docs_only'],
       expected_surfaces: ['docs/README.md'],
@@ -74,6 +75,7 @@ const launchPlanFixture = (): WorkerLaunchPlanArtifact => ({
       blockers: [],
       requiredCapabilities: [],
       allowedWriteSurfaces: ['docs/README.md'],
+      declaredChangeScope: { scopeId: null, allowedWriteSurfaces: ['docs/README.md'], patchSizeBudget: null, enforced: false },
       protectedSingletonImpact: {
         hasProtectedSingletonWork: false,
         targets: [],

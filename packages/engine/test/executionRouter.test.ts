@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTaskExecutionProfile } from '../src/routing/executionRouter.js';
+import { buildTaskExecutionProfile, type ExecutionSurface } from '../src/routing/executionRouter.js';
 
 describe('buildTaskExecutionProfile', () => {
   it('routes docs-only tasks to a bounded docs governance profile', () => {
@@ -23,7 +23,7 @@ describe('buildTaskExecutionProfile', () => {
     const input = {
       changedFiles: ['packages/contracts/src/task-execution-profile.schema.json', 'docs/contracts/TASK_EXECUTION_PROFILE.md'],
       affectedPackages: ['@zachariahredfield/playbook-core'],
-      declaredSurfaces: ['contracts', 'schemas'] as const,
+      declaredSurfaces: ['contracts', 'schemas'] as ExecutionSurface[],
       generatedAt: '2026-01-01T00:00:00.000Z'
     };
 

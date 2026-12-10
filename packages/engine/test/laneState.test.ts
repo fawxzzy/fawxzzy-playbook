@@ -36,6 +36,7 @@ const baseWorkset = (overrides?: Partial<WorksetPlanArtifact>): WorksetPlanArtif
   blocked_tasks: [],
   dependency_edges: [],
   merge_risk_notes: [],
+  validation: { overlapping_file_domains: [], conflicting_artifact_ownership: [], blocked_lane_dependencies: [] },
   sourceArtifacts: {
     tasksFile: { available: true, artifactPath: './fixtures/tasks.json' },
     taskExecutionProfile: { available: false, artifactPath: '.playbook/task-execution-profile.json' },

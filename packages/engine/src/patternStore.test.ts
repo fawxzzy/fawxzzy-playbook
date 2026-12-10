@@ -65,7 +65,10 @@ describe('pattern storage contract', () => {
       {
         id: 'story.scope-first',
         title: 'Adopt scope-first storage',
-        type: 'chore',
+        repo: 'repo',
+        type: 'maintenance',
+        severity: 'medium',
+        confidence: 'medium',
         status: 'proposed',
         priority: 'medium',
         source: 'global/patterns/pattern.scope-first',

@@ -91,6 +91,15 @@ if (args.length === 0) {
     }
   }
 
+  // The package builds compile src without tests, so a test file whose fixture drifted from its type only fails here.
+  // Needs the built packages (CI builds before `pnpm test`).
+  if (process.env.PLAYBOOK_SKIP_TEST_TYPECHECK !== '1') {
+    const typecheckResult = run(PNPM_BIN, ['typecheck:tests']);
+    if (typecheckResult.status !== 0) {
+      process.exit(typeof typecheckResult.status === 'number' ? typecheckResult.status : 1);
+    }
+  }
+
   const scriptTestResult = runRootScriptTests();
   if (scriptTestResult.status !== 0) {
     process.exit(typeof scriptTestResult.status === 'number' ? scriptTestResult.status : 1);

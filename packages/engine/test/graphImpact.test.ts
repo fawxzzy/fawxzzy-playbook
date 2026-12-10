@@ -14,7 +14,7 @@ import type { RepositoryIndex } from '../src/indexer/repoIndexer.js';
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
 const graphOf = (modules: Array<{ name: string; dependencies: string[] }>) => {
-  const index: RepositoryIndex = {
+  const index = {
     schemaVersion: '1.0',
     framework: 'node',
     language: 'typescript',
@@ -22,7 +22,7 @@ const graphOf = (modules: Array<{ name: string; dependencies: string[] }>) => {
     modules,
     database: 'none',
     rules: ['PB001']
-  };
+  } as RepositoryIndex;
   return generateRepositoryGraph(index, FIXED_DATE);
 };
 

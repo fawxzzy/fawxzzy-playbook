@@ -30,7 +30,7 @@ describe('crossRepoPatternLearning', () => {
 
     expect(artifact.kind).toBe('cross-repo-patterns');
     expect(artifact.repositories).toHaveLength(2);
-    expect(artifact.aggregates.length).toBeGreaterThan(0);
-    expect(artifact.aggregates[0]).toHaveProperty('portability_score');
+    expect(artifact.aggregates?.length).toBeGreaterThan(0);
+    expect(artifact.aggregates?.[0]).toHaveProperty('portability_score');
   });
 });

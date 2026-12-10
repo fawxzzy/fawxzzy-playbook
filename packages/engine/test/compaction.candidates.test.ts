@@ -89,7 +89,7 @@ describe('compaction candidate extraction', () => {
         database: 'none',
         rules: [],
         modules: [{ name: '@zachariahredfield/playbook-engine', dependencies: [] }]
-      },
+      } as unknown as Parameters<typeof extractCompactionCandidates>[0]['index'],
       artifacts: {
         plan: {
           tasks: [{ id: 'task-1', ruleId: 'PB001', action: 'update docs', autoFix: false, file: 'packages/engine/src/index.ts' }]

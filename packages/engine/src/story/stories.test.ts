@@ -66,7 +66,7 @@ describe('story helpers', () => {
   it('preserves artifact state when a lifecycle event does not imply a transition', () => {
     const artifact = {
       ...createDefaultStoriesArtifact('repo'),
-      stories: [{ ...baseStory, status: 'blocked' }],
+      stories: [{ ...baseStory, status: 'blocked' as const }],
     };
     expect(transitionStoryFromEvent(artifact, 'story-1', 'planned')).toEqual(artifact);
   });
@@ -119,13 +119,13 @@ describe('story helpers', () => {
 
     const withProvenance = createStoryRecord('repo', {
       ...baseStory,
-      repo: undefined as never,
       status: undefined,
       provenance: {
         sourceRefs: [{ repoId: 'repo', artifactPath: '.playbook/story-candidates.json', entryId: 'story-1', fingerprint: 'fp-1' }]
-      }
+      } as unknown as NonNullable<StoryRecord['provenance']>
     });
-    expect(withProvenance.provenance?.sourceRefs[0]?.entryId).toBe('story-1');
+    // A legacy provenance shape (sourceRefs) is passed through unchanged.
+    expect((withProvenance.provenance as unknown as { sourceRefs: Array<{ entryId: string }> } | undefined)?.sourceRefs[0]?.entryId).toBe('story-1');
     fs.rmSync(repoRoot, { recursive: true, force: true });
   });
 

@@ -30,11 +30,9 @@ const basePattern = (patternId: string, overrides: Partial<PatternCard> = {}): P
     decisionIds: ['decision.1']
   },
   versionRef: {
-    versionId: `${patternId}:v1`,
     patternId,
     version: 1,
-    artifactPath: `.playbook/pattern-cards/versions/${patternId}.json`,
-    decisionId: 'decision.1'
+    status: 'promoted'
   },
   topology: {
     stageCount: 3,

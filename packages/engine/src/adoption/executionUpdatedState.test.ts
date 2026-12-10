@@ -28,27 +28,27 @@ const makeFleet = (): FleetAdoptionReadinessSummary => ({
   repos_by_priority: [
     {
       repo_id: "repo-a",
+      repo_name: "repo-a",
       lifecycle_stage: "planned_apply_pending",
       priority_stage: "apply_pending",
       blocker_codes: [],
       next_action: "pnpm playbook apply --json",
-      blocker_severity: null,
     },
     {
       repo_id: "repo-b",
+      repo_name: "repo-b",
       lifecycle_stage: "planned_apply_pending",
       priority_stage: "apply_pending",
       blocker_codes: [],
       next_action: "pnpm playbook apply --json",
-      blocker_severity: null,
     },
     {
       repo_id: "repo-c",
+      repo_name: "repo-c",
       lifecycle_stage: "planned_apply_pending",
       priority_stage: "apply_pending",
       blocker_codes: [],
       next_action: "pnpm playbook apply --json",
-      blocker_severity: null,
     },
   ],
 });

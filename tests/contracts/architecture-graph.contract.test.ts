@@ -37,7 +37,7 @@ const DOCUMENTED_NODE_KINDS = ['module', 'repository', 'rule'];
 const DOCUMENTED_EDGE_KINDS = ['contains', 'depends_on', 'governed_by'];
 const DOCUMENTED_ROLES = ['adapter', 'foundation', 'interface', 'orchestration'];
 
-const sampleIndex: RepositoryIndex = {
+const sampleIndex = {
   schemaVersion: '1.0',
   framework: 'node',
   language: 'typescript',
@@ -48,7 +48,7 @@ const sampleIndex: RepositoryIndex = {
   ],
   database: 'none',
   rules: ['PB001']
-};
+} as RepositoryIndex;
 
 const parseDocumentedKinds = (doc: string, label: 'Node kinds' | 'Edge kinds'): string[] => {
   const line = doc.split(/\r?\n/).find((entry) => entry.startsWith(`- ${label}:`));

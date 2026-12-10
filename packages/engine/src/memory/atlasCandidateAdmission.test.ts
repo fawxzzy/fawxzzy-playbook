@@ -379,7 +379,7 @@ describeWithAtlas('Atlas KnowledgeCandidate admission', () => {
     const repoRoot = createRepo();
     await admit(repoRoot);
     const queue = readQueue(repoRoot) as AtlasKnowledgeCandidateQueue & { candidates: Array<Record<string, unknown>> };
-    delete queue.candidates[0]!.consumer_receipt;
+    delete (queue.candidates[0] as Record<string, unknown>).consumer_receipt;
     writeQueue(repoRoot, queue as AtlasKnowledgeCandidateQueue);
 
     await expect(admit(repoRoot)).rejects.toMatchObject({ reasonCode: 'KNOWLEDGE_CONSUMER_RECEIPT_MISSING' });

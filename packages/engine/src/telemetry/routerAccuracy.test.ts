@@ -33,14 +33,14 @@ describe('routerAccuracy', () => {
 
   it('penalizes over-fragmented routing', () => {
     const metric = computeRouterAccuracyMetric({
-      ...(baseInput as never),
+      ...baseInput,
       worksetPlan: {
         lanes: [
           { lane_id: 'lane-1', task_families: ['engine_scoring'] },
           { lane_id: 'lane-2', task_families: ['engine_scoring'] }
         ]
       }
-    });
+    } as never);
 
     expect(metric.predicted_parallel_lanes).toBe(2);
     expect(metric.actual_parallel_lanes).toBe(1);
@@ -49,14 +49,14 @@ describe('routerAccuracy', () => {
 
   it('penalizes under-fragmented routing', () => {
     const metric = computeRouterAccuracyMetric({
-      ...(baseInput as never),
+      ...baseInput,
       executionState: {
         lanes: {
           'lane-1': { lane_id: 'lane-1', state: 'completed' as const },
           'lane-2': { lane_id: 'lane-2', state: 'completed' as const }
         }
       }
-    });
+    } as never);
 
     expect(metric.predicted_parallel_lanes).toBe(1);
     expect(metric.actual_parallel_lanes).toBe(2);
@@ -65,11 +65,11 @@ describe('routerAccuracy', () => {
 
   it('penalizes retry-heavy routing outcomes', () => {
     const metric = computeRouterAccuracyMetric({
-      ...(baseInput as never),
+      ...baseInput,
       outcomeTelemetry: {
         lane_scores: [{ lane_id: 'lane-1', execution_duration: 1000, retry_count: 4, success_rate: 1, score: 0 }]
       }
-    });
+    } as never);
 
     expect(metric.router_fit_score).toBeLessThan(0.9);
   });

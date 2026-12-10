@@ -61,7 +61,7 @@ describe('changelog config', () => {
     const config = getDefaultChangelogConfig() as typeof DEFAULT_CHANGELOG_GENERATOR_CONFIG & {
       categoryOrder: string[];
     };
-    config.categoryOrder = ['feature', 'bogus'];
+    (config as { categoryOrder: string[] }).categoryOrder = ['feature', 'bogus'];
 
     const diagnostics = validateChangelogConfig(config as typeof DEFAULT_CHANGELOG_GENERATOR_CONFIG);
     expect(diagnostics.some((diagnostic) => diagnostic.id === 'changelog.config.category-order.invalid-category')).toBe(

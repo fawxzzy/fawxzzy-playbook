@@ -299,7 +299,7 @@ describe('buildAutomationSuggestionsArtifact', () => {
       ruleId: 'engine.rule',
       failureShape: 'shape',
       promotedAt: '2026-03-01T00:00:00.000Z',
-      provenance: [{ eventId: 'evt-1', sourcePath: 'docs/a.md', fingerprint: 'fp-1' }],
+      provenance: [{ eventId: 'evt-1', sourcePath: 'docs/a.md', fingerprint: 'fp-1', runId: null }],
       status: 'active',
       supersedes: [],
       supersededBy: [],

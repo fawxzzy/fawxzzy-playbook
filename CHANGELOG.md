@@ -4,6 +4,11 @@
 
 ### WHAT
 
+- `--out` in text mode writes the same JSON artifact envelope as `--json --out` for `query`, `index`, `ai`, `plan`, `verify`, `failure classify`/`failure check` and `remediation-status` (which now reads `--out`); `--out` given to a command that writes no JSON artifact (`rules`, `doctor`, `learn doctrine`, `patterns` in text mode, and every command outside `OUT_OPTION_COMMANDS` in `packages/cli/src/lib/outOption.ts`) exits 1 with an error naming the option. The CI summary renderer reads an enveloped `remediation-status.json`.
+- Value options given before a subcommand are skipped when the subcommand is read: `graph --depth 1 impact <module>`, `graph --limit 1 risks`, and the same for `agent`, `ai`, `changelog`, `failure`, `knowledge`, `learn`, `patterns` (including `patterns candidates` and `patterns outcomes`), `receipt`, `release` and `session`.
+- `verify --policy` warns `verify.policy.rules.no-hook` when `verify.policy.rules` lists a registered rule id that no rule exposes as a policy hook, and names the ids that do gate.
+- `pnpm test` runs `pnpm typecheck:tests` (`tsc --noEmit` over core, node, engine and cli with their test files) before the package suites; `PLAYBOOK_SKIP_TEST_TYPECHECK=1` skips it. The engine test files type-check clean (85 errors in 37 files cleared; fixtures follow the current types, deliberately legacy or partial fixtures are cast with a note), and `scripts/contract-snapshot-lib.d.mts` types the validator the contract test imports.
+- `docs/REFERENCE/config.md` states that config globs treat every backslash as a path separator (`\*`/`\?` escapes exist only in `.playbookignore`).
 - `playbook commit` reads abbreviated git long options the way git does: `--mess "--json"` (git's `--message`) keeps `--json` as the message and does not turn on Playbook JSON mode; a prefix that could name a value option (`--d` for `--date` / `--dry-run`) keeps its next argument for git, which rejects it as ambiguous.
 - Repo scripts decide whether they were started directly through one shared helper, `scripts/is-main-module.mjs`, which compares real paths (check-cli-wrapper-runtime, check-doc-links, demo-refresh, demo-validate, export-project-board-owner, pack-release-fallback-asset, pack-smoke, release-fallback-proof, sync-pr-metadata, validate-doctrine-registry).
 - `emitJsonOutput` (`packages/cli/src/lib/jsonArtifact.ts`) attempts every `--out` write; a failure is still printed once per target path and still makes the run exit 1.
@@ -110,6 +115,10 @@
 
 ### WHY
 
+- Text-mode `--out` was dropped without a word on most commands, so a caller asking for an artifact got exit 0 and no file; an option that cannot be honoured is now an error.
+- Subcommand lookup skipped only the values of `--format` and `--out`, so a value option placed before the subcommand (`graph --depth 1 impact x`) made its value the subcommand.
+- A registered rule id with no policy hook passed config validation but gated nothing, so `verify --policy` looked stricter than it was.
+- Package builds compile `src` without the test files and CI never type-checked tests, so fixtures drifted from their types unnoticed (85 engine errors).
 - Only full git option names were recognised, so `commit --mess "--json"` switched Playbook to JSON mode while git took `--mess` as `--message` and failed for want of a value.
 - Node resolves symlinks in the main module path but `process.argv[1]` keeps the typed path, so a script run through a junction or a symlinked checkout skipped its main block and exited 0 having done nothing.
 - One failed `--out` write set a module-level flag that skipped every later `--out` write in the same process (any path) until `main.ts` read it, so in-process callers silently lost their artifacts.

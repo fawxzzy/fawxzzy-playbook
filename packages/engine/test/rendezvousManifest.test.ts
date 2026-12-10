@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { RendezvousManifestArtifactObservations } from '@zachariahredfield/playbook-core';
 import { buildRendezvousManifest, evaluateRendezvousManifest } from '../src/testAutofix/rendezvousManifest.js';
 
-const baseInput = {
+const baseInput: Parameters<typeof buildRendezvousManifest>[0] = {
   generatedAt: '2026-03-26T00:00:00.000Z',
   baseSha: 'abc123',
   remediationId: 'sig-snapshot-drift',
-  requiredArtifactIds: ['failure-log', 'test-triage', 'test-fix-plan', 'apply-result', 'test-autofix', 'remediation-status'] as const,
+  requiredArtifactIds: ['failure-log', 'test-triage', 'test-fix-plan', 'apply-result', 'test-autofix', 'remediation-status'],
   artifacts: {
     'failure-log': { artifactId: 'failure-log', path: '.playbook/failure.log', sha256: 'h-failure', verification: 'passed' },
     'test-triage': { artifactId: 'test-triage', path: '.playbook/test-triage.json', sha256: 'h-triage', verification: 'passed' },
