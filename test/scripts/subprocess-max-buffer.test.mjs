@@ -8,12 +8,13 @@ import { SUBPROCESS_MAX_BUFFER } from '../../scripts/subprocess-max-buffer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scriptsDir = path.join(root, 'scripts');
+const workflowScriptsDir = path.join(root, '.github/scripts');
 
 const listScripts = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const entryPath = path.join(dir, entry.name);
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : listScripts(entryPath);
-    return entry.name.endsWith('.mjs') ? [entryPath] : [];
+    return /\.(?:mjs|cjs|js)$/.test(entry.name) ? [entryPath] : [];
   });
 
 // The text from a call's opening parenthesis to its matching close (string contents are not special-cased; none of
@@ -43,9 +44,9 @@ test('exec-runner run captures output larger than the 1 MiB default', () => {
   assert.equal(output.length, size);
 });
 
-test('every captured exec call in scripts/ sets maxBuffer', () => {
+test('every captured exec call in scripts/ and .github/scripts/ sets maxBuffer', () => {
   const offenders = [];
-  for (const file of listScripts(scriptsDir)) {
+  for (const file of [...listScripts(scriptsDir), ...listScripts(workflowScriptsDir)]) {
     const source = fs.readFileSync(file, 'utf8');
     for (const match of source.matchAll(/\b(?:spawnSync|execFileSync|execSync)\(/g)) {
       const text = callText(source, match.index + match[0].length - 1);
@@ -53,6 +54,22 @@ test('every captured exec call in scripts/ sets maxBuffer', () => {
       if (!notCaptured && !text.includes('maxBuffer')) {
         const line = source.slice(0, match.index).split('\n').length;
         offenders.push(`${path.relative(root, file)}:${line}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+// pack-release-fallback-asset.mjs kept a private 10 MiB cap, and the CommonJS workflow scripts cannot import the helper.
+test('no script keeps a private output cap below the shared one', () => {
+  const offenders = [];
+  for (const file of [...listScripts(scriptsDir), ...listScripts(workflowScriptsDir)]) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/(?:maxBuffer:|MAX_BUFFER\s*=)\s*(\d+(?:\s*\*\s*\d+)*)/g)) {
+      const bytes = match[1].split('*').reduce((product, factor) => product * Number(factor.trim()), 1);
+      if (bytes < SUBPROCESS_MAX_BUFFER) {
+        const line = source.slice(0, match.index).split('\n').length;
+        offenders.push(`${path.relative(root, file)}:${line} ${bytes}`);
       }
     }
   }

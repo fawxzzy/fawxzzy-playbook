@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { withTempDir, promoteStagedFile } from './staged-artifact-workflow.mjs';
 import { createSpawnPlan } from './windows-spawn.mjs';
 import { isMainModule } from './is-main-module.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
@@ -14,7 +15,6 @@ const packageJsonPath = path.join(wrapperDir, 'package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
 const packageVersion = packageJson.version;
 const SEMVER_TAG_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const EXEC_MAX_BUFFER = 10 * 1024 * 1024;
 export const normalizeReleaseVersion = (value) => {
   if (typeof value !== 'string') {
     return null;
@@ -54,7 +54,7 @@ export const resolveReleaseVersionContext = (env = process.env) => {
 
 const validateTarball = (tarballPath) => {
   // Run from the tarball's folder with a bare file name: GNU tar (Git Bash on Windows) reads `C:\...` as host:path.
-  const tarEntries = execFileSync('tar', ['-tzf', path.basename(tarballPath)], { cwd: path.dirname(tarballPath), encoding: 'utf8', maxBuffer: EXEC_MAX_BUFFER })
+  const tarEntries = execFileSync('tar', ['-tzf', path.basename(tarballPath)], { cwd: path.dirname(tarballPath), encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER })
     .split('\n')
     .map((entry) => entry.trim())
     .filter(Boolean);
@@ -86,7 +86,7 @@ const runPnpmPack = (stagedReleaseDir) => {
     const result = spawnSync(plan.file, plan.args, {
       cwd: wrapperDir,
       encoding: 'utf8',
-      maxBuffer: EXEC_MAX_BUFFER,
+      maxBuffer: SUBPROCESS_MAX_BUFFER,
       ...plan.options,
     });
 
@@ -101,7 +101,7 @@ const runPnpmPack = (stagedReleaseDir) => {
   return execFileSync('pnpm', ['pack', '--pack-destination', stagedReleaseDir], {
     cwd: wrapperDir,
     encoding: 'utf8',
-    maxBuffer: EXEC_MAX_BUFFER
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 };
 

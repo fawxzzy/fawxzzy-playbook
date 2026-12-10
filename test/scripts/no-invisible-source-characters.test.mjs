@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE_DIRS = ['packages', 'scripts', 'test', 'tests', 'templates'];
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'runtime', '.git']);
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git']);
+// Build output committed for the wrapper package; packages/engine/src/runtime is real source and is scanned.
+const SKIPPED_PATHS = new Set(['packages/cli-wrapper/runtime']);
 const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
 
 // Private-use, zero-width, bidi control, byte order mark and line/paragraph separator characters render as
@@ -25,6 +27,7 @@ const listSourceFiles = (dir) => {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (SKIPPED_DIRS.has(entry.name)) return [];
     const entryPath = path.join(dir, entry.name);
+    if (SKIPPED_PATHS.has(path.relative(root, entryPath).split(path.sep).join('/'))) return [];
     if (entry.isDirectory()) return listSourceFiles(entryPath);
     return SOURCE_FILE.test(entry.name) ? [entryPath] : [];
   });

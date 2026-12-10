@@ -54,12 +54,18 @@ test('a script started through a junction to scripts/ still runs its main block'
 
 // demo-refresh.mjs keeps the guard only inside the template it writes into the demo repo, which cannot import this helper.
 test('no script compares process.argv[1] with its own path directly', () => {
-  const offenders = fs
-    .readdirSync(scriptsDir)
-    .filter((entry) => entry.endsWith('.mjs') && entry !== 'is-main-module.mjs')
-    .filter((entry) => {
-      const source = fs.readFileSync(path.join(scriptsDir, entry), 'utf8');
-      return source.includes('process.argv[1]') && !source.includes("from './is-main-module.mjs'");
+  const listScripts = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : listScripts(entryPath);
+      return /\.(?:mjs|cjs|js)$/.test(entry.name) ? [entryPath] : [];
     });
+  const offenders = listScripts(scriptsDir)
+    .filter((file) => path.basename(file) !== 'is-main-module.mjs')
+    .filter((file) => {
+      const source = fs.readFileSync(file, 'utf8');
+      return source.includes('process.argv[1]') && !/from '(?:\.\.?\/)+is-main-module\.mjs'/.test(source);
+    })
+    .map((file) => path.relative(scriptsDir, file));
   assert.deepEqual(offenders, [], 'use isMainModule(import.meta.url) from scripts/is-main-module.mjs');
 });
