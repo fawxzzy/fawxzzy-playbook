@@ -37,7 +37,7 @@ const renderReleaseDriftGuidance = (payload, plannedVersions) => {
     console.log(`  git commit -m "chore(release): apply release plan ${plannedVersionLabel}"`);
 };
 export const runRelease = async (cwd, args, options) => {
-    const subcommand = firstPositionalArg(args);
+    const subcommand = firstPositionalArg(args, ['--base']);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printReleaseHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;

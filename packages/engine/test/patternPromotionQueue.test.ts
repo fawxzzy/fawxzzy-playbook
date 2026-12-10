@@ -22,6 +22,7 @@ import {
 } from '../src/index.js';
 import { readRuntimeMemoryEnvelope } from '../src/intelligence/runtimeMemory.js';
 import type { PatternCompactionArtifact } from '../src/compaction/compactPatterns.js';
+import type { ConvergencePrioritySuggestion } from '../src/compaction/promotionQueue.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -91,7 +92,7 @@ describe('pattern promotion queue', () => {
             },
             rationale: 'Proposal-only weighting signal.',
             matchedClusterId: 'cluster:module-test-review'
-          },
+          } as unknown as ConvergencePrioritySuggestion,
           stage: 'review' as const
         }
       ]
@@ -336,7 +337,7 @@ describe('pattern promotion queue', () => {
             },
             rationale: 'Proposal-only weighting signal.',
             matchedClusterId: 'cluster:strong-pattern'
-          },
+          } as unknown as ConvergencePrioritySuggestion,
           stage: 'review' as const
         },
         {
@@ -374,7 +375,7 @@ describe('pattern promotion queue', () => {
             },
             rationale: 'Proposal-only weighting signal.',
             matchedClusterId: null
-          },
+          } as unknown as ConvergencePrioritySuggestion,
           stage: 'review' as const
         }
       ]

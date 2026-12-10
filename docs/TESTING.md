@@ -52,7 +52,7 @@ Committed CLI contract snapshots live in `tests/contracts/*.snapshot.json` and a
 Typical local checks:
 
 - `pnpm build`
-- `pnpm test`: runs a bootstrap preflight (`node scripts/assert-esbuild.mjs`) so missing esbuild platform binaries fail fast with a deterministic message, then `pnpm contracts:check`, the root script tests (`node --test test/scripts/*.test.mjs`), and `pnpm -r test` for every package.
+- `pnpm test`: runs a bootstrap preflight (`node scripts/assert-esbuild.mjs`) so missing esbuild platform binaries fail fast with a deterministic message, then `pnpm contracts:check`, `pnpm typecheck:tests` (`tsc --noEmit` with each package's `tsconfig.json`, which includes the test files that the package builds leave out; it needs the built packages, and `PLAYBOOK_SKIP_TEST_TYPECHECK=1` skips it), the root script tests (`node --test test/scripts/*.test.mjs`), and `pnpm -r test` for every package.
 - `pnpm lint` (eslint, zero warnings allowed)
 - `pnpm check:tests`: fails when a newly added command module (`packages/cli/src/commands/*.ts` exporting a `run*` function) or verify rule has no matching test file.
 - `pnpm smoke:ci` (build plus `scripts/smoke-test.mjs`)

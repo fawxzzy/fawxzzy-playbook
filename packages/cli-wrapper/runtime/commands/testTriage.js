@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildTestTriageArtifact, renderTestTriageMarkdown } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-const usage = 'Usage: playbook test-triage [--input <failure-log-path>] [--json]';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
+const usage = 'Usage: playbook test-triage [--input <failure-log-path>] [--json] [--out <path>]';
 const readStdin = async () => new Promise((resolve, reject) => {
     const chunks = [];
     process.stdin.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
@@ -37,9 +38,10 @@ export const runTestTriage = async (cwd, options) => {
         const source = await readInputLog(cwd, options.input);
         const artifact = buildTestTriageArtifact(source.rawLog, { input: source.input, path: source.path });
         if (options.format === 'json') {
-            console.log(JSON.stringify(artifact, null, 2));
+            emitJsonOutput({ cwd, command: 'test-triage', payload: artifact, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'test-triage', payload: artifact, outFile: options.outFile });
         if (!options.quiet) {
             console.log(renderTestTriageMarkdown(artifact));
         }

@@ -135,7 +135,7 @@ export const parseLifecycleOption = (raw) => {
     throw new Error(`playbook knowledge: invalid --lifecycle value "${raw}"`);
 };
 // Knowledge options whose next argument is a value, so the value is never read as the <id> positional.
-const KNOWLEDGE_VALUE_OPTIONS = [
+export const KNOWLEDGE_VALUE_OPTIONS = [
     '--action', '--days', '--decision', '--due', '--from', '--kind', '--lifecycle', '--limit', '--module', '--order',
     '--reason-code', '--receipt-id', '--reviewed-by', '--rule', '--status', '--surface', '--text', '--trigger',
     '--trigger-source', '--type'

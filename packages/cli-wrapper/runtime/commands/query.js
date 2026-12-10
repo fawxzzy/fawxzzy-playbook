@@ -1,6 +1,6 @@
 import { queryDependencies, queryImpact, queryRisk, queryDocsCoverage, queryRepositoryIndex, queryRuleOwners, queryModuleOwners, queryTestHotspots, queryPatterns, queryPatternReviewQueue, queryPromotedPatterns, listOrchestrationExecutionRuns, readOrchestrationExecutionRun, readSession, writeControlPlaneState, SUPPORTED_QUERY_FIELDS } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { positionalArgs } from '../lib/positionalArgs.js';
 import { formatLongitudinalThinText, readLongitudinalStateSummary } from './longitudinalState.js';
 import { describePromotedMemoryReadback, formatPromotedMemoryReadback } from '@zachariahredfield/playbook-engine';
@@ -315,6 +315,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printDependenciesText(payload);
             }
@@ -361,6 +362,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printImpactText(payload);
             }
@@ -391,6 +393,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printDocsCoverageText(payload);
             }
@@ -421,6 +424,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printRuleOwnersText(payload);
             }
@@ -451,6 +455,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printModuleOwnersText(payload);
             }
@@ -480,6 +485,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printTestHotspotsText(payload);
             }
@@ -508,6 +514,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 console.log('Patterns');
                 console.log('────────');
@@ -545,6 +552,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 console.log('Pattern Review Queue');
                 console.log('────────────────────');
@@ -579,6 +587,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 console.log('Promoted Patterns');
                 console.log('─────────────────');
@@ -614,6 +623,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 console.log('Orchestration Execution Runs');
                 console.log('────────────────────────────');
@@ -662,6 +672,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 console.log('Orchestration Execution Run');
                 console.log('───────────────────────────');
@@ -707,6 +718,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
                 emitJsonOutput({ cwd, command: 'query', payload, outFile: options.outFile });
                 return ExitCode.Success;
             }
+            writeRequestedJsonArtifact({ cwd, command: 'query', payload, outFile: options.outFile });
             if (!options.quiet) {
                 printRiskText(payload);
             }
@@ -750,6 +762,7 @@ export const runQuery = async (cwd, commandArgs, options) => {
             emitJsonOutput({ cwd, command: 'query', payload: result, outFile: options.outFile });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'query', payload: result, outFile: options.outFile });
         if (!options.quiet) {
             printText(result.field, result.result, result.architectureRoleInference);
             if (result.memory) {

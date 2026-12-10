@@ -29,6 +29,7 @@ const launchPlanFixture = (requiredCapabilities: string[]): WorkerLaunchPlanArti
       blockers: [],
       requiredCapabilities,
       allowedWriteSurfaces: [],
+      declaredChangeScope: { scopeId: null, allowedWriteSurfaces: [], patchSizeBudget: null, enforced: false },
       protectedSingletonImpact: {
         hasProtectedSingletonWork: false,
         targets: [],

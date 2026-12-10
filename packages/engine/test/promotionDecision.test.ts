@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyPromotionDecision } from '../src/promotion/applyPromotionDecision.js';
 import { replayDecisionJournal } from '../src/promotion/replayDecisionJournal.js';
 import type { PatternCardDraftArtifact } from '../src/schema/patternCardDraft.js';
-import type { PromotionDecision } from '../src/schema/promotionDecision.js';
+import type { DecisionBatch, PromotionDecision } from '../src/schema/promotionDecision.js';
 
 const draftArtifact: PatternCardDraftArtifact = {
   schemaVersion: '1.0',
@@ -46,7 +46,7 @@ describe('promotion decision algebra', () => {
   });
 
   it('replay journal is stable across repeated runs', () => {
-    const batch = {
+    const batch: DecisionBatch = {
       schemaVersion: '1.0' as const,
       kind: 'playbook-promotion-decision-batch' as const,
       batchId: 'batch.1',

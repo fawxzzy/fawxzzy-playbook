@@ -9,7 +9,7 @@ import { buildModuleDigestsArtifact } from '../src/context/moduleDigests.js';
 
 const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
-const sampleIndex: RepositoryIndex = {
+const sampleIndex = {
   schemaVersion: '1.0',
   framework: 'node',
   language: 'typescript',
@@ -20,7 +20,7 @@ const sampleIndex: RepositoryIndex = {
   ],
   database: 'none',
   rules: ['PB001']
-};
+} as RepositoryIndex;
 
 describe('module context digest', () => {
   it('builds deterministic compressed module digests', () => {

@@ -2,7 +2,7 @@ import { buildModuleDigestsArtifact, buildModuleContextDigests, generateCompacti
 import fs from 'node:fs';
 import path from 'node:path';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput, writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeJsonArtifactAbsolute, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 const INDEX_RELATIVE_PATH = '.playbook/repo-index.json';
 const ARCHITECTURE_REGISTRY_RELATIVE_PATH = '.playbook/architecture/subsystems.json';
 const readPreviousArtifact = (absolutePath) => (fs.existsSync(absolutePath) ? fs.readFileSync(absolutePath) : null);
@@ -66,6 +66,7 @@ export const runIndex = async (cwd, options) => {
         emitJsonOutput({ cwd, command: 'index', payload: result, outFile: options.outFile });
         return ExitCode.Success;
     }
+    writeRequestedJsonArtifact({ cwd, command: 'index', payload: result, outFile: options.outFile });
     if (!options.quiet) {
         console.log('Repository Intelligence');
         console.log('───────────────────────');

@@ -27,7 +27,7 @@ Generate, validate, and safely append deterministic WHAT/WHY changelog entries f
 
 ## Behavior notes
 
-- Read-only except `generate --out` and a non-dry-run `append`.
+- Read-only except `generate --out` and a non-dry-run `append`. `validate --out` and `append --out` exit 1 (`append` writes `--file`).
 - `append` refuses to write into Playbook-managed release notes: with the default target `docs/CHANGELOG.md` it reports `blocked` (`changelog.append.target.managed`, exit `1`) because that file holds managed `PLAYBOOK:CHANGELOG_RELEASE_NOTES` content and no safe generated seam exists. Use a non-managed target with `--file`.
 - Repository CI: `.github/workflows/changelog.yml` runs `pnpm playbook changelog validate --base <resolved base> --head HEAD --json` and, on manual dispatch, `changelog generate`; it does not append to `docs/CHANGELOG.md`.
 - Unsupported subcommands exit `1`; running `changelog` with no subcommand prints the usage and exits `1`.

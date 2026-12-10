@@ -57,4 +57,51 @@ describe('--out on deps, explain, ask and graph', () => {
     const envelope = JSON.parse(fs.readFileSync(outFile, 'utf8')) as Envelope;
     expect(Array.isArray(envelope.data.dependencies)).toBe(true);
   });
+
+  // Text-mode `--out` used to be dropped by query, verify, plan and index: one rule now, the JSON artifact is written in any format.
+  it.each([
+    ['query', ['query', 'modules'], 'playbook.artifact'],
+    ['verify', ['verify'], 'playbook.findings'],
+    ['plan', ['plan'], 'playbook.plan'],
+    ['index', ['index'], 'playbook.index']
+  ])('%s writes the JSON artifact in text mode', { timeout: 60000 }, (name, cliArgs, artifact) => {
+    const outFile = path.join(repo, 'out', `${name}-text.json`);
+
+    const result = runCli(repo, [...cliArgs, '--out', outFile]);
+
+    expect(fs.existsSync(outFile), `${name} did not write ${outFile}: ${result.stderr}`).toBe(true);
+    const envelope = JSON.parse(fs.readFileSync(outFile, 'utf8')) as Envelope;
+    expect(envelope.artifact).toBe(artifact);
+    expect(typeof envelope.data).toBe('object');
+    expect(result.stdout.trim().startsWith('{')).toBe(false);
+  });
+
+  it.each([
+    ['rules', ['rules']],
+    ['rules --json', ['rules', '--json']],
+    ['doctor', ['doctor']],
+    ['patterns list (text mode)', ['patterns', 'list']],
+    ['learn doctrine', ['learn', 'doctrine']]
+  ])('%s rejects --out instead of ignoring it', { timeout: 60000 }, (name, cliArgs) => {
+    const outFile = path.join(repo, 'out', `rejected-${name.replace(/\W+/g, '-')}.json`);
+
+    const result = runCli(repo, [...cliArgs, '--out', outFile]);
+
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain('--out');
+    expect(fs.existsSync(outFile)).toBe(false);
+  });
+
+  // Value options given before the subcommand used to be read as the subcommand (`graph --depth 1 impact x` ran the summary).
+  it('graph reads the subcommand past value options given before it', { timeout: 60000 }, () => {
+    const impact = runCli(repo, ['graph', '--depth', '1', 'impact', 'workouts', '--json']);
+    expect(impact.status, impact.stderr).toBe(0);
+    const impactPayload = JSON.parse(impact.stdout) as { subcommand?: string; depthLimit?: number };
+    expect(impactPayload.subcommand).toBe('impact');
+    expect(impactPayload.depthLimit).toBe(1);
+
+    const risks = runCli(repo, ['graph', '--limit', '1', 'risks', '--json']);
+    expect(risks.status, risks.stderr).toBe(0);
+    expect((JSON.parse(risks.stdout) as { subcommand?: string }).subcommand).toBe('risks');
+  });
 });

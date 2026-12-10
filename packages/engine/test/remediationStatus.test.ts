@@ -35,7 +35,7 @@ const latestResult = (overrides: Partial<TestAutofixArtifact> = {}): TestAutofix
   stop_reasons: ['Verification passed.'],
   reason: 'Fixed.' ,
   ...overrides
-});
+}) as TestAutofixArtifact; // `mode` comes from overrides (some cases leave it unset on purpose).
 
 const history = (): TestAutofixRemediationHistoryArtifact => ({
   schemaVersion: '1.0',

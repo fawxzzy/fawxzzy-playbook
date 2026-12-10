@@ -1,7 +1,7 @@
 import * as engine from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
 import path from 'node:path';
-import { emitJsonOutput, writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeJsonArtifactAbsolute, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { buildPlanRemediation, deriveVerifyFailureFacts } from '../lib/remediationContract.js';
 const PLAN_ARTIFACT_RELATIVE_PATH = '.playbook/plan.json';
 const renderTextPlan = (tasks) => {
@@ -75,22 +75,24 @@ export const runPlan = async (cwd, options) => {
             verifyPayload: plan.verify
         }, null, 2));
     }
+    const payload = {
+        schemaVersion: '1.0',
+        command: 'plan',
+        ok: true,
+        exitCode: ExitCode.Success,
+        verify: plan.verify,
+        remediation,
+        tasks: plan.tasks
+    };
     if (options.format === 'json') {
-        const payload = {
-            schemaVersion: '1.0',
-            command: 'plan',
-            ok: true,
-            exitCode: ExitCode.Success,
-            verify: plan.verify,
-            remediation,
-            tasks: plan.tasks
-        };
         writeJsonArtifactAbsolute(path.join(cwd, PLAN_ARTIFACT_RELATIVE_PATH), payload, 'plan', { envelope: false });
         const changeScopeBundle = engine.buildChangeScopeBundleFromPlan(payload);
         engine.writeChangeScopeArtifact(cwd, changeScopeBundle);
         emitJsonOutput({ cwd, command: 'plan', payload, outFile: options.outFile });
         return ExitCode.Success;
     }
+    // Text mode: `--out` writes the same JSON plan document the JSON mode prints.
+    writeRequestedJsonArtifact({ cwd, command: 'plan', payload, outFile: options.outFile });
     if (!options.quiet) {
         renderTextPlan(plan.tasks);
     }

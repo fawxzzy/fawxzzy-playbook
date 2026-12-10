@@ -61,6 +61,27 @@ describe('resolveSessionMergeInputs', () => {
   });
 });
 
+describe('runSession --out', () => {
+  it('refuses --out on subcommands that write no file instead of dropping it', async () => {
+    const { runSession } = await import('./session.js');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-cli-session-out-'));
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      for (const args of [['show'], ['pin', '.playbook/plan.json'], ['resume'], ['clear'], ['cleanup'], ['--out', 'x.json', 'show']]) {
+        const exitCode = await runSession(repo, [...args, '--out', 'session.json'], { format: 'json', quiet: false });
+        expect(exitCode, args.join(' ')).toBe(1);
+        const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+        expect(payload.summary).toMatch(/^playbook session (show|pin|resume|clear|cleanup): --out is not supported by this subcommand/);
+      }
+      expect(fs.existsSync(path.join(repo, 'session.json'))).toBe(false);
+      expect(fs.existsSync(path.join(repo, 'x.json'))).toBe(false);
+    } finally {
+      logSpy.mockRestore();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('runSession pin', () => {
   it('reads the artifact positional past option values', async () => {
     const { runSession } = await import('./session.js');
@@ -68,6 +89,22 @@ describe('runSession pin', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
       const exitCode = await runSession(repo, ['pin', '--kind', 'plan', '.playbook/plan.json'], { format: 'json', quiet: false });
+      expect(exitCode).toBe(0);
+      const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+      expect(payload.summary).toBe('Pinned artifact: .playbook/plan.json');
+    } finally {
+      logSpy.mockRestore();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the subcommand past option values given before it', async () => {
+    const { runSession } = await import('./session.js');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-cli-session-pin-'));
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      // `--kind plan` before `pin` used to make `plan` the subcommand.
+      const exitCode = await runSession(repo, ['--kind', 'plan', 'pin', '.playbook/plan.json'], { format: 'json', quiet: false });
       expect(exitCode).toBe(0);
       const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
       expect(payload.summary).toBe('Pinned artifact: .playbook/plan.json');

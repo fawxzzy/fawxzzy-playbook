@@ -39,7 +39,7 @@ type RemediationStatusArtifact = {
   remediation_history: Array<{ run_id: string }>;
 };
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
 import { renderBriefOutput } from '../lib/briefOutput.js';
 
@@ -48,6 +48,7 @@ type RemediationStatusOptions = {
   quiet: boolean;
   latestResultPath?: string;
   historyPath?: string;
+  outFile?: string;
   help?: boolean;
 };
 
@@ -130,12 +131,13 @@ const renderText = (artifact: RemediationStatusArtifact): string => {
 export const runRemediationStatus = async (cwd: string, options: RemediationStatusOptions): Promise<number> => {
   if (options.help) {
     printCommandHelp({
-      usage: 'playbook remediation-status [--json]',
+      usage: 'playbook remediation-status [--json] [--out <path>]',
       description: 'Inspect recent test-autofix remediation history, repeat-policy decisions, and retry guidance without mutating repo state.',
       options: [
         `--latest-result <path>    Read the latest test-autofix result artifact (default ${DEFAULT_RESULT_FILE})`,
         `--history <path>          Read the remediation history artifact (default ${DEFAULT_HISTORY_FILE})`,
         '--json                    Print the full remediation-status read model as JSON',
+        '--out <path>              Also write the read model as a JSON artifact (any format)',
         '--help                    Show help'
       ],
       artifacts: [DEFAULT_RESULT_FILE, DEFAULT_HISTORY_FILE]
@@ -156,9 +158,11 @@ export const runRemediationStatus = async (cwd: string, options: RemediationStat
     });
 
     if (options.format === 'json') {
-      emitJsonOutput({ cwd, command: 'remediation-status', payload: artifact });
+      emitJsonOutput({ cwd, command: 'remediation-status', payload: artifact, outFile: options.outFile });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'remediation-status', payload: artifact, outFile: options.outFile });
 
     if (!options.quiet) {
       console.log(renderText(artifact));

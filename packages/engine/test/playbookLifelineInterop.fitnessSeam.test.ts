@@ -11,6 +11,12 @@ import {
   runLifelineMockRuntimeOnce
 } from '../src/interop/playbookLifelineInterop.js';
 import { getFitnessActionContract, getFitnessReceiptTypeForAction } from '../src/integrations/fitnessContract.js';
+import type { RendezvousManifest } from '@zachariahredfield/playbook-core';
+
+// A partial manifest: the interop reads only remediationId and requiredArtifactIds, and the Fitness seam names an
+// artifact id outside Playbook's RendezvousArtifactId set (the ids are forwarded as strings).
+const fitnessManifest = (remediationId: string): RendezvousManifest =>
+  ({ remediationId, requiredArtifactIds: ['fitness-contract'] }) as unknown as RendezvousManifest;
 
 const createRepoWithFitnessConfig = (): string => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-engine-interop-'));
@@ -54,7 +60,7 @@ describe('playbook lifeline interop fitness seam', () => {
         duration_days: 3,
         recovery_mode: 'rest'
       },
-      manifest: { remediationId: 'remediation-fit-001', requiredArtifactIds: ['fitness-contract'] },
+      manifest: fitnessManifest('remediation-fit-001'),
       evaluation: {
         state: 'complete',
         releaseReady: true,
@@ -112,7 +118,7 @@ describe('playbook lifeline interop fitness seam', () => {
         duration_days: 3,
         reason_code: 'fatigue_spike'
       },
-      manifest: { remediationId: 'remediation-fit-002', requiredArtifactIds: ['fitness-contract'] },
+      manifest: fitnessManifest('remediation-fit-002'),
       evaluation: {
         state: 'complete',
         releaseReady: true,
@@ -189,7 +195,7 @@ describe('playbook lifeline interop fitness seam', () => {
         duration_days: 3,
         reason_code: 'fatigue_spike'
       },
-      manifest: { remediationId: 'remediation-fit-003', requiredArtifactIds: ['fitness-contract'] },
+      manifest: fitnessManifest('remediation-fit-003'),
       evaluation: {
         state: 'complete',
         releaseReady: true,
@@ -228,7 +234,7 @@ describe('playbook lifeline interop fitness seam', () => {
       runtime,
       readiness: {
         source: 'rendezvous',
-        manifest: { remediationId: 'remediation-fit-004', requiredArtifactIds: ['fitness-contract'] },
+        manifest: fitnessManifest('remediation-fit-004'),
         evaluation: { state: 'complete', releaseReady: true, blockers: [], missingArtifactIds: [], conflictingArtifactIds: [], stale: false }
       },
       action_kind,

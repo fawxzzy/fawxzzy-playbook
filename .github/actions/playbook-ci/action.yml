@@ -376,7 +376,7 @@ runs:
         echo "Playbook CI remediation blocked by policy gates."
         cat .playbook/ci-remediation-policy.json
         if [[ -f .playbook/test-triage.json ]]; then
-          layer=$(node -e "const fs=require('node:fs'); const t=JSON.parse(fs.readFileSync('.playbook/test-triage.json','utf8')); console.log(t.failureLayer || 'unknown')")
+          layer=$(node -e "const { readArtifactJsonIfExists } = require(require('node:path').join(process.env.GITHUB_WORKSPACE, '.github/scripts/artifact-envelope.cjs')); console.log(readArtifactJsonIfExists('.playbook/test-triage.json')?.failureLayer || 'unknown')")
           echo "Classified CI failure layer: $layer"
           if [[ "$layer" == "infra_failure" ]]; then
             echo "Infra failure: no remediation/autofix mutation attempted; resolve install/cache/action/bootstrap reliability first."

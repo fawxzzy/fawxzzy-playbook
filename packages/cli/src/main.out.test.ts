@@ -93,3 +93,32 @@ describe('cli --repo with --out json artifacts', () => {
     expect(sarif.runs[0].tool.driver.name).toBe('Playbook Verify');
   });
 });
+
+describe('cli --out on commands that write no artifact', () => {
+  const scriptPath = path.resolve(process.cwd(), '..', '..', 'scripts', 'run-playbook.mjs');
+
+  it('rejects --out for commit before it runs release sync or stages anything', { timeout: 45000 }, () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-commit-out-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      fs.writeFileSync(path.join(repo, 'untracked.txt'), 'x\n', 'utf8');
+      for (const args of [['commit', '-m', 'msg', '--out', 'c.json'], ['--out', 'c.json', 'commit', '-m', 'msg'], ['commit', '-m', 'msg', '--out=c.json']]) {
+        let status = 0;
+        let stderr = '';
+        try {
+          execFileSync('node', [scriptPath, '--repo', repo, ...args], { cwd: process.cwd(), encoding: 'utf8', stdio: 'pipe' });
+        } catch (error) {
+          const failure = error as { status?: number; stderr?: string };
+          status = failure.status ?? -1;
+          stderr = String(failure.stderr ?? '');
+        }
+        expect(status, args.join(' ')).toBe(1);
+        expect(stderr).toContain('playbook commit: --out is not supported by this command');
+      }
+      expect(execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim()).toBe('?? untracked.txt');
+      expect(fs.existsSync(path.join(repo, 'c.json'))).toBe(false);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});

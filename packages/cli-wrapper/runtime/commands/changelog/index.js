@@ -3,6 +3,7 @@ import path from 'node:path';
 import { buildChangelogEntries, classifyChangelogChanges, collectGitChangelogChanges, loadChangelogConfig, mergeChangelogConfig, planChangelogAppend, renderJsonChangelog, renderMarkdownChangelog, validateChangelogConfig, validateChangelogGeneration } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
 import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
+import { unsupportedSubcommandOutMessage } from '../../lib/outOption.js';
 const printHelp = () => {
     console.log(`Usage: playbook changelog <generate|validate|append> [options]
 
@@ -343,9 +344,11 @@ const runAppend = (cwd, shared, args, _options, resolvedConfig) => {
     }
     return ExitCode.Success;
 };
+// Changelog options whose next argument is a value: `changelog --base main generate` names `generate`.
+const CHANGELOG_VALUE_OPTIONS = ['--base', '--config', '--date', '--file', '--head', '--low-confidence-threshold', '--version'];
 export const runChangelog = async (cwd, args, options) => {
     const help = parseFlag(args, '--help') || parseFlag(args, '-h');
-    const subcommand = firstPositionalArg(args);
+    const subcommand = firstPositionalArg(args, CHANGELOG_VALUE_OPTIONS);
     if (!subcommand || help) {
         printHelp();
         return subcommand || help ? ExitCode.Success : ExitCode.Failure;
@@ -356,10 +359,14 @@ export const runChangelog = async (cwd, args, options) => {
         return emitCommandError(options, subcommand, 'playbook changelog: unsupported subcommand. Use "generate", "validate", or "append".');
     }
     // Options may come before or after the subcommand (`changelog --out x.md generate`); only the subcommand itself is removed.
-    const subcommandArgs = withoutFirstPositional(args);
+    const subcommandArgs = withoutFirstPositional(args, CHANGELOG_VALUE_OPTIONS);
     const shared = parseSharedOptions(subcommandArgs, options.format);
     if (typeof shared === 'string') {
         return emitCommandError(options, subcommand, shared);
+    }
+    // Only `generate` writes `--out`; `validate` prints a report and `append` writes `--file`.
+    if (subcommand !== 'generate' && shared.outFile) {
+        return emitCommandError(options, subcommand, unsupportedSubcommandOutMessage('changelog', subcommand));
     }
     const configDiagnostics = validateOverrides(buildConfigOverrides(shared));
     const resolvedConfig = resolveCommandConfig(cwd, shared);

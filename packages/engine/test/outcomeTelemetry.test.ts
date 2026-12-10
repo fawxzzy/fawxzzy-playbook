@@ -258,7 +258,11 @@ describe('outcomeTelemetry', () => {
         actual_merge_conflict_count: 0,
         average_parallel_lane_count: 0,
         over_validation_signal_count: 0,
-        under_validation_signal_count: 0
+        under_validation_signal_count: 0,
+        router_accuracy_records: 0,
+        average_router_fit_score: 0,
+        average_lane_delta: 0,
+        average_validation_delta: 0
       }
     });
 
@@ -345,7 +349,11 @@ describe('outcomeTelemetry', () => {
         actual_merge_conflict_count: 0,
         average_parallel_lane_count: 0,
         over_validation_signal_count: 0,
-        under_validation_signal_count: 0
+        under_validation_signal_count: 0,
+        router_accuracy_records: 0,
+        average_router_fit_score: 0,
+        average_lane_delta: 0,
+        average_validation_delta: 0
       }
     });
 

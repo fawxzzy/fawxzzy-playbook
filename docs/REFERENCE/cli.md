@@ -28,10 +28,11 @@ Structured domains such as `risk`, `impact`, `docs-coverage`, `rule-owners`, and
 - `--ci`: deterministic CI mode with minimized output (quiet unless errors)
 - `--format <text|json>`: explicit output format (`verify` also accepts `sarif`)
 - `--json`: alias for `--format=json`
-- `--out <path>`: write JSON output artifacts (raw SARIF for `verify --format sarif`)
+- `--out <path>`: write the result to a file in any output format: an artifact envelope for most commands, the bare result for `contracts`, `release plan|sync`, `session import|merge`, `changelog generate` and `diagram`, raw SARIF for `verify --format sarif` (the list is in the root README); an error (exit 1) for a command or subcommand that writes no JSON artifact (`rules`, `commit`, `session show`, `changelog validate`), never ignored
 - `--quiet`: suppress success output in text mode
 - `--explain`: include rationale/remediation context in text mode where supported
 - `--policy`: enable policy enforcement mode for `verify`
+- Value options given before a subcommand (`graph --depth 1 impact <module>`, `failure --input <file> ingest`, `session --kind plan pin ...`) are read as options; the subcommand is the first word that is not an option value.
 - `--help`, `--version`: print help or the version and exit `0` (known issue: `--version` prints a hard-coded `0.1.2`, not the package version; read the package version from `packages/cli/package.json`)
 
 Exit codes are documented in [exit-codes.md](./exit-codes.md).

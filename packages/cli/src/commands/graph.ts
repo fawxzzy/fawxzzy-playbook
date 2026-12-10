@@ -58,7 +58,16 @@ const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--
 // Global options whose next argument is a value, not the subcommand.
 const GLOBAL_VALUE_FLAGS = new Set<string>(GLOBAL_VALUE_OPTIONS);
 
-const subcommandIndex = (args: string[]): number => firstPositionalIndex(args);
+// Graph options whose next argument is a value: `graph --limit 5 risks` names `risks`, not `5`.
+const GRAPH_VALUE_FLAGS = ['--depth', '--direction', '--limit'] as const;
+
+const subcommandIndex = (args: string[]): number => firstPositionalIndex(args, GRAPH_VALUE_FLAGS);
+
+/** Every argument except the subcommand, so options given before it count (`graph --depth 1 impact auth`). */
+const subcommandOptions = (args: string[]): string[] => {
+  const index = subcommandIndex(args);
+  return index >= 0 ? [...args.slice(0, index), ...args.slice(index + 1)] : [...args];
+};
 
 type ImpactArgs = { target: string; depth?: number; direction?: GraphImpactDirection; limit?: number };
 
@@ -84,7 +93,7 @@ const parseIntegerFlag = (args: string[], flag: string): number | undefined => {
 };
 
 const parseImpactArgs = (args: string[]): ImpactArgs => {
-  const rest = args.slice(subcommandIndex(args) + 1);
+  const rest = subcommandOptions(args);
   const positionals: string[] = [];
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
@@ -204,7 +213,7 @@ type ReportSubcommand = 'boundaries' | 'risks';
 
 /** `graph boundaries` and `graph risks` take no target; the only option is `--limit N`. */
 const parseReportLimit = (subcommand: ReportSubcommand, args: string[]): number | undefined => {
-  const rest = args.slice(subcommandIndex(args) + 1);
+  const rest = subcommandOptions(args);
   const positionals: string[] = [];
   let limit: string | undefined;
   for (let index = 0; index < rest.length; index += 1) {

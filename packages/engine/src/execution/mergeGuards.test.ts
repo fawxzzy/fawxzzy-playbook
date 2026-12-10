@@ -24,6 +24,7 @@ const launchPlanFixture = (overrides?: Partial<WorkerLaunchPlanArtifact['lanes']
     blockers: [],
     requiredCapabilities: ['worker-type:general'],
     allowedWriteSurfaces: ['packages/engine/src/execution/'],
+    declaredChangeScope: { scopeId: null, allowedWriteSurfaces: ['packages/engine/src/execution/'], patchSizeBudget: null, enforced: false },
     protectedSingletonImpact: { hasProtectedSingletonWork: false, targets: [], consolidationStage: 'not_applicable', unresolved: false },
     requiredReceipts: ['.playbook/workset-plan.json', '.playbook/lane-state.json', '.playbook/worker-assignments.json'],
     releaseReadyPreconditions: ['lane-readiness-and-dependencies-satisfied', 'required-receipts-recorded']

@@ -256,6 +256,8 @@ When `--repo` is set, runtime artifacts are written into the target repository u
 
 For machine-consumed JSON artifacts, use CLI-owned output flags (for example `--json --out ...`). Shell redirection is not a supported canonical artifact-generation path.
 
+`--out <path>` writes the command's result to a file in any output format, text mode included. As an artifact envelope (`artifact`, `version`, `generated_at`, `checksum`, `data`): `ai`, `ask`, `deps`, `explain`, `failure`, `graph`, `index`, `learn draft`, `patterns` (JSON mode only), `plan`, `query`, `remediation-status`, `test-autofix`, `test-fix-plan`, `test-triage` and `verify` (`verify --format sarif --out` writes raw SARIF). As the bare result, with no envelope: `contracts` and `release plan|sync` (raw JSON), `session import|merge` (the snapshot JSON), `changelog generate` (Markdown, or JSON with `--json`) and `diagram` (Markdown). `orchestrate` takes a directory (`--out-dir` is the documented spelling). `--out` anywhere else exits 1 with an error naming the command or subcommand instead of being ignored: other commands (for example `rules`, `doctor`, `commit`) and the subcommands that write no artifact (`changelog validate|append`, `learn doctrine`, `session show|pin|resume|clear|cleanup`). A test (`packages/cli/src/lib/outOption.test.ts`) fails when a workflow, action or script passes `--out` to a command or subcommand outside this list.
+
 ### External Repo Pilot
 
 Canonical command:

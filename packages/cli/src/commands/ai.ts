@@ -1,6 +1,6 @@
 import { buildChangeScopeBundleFromAiProposal, generateAiProposal, writeChangeScopeArtifact, type GenerateAiProposalOptions } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { firstPositionalArg } from '../lib/positionalArgs.js';
 
 type AiOptions = {
@@ -25,7 +25,7 @@ Options (ai propose):
   --help                      Show help`);
 };
 
-const parseSubcommand = (args: string[]): string | null => firstPositionalArg(args) ?? null;
+const parseSubcommand = (args: string[]): string | null => firstPositionalArg(args, ['--include', '--target']) ?? null;
 
 const parseOptionValues = (args: string[], optionName: string): string[] => {
   const values: string[] = [];
@@ -135,6 +135,8 @@ export const runAi = async (cwd: string, args: string[], options: AiOptions): Pr
       });
       return ExitCode.Success;
     }
+
+    writeRequestedJsonArtifact({ cwd, command: 'ai propose', payload, outFile: options.outFile });
 
     if (!options.quiet) {
       renderTextSummary(payload);

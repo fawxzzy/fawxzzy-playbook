@@ -150,6 +150,21 @@ describe('runChangelog', () => {
     expect(String(errorSpy.mock.calls[0]?.[0])).toContain('unsupported subcommand');
   });
 
+  it('refuses --out on validate and append, which write no JSON artifact', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const subcommand of ['validate', 'append']) {
+      const exitCode = await runChangelog(process.cwd(), [subcommand, '--base', 'HEAD~1', '--out', 'x.json'], {
+        format: 'json',
+        quiet: false
+      });
+      expect(exitCode).toBe(ExitCode.Failure);
+      expect(JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])).error).toBe(
+        `playbook changelog ${subcommand}: --out is not supported by this subcommand (it writes no JSON artifact). Remove --out; use --json to print its result.`
+      );
+    }
+    expect(collectGitChangelogChangesSpy).not.toHaveBeenCalled();
+  });
+
   it('generates JSON output through engine APIs', async () => {
     const repoRoot = createTempRepo();
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);

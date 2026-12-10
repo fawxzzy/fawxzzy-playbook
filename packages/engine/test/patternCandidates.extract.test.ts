@@ -35,7 +35,9 @@ const fixtureGraph: RepositoryGraph = {
   }
 };
 
-const fixtureContracts = {
+type CandidateArtifacts = NonNullable<Parameters<typeof extractPatternCandidates>[0]['artifacts']>;
+
+const fixtureContracts: NonNullable<CandidateArtifacts['contractsRegistry']> = {
   schemaVersion: '1.0',
   command: 'contracts',
   cliSchemas: {
@@ -57,14 +59,14 @@ const fixtureContracts = {
     schemaVersion: '1.0',
     trackedFeatures: []
   }
-} as const;
+};
 
-const fixtureDocsAudit = {
+const fixtureDocsAudit: NonNullable<CandidateArtifacts['docsAudit']> = {
   ok: true,
   status: 'pass',
   summary: { errors: 0, warnings: 0, checksRun: 12 },
   findings: []
-} as const;
+};
 
 describe('pattern candidate extraction', () => {
   it('extracts deterministic candidates from narrow detectors', () => {

@@ -10,6 +10,7 @@ import {
 import { emitJsonOutput } from '../../../lib/jsonArtifact.js';
 import { ExitCode } from '../../../lib/cliContract.js';
 import { positionalArgs } from '../../../lib/positionalArgs.js';
+import { PATTERNS_VALUE_OPTIONS } from '../valueOptions.js';
 import { runPatternsCandidatesCrossRepo } from '../candidatesCrossRepo.js';
 import { runPatternsCandidatesGeneralized } from '../candidatesGeneralized.js';
 import { runPatternsCandidatesPortability } from '../candidatesPortability.js';
@@ -136,7 +137,7 @@ const printLinks = (links: CandidateLinkRecord[]): void => {
 
 export const runPatternsCandidates = (cwd: string, commandArgs: string[], options: PatternsOptions): number => {
   // Positionals skip option values: `patterns candidates --json` lists, `candidates --format json show <id>` shows.
-  const positionals = positionalArgs(commandArgs);
+  const positionals = positionalArgs(commandArgs, PATTERNS_VALUE_OPTIONS);
   const action = positionals[0] ?? 'list';
   const { candidates, links } = loadCandidateContext(cwd);
 

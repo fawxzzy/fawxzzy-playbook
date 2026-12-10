@@ -83,9 +83,9 @@ describe('lifecycle candidate generation', () => {
             prompt_id: 'wave_1:apply_lane:repo-a',
             repo_id: 'repo-a',
             lane_id: 'apply',
-            wave_id: 'wave_1',
-            intended_transition: { from: 'planned_apply_pending', to: 'ready' },
-            observed_transition: { from: 'planned_apply_pending', to: 'planned_apply_pending' },
+            wave_id: 'wave_1' as const,
+            intended_transition: { from: 'planned_apply_pending', to: 'ready' } as const,
+            observed_transition: { from: 'planned_apply_pending', to: 'planned_apply_pending' } as const,
             status: 'mismatch' as const,
             verification_passed: false,
             notes: 'rollback required for pattern.runtime.rollback after regression',
@@ -108,8 +108,8 @@ describe('lifecycle candidate generation', () => {
             {
               prompt_id: 'pattern.runtime.drift',
               repo_id: 'repo-a',
-              expected: 'ready',
-              observed: 'planned_apply_pending'
+              expected: 'ready' as const,
+              observed: 'planned_apply_pending' as const
             }
           ]
         }

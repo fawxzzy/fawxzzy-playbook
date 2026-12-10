@@ -114,6 +114,31 @@ test('buildSummary includes remediation only when a test failure artifact exists
   assert.equal(summary.remediation.nextAction, 'autofix disabled by workflow input');
 });
 
+test('buildSummary reads remediation-status from the --out artifact envelope', () => {
+  const summary = buildSummary({
+    verify: { ok: false, findings: [], nextActions: [] },
+    releasePlan: null,
+    verifyArtifactPath: '.playbook/verify.json',
+    releaseArtifactPath: '.playbook/release-plan.json',
+    remediationPolicy: { status: 'allowed', reasons: [] },
+    remediationPolicyArtifactPath: '.playbook/ci-remediation-policy.json',
+    failureSummary: { failureLayer: 'product_failure', summary: { totalFailures: 1 } },
+    failureSummaryArtifactPath: '.playbook/test-triage.json',
+    remediationStatus: {
+      artifact: 'playbook.artifact',
+      version: 1,
+      generated_at: '2026-12-10T00:00:00.000Z',
+      checksum: 'x',
+      data: { latest_run: { final_status: 'fixed', retry_policy_decision: 'allow', preferred_repair_class: 'snapshot_refresh' } }
+    },
+    remediationStatusArtifactPath: '.playbook/remediation-status.json',
+  });
+
+  assert.equal(summary.remediation.status, 'fixed');
+  assert.equal(summary.remediation.retryDecision, 'allow');
+  assert.equal(summary.remediation.preferredRepairClass, 'snapshot_refresh');
+});
+
 test('renderMarkdown uses one compact operator brief', () => {
   const markdown = renderMarkdown({
     overall: { decision: 'Governance failure · verify blocked', status: 'blocked · test failure' },

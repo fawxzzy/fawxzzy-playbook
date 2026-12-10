@@ -59,8 +59,8 @@ describe('memory event capture', () => {
 
     const fingerprintB = computeMemoryEventFingerprint({
       ...verifyMemoryEventFixture,
-      subjectModules: [...verifyMemoryEventFixture.subjectModules].reverse(),
-      ruleIds: [...verifyMemoryEventFixture.ruleIds].reverse(),
+      subjectModules: [...(verifyMemoryEventFixture.subjectModules ?? [])].reverse(),
+      ruleIds: [...(verifyMemoryEventFixture.ruleIds ?? [])].reverse(),
       riskSummary: { ...verifyMemoryEventFixture.riskSummary, signals: [...verifyMemoryEventFixture.riskSummary.signals].reverse() }
     });
 

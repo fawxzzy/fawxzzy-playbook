@@ -13,6 +13,7 @@ const basePlan = (): WorksetPlanArtifact => ({
   lanes: [
     {
       lane_id: 'lane-a',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-a'],
       task_families: ['docs_only'],
       expected_surfaces: ['docs/a.md'],
@@ -29,6 +30,7 @@ const basePlan = (): WorksetPlanArtifact => ({
     },
     {
       lane_id: 'lane-b',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-b'],
       task_families: ['cli_command'],
       expected_surfaces: ['packages/cli/src/commands/index.ts'],
@@ -45,6 +47,7 @@ const basePlan = (): WorksetPlanArtifact => ({
     },
     {
       lane_id: 'lane-c',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-c'],
       task_families: ['engine_scoring'],
       expected_surfaces: ['packages/engine/src/index.ts'],
@@ -65,6 +68,7 @@ const basePlan = (): WorksetPlanArtifact => ({
     { from_lane_id: 'lane-a', to_lane_id: 'lane-c', reason: 'lane-a must complete before lane-c' }
   ],
   merge_risk_notes: [],
+  validation: { overlapping_file_domains: [], conflicting_artifact_ownership: [], blocked_lane_dependencies: [] },
   sourceArtifacts: {
     tasksFile: { available: true, artifactPath: './fixtures/tasks.json' },
     taskExecutionProfile: { available: false, artifactPath: '.playbook/task-execution-profile.json' },
@@ -82,6 +86,7 @@ const laneStateFixture = (): LaneStateArtifact => ({
   lanes: [
     {
       lane_id: 'lane-a',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-a'],
       status: 'ready',
       readiness_status: 'ready',
@@ -98,6 +103,7 @@ const laneStateFixture = (): LaneStateArtifact => ({
     },
     {
       lane_id: 'lane-b',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-b'],
       status: 'blocked',
       readiness_status: 'blocked',
@@ -114,6 +120,7 @@ const laneStateFixture = (): LaneStateArtifact => ({
     },
     {
       lane_id: 'lane-c',
+      protected_doc_consolidation: { has_protected_doc_work: false, stage: 'not_applicable' as const, summary: 'no protected-doc work', next_command: null },
       task_ids: ['task-c'],
       status: 'ready',
       readiness_status: 'blocked',

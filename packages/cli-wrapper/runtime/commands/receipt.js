@@ -16,7 +16,7 @@ const printHelp = () => {
 };
 export const runReceipt = async (cwd, args, options) => {
     try {
-        const subcommand = firstPositionalArg(args);
+        const subcommand = firstPositionalArg(args, ["--file", "--input"]);
         if (!subcommand || args.includes("--help") || args.includes("-h")) {
             printHelp();
             return subcommand ? ExitCode.Success : ExitCode.Failure;

@@ -74,7 +74,8 @@ const safeControlPlaneState = (cwd: string): ReturnType<typeof writeControlPlane
 };
 
 export const runAgent = async (cwd: string, args: string[], options: AgentOptions): Promise<number> => {
-  const subcommand = firstPositionalArg(args);
+  // `agent --run-id r1 replay` names `replay`, not the run id.
+  const subcommand = firstPositionalArg(args, ['--run-id', '--from-plan']);
 
   if (!subcommand || args.includes('--help') || args.includes('-h')) {
     printAgentHelp();

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from '@zachariahredfield/playbook-engine';
 import { buildResult, emitResult, ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
 import { loadRuleListing, loadVerifyRules } from '../lib/loadVerifyRules.js';
 import { createCommandQualityTracker } from '../lib/commandQuality.js';
@@ -183,6 +183,24 @@ const findUnknownPolicyRuleIds = async (cwd, configuredRules, verifyRules) => {
             message: `playbook.config.json: unknown rule id(s) in verify.policy.rules: ${unknownIds.join(', ')}. Valid rule ids: ${sortedValid.join(', ')}.`
         }];
 };
+// A registered rule id with no policy hook (no guidance rule declares it as `policy.id`) is accepted in
+// verify.policy.rules but can never gate anything. Rejecting it would break configs that list every rule, so it
+// is a warning that names the ids and the ones that do gate, never a silent no-op.
+export const POLICY_NO_HOOK_WARNING_ID = 'verify.policy.rules.no-hook';
+const findHooklessPolicyRuleIds = (configuredRules, verifyRules, unknownIssues) => {
+    if (!Array.isArray(configuredRules) || unknownIssues.length > 0)
+        return undefined;
+    const hookIds = new Set(verifyRules.flatMap((rule) => (rule.policy?.id ? [rule.policy.id] : [])));
+    const hookless = [...new Set(configuredRules.filter((id) => typeof id === 'string' && !hookIds.has(id)))];
+    if (hookless.length === 0)
+        return undefined;
+    const gating = [...hookIds].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+    return {
+        id: POLICY_NO_HOOK_WARNING_ID,
+        message: `playbook.config.json: verify.policy.rules lists rule id(s) with no policy hook, which gate nothing: ${hookless.join(', ')}. Policy ids that gate: ${gating.join(', ') || 'none'}.`,
+        evidence: 'verify.policy.rules'
+    };
+};
 const resolveRunId = (cwd, requestedRunId) => {
     if (requestedRunId) {
         return requestedRunId;
@@ -246,6 +264,14 @@ export const runVerify = async (cwd, options) => {
             failures: [],
             warnings: [],
         };
+    const hooklessPolicyWarning = options.policy && governanceRequested
+        ? findHooklessPolicyRuleIds(config.verify.policy.rules, verifyRules, policyConfigIssues)
+        : undefined;
+    if (hooklessPolicyWarning) {
+        report.warnings = [...report.warnings, hooklessPolicyWarning];
+        if (report.summary)
+            report.summary.warnings = report.warnings.length;
+    }
     const nextActions = governanceRequested ? collectNextActions(report, verifyRules) : [];
     // A non-array policy list (for example a string) is reported by the engine as config.invalid; never iterate it.
     const configuredPolicyRules = new Set(Array.isArray(config.verify.policy.rules) ? config.verify.policy.rules : []);
@@ -340,6 +366,53 @@ export const runVerify = async (cwd, options) => {
             ? { status: 'passed', summary: 'Remediation run completed and verification passed.' }
             : { status: 'partial', summary: 'Remediation run completed but verification failed.', failure_cause: 'verification_failed' });
     }
+    const resultPayload = {
+        command: 'verify',
+        ok,
+        exitCode,
+        summary: options.localOnly
+            ? (ok ? 'Local verification passed.' : 'Local verification failed.')
+            : (ok ? 'Verification passed.' : inPolicyMode ? 'Policy verification failed.' : 'Verification failed.'),
+        phase: options.phase,
+        selectedRules: normalizedRuleIds ?? report.summary.ruleIds,
+        findings: [
+            ...report.failures.map((failure) => ({
+                ...resolveFailureGuidance(verifyRules, failure),
+                id: inPolicyMode ? `verify.rule.${failure.id}` : `verify.failure.${failure.id}`,
+                level: inPolicyMode ? (gatesPolicyMode(failure) ? 'error' : 'info') : 'error',
+                message: failure.message,
+                evidence: failure.evidence
+            })),
+            ...report.warnings.map((warning) => ({
+                id: `verify.warning.${warning.id}`,
+                level: 'warning',
+                message: warning.message,
+                evidence: warning.evidence
+            }))
+        ],
+        findingState: report.findingState,
+        nextActions,
+        policyViolations: inPolicyMode ? policyViolations : undefined,
+        verificationMode,
+        workflow: localVerification ? {
+            provider: localVerification.receipt.provider,
+            verification: localVerification.receipt.workflow.verification,
+            publishing: localVerification.receipt.workflow.publishing,
+            deployment: localVerification.receipt.workflow.deployment,
+        } : undefined,
+        localVerification: localVerification ? {
+            configured: localVerification.receipt.local_verification.configured,
+            status: localVerification.receipt.local_verification.status,
+            receiptPath: localVerification.receiptPath,
+            receiptLogPath: localVerification.receiptLogPath,
+            command: localVerification.receipt.local_verification.command,
+            summary: localVerification.receipt.summary,
+        } : undefined,
+    };
+    // Text mode: `--out` still writes the JSON result envelope; the text report prints as usual.
+    if (options.format === 'text') {
+        writeRequestedJsonArtifact({ cwd, command: 'verify', payload: buildResult(resultPayload), outFile: options.outFile });
+    }
     if (options.format === 'text' && !options.ci && !options.explain && !inPolicyMode) {
         if (options.localOnly) {
             console.log(ok ? 'playbook verify --local-only: PASS' : 'playbook verify --local-only: FAIL');
@@ -390,49 +463,6 @@ export const runVerify = async (cwd, options) => {
         });
         return exitCode;
     }
-    const resultPayload = {
-        command: 'verify',
-        ok,
-        exitCode,
-        summary: options.localOnly
-            ? (ok ? 'Local verification passed.' : 'Local verification failed.')
-            : (ok ? 'Verification passed.' : inPolicyMode ? 'Policy verification failed.' : 'Verification failed.'),
-        phase: options.phase,
-        selectedRules: normalizedRuleIds ?? report.summary.ruleIds,
-        findings: [
-            ...report.failures.map((failure) => ({
-                ...resolveFailureGuidance(verifyRules, failure),
-                id: inPolicyMode ? `verify.rule.${failure.id}` : `verify.failure.${failure.id}`,
-                level: inPolicyMode ? (gatesPolicyMode(failure) ? 'error' : 'info') : 'error',
-                message: failure.message,
-                evidence: failure.evidence
-            })),
-            ...report.warnings.map((warning) => ({
-                id: `verify.warning.${warning.id}`,
-                level: 'warning',
-                message: warning.message,
-                evidence: warning.evidence
-            }))
-        ],
-        findingState: report.findingState,
-        nextActions,
-        policyViolations: inPolicyMode ? policyViolations : undefined,
-        verificationMode,
-        workflow: localVerification ? {
-            provider: localVerification.receipt.provider,
-            verification: localVerification.receipt.workflow.verification,
-            publishing: localVerification.receipt.workflow.publishing,
-            deployment: localVerification.receipt.workflow.deployment,
-        } : undefined,
-        localVerification: localVerification ? {
-            configured: localVerification.receipt.local_verification.configured,
-            status: localVerification.receipt.local_verification.status,
-            receiptPath: localVerification.receiptPath,
-            receiptLogPath: localVerification.receiptLogPath,
-            command: localVerification.receipt.local_verification.command,
-            summary: localVerification.receipt.summary,
-        } : undefined,
-    };
     const sarifResults = [
         ...report.failures.map((failure) => {
             const guidance = resolveFailureGuidance(verifyRules, failure);

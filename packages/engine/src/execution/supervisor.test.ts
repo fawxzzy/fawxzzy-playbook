@@ -86,6 +86,7 @@ const launchPlanFixture = (): WorkerLaunchPlanArtifact => ({
       blockers: [],
       requiredCapabilities: [],
       allowedWriteSurfaces: [],
+      declaredChangeScope: { scopeId: null, allowedWriteSurfaces: [], patchSizeBudget: null, enforced: false },
       protectedSingletonImpact: { hasProtectedSingletonWork: false, targets: [], consolidationStage: 'not_applicable', unresolved: false },
       requiredReceipts: [],
       releaseReadyPreconditions: []
@@ -98,6 +99,7 @@ const launchPlanFixture = (): WorkerLaunchPlanArtifact => ({
       blockers: ['lane:dependency blocked'],
       requiredCapabilities: [],
       allowedWriteSurfaces: [],
+      declaredChangeScope: { scopeId: null, allowedWriteSurfaces: [], patchSizeBudget: null, enforced: false },
       protectedSingletonImpact: { hasProtectedSingletonWork: false, targets: [], consolidationStage: 'not_applicable', unresolved: false },
       requiredReceipts: [],
       releaseReadyPreconditions: []

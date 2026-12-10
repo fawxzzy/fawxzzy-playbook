@@ -46,7 +46,7 @@ describe('change scope bundles', () => {
       contractSurface: { hasImpact: false, categories: [], changedFiles: [], requiredUpdates: [], changelogUpdated: false },
       preventionGuidance: [],
       context: { sources: [] }
-    });
+    } as unknown as Parameters<typeof buildChangeScopeBundleFromAnalyzePr>[0]);
 
     expect(bundle.riskLevel).toBe('high');
     expect(bundle.mutationScope.allowedFiles).toEqual(['packages/cli/src/commands/plan.ts']);
@@ -105,6 +105,7 @@ describe('change scope bundles', () => {
           blockers: ['verify:PB001'],
           requiredCapabilities: [],
           allowedWriteSurfaces: ['packages/engine/src/changeScope.ts'],
+          declaredChangeScope: { scopeId: null, allowedWriteSurfaces: ['packages/engine/src/changeScope.ts'], patchSizeBudget: null, enforced: false },
           protectedSingletonImpact: { hasProtectedSingletonWork: false, targets: [], consolidationStage: 'not_applicable', unresolved: false },
           requiredReceipts: [],
           releaseReadyPreconditions: []

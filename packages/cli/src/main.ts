@@ -6,6 +6,7 @@ import { resolveTargetRepoRoot, stripGlobalRepoOption } from './lib/repoRoot.js'
 import { firstPositionalArg } from './lib/positionalArgs.js';
 import { withoutGitOptionValues } from './commands/commit.js';
 import { takeJsonOutputWriteFailure } from './lib/jsonArtifact.js';
+import { unsupportedOutOptionMessage } from './lib/outOption.js';
 import { beginRuntimeCycle, endRuntimeCycle } from './lib/runtimeObservability.js';
 import { exitAfterFlush, formatFatalError } from './lib/processExit.js';
 
@@ -100,7 +101,7 @@ Global options:
   --ci                        CI mode (deterministic, quiet unless errors)
   --format <text|json>        Output format (default text; verify also supports sarif)
   --json                      Alias for --format=json
-  --out <path>                Write JSON output artifacts, or raw SARIF for verify --format sarif
+  --out <path>                Write the JSON result as an artifact (any format; raw SARIF for verify --format sarif); an error for commands without one
   --quiet                     Suppress success output in text mode
   --explain                   Show why findings matter and how to fix them (text mode)
   --policy                    Enable policy enforcement mode for verify
@@ -140,6 +141,23 @@ const recordRuntimeCycle = (...input: Parameters<typeof endRuntimeCycle>): void 
 const run = async () => {
   if (!hasRegisteredCommand(command)) {
     showHelp();
+    exitAfterFlush(ExitCode.Failure);
+    return;
+  }
+
+  // A `--out` the command would drop is an error, not a silent exit 0 with no file.
+  // A pass-through command (`commit`) drops Playbook's --out given before it or among its own options; git option values
+  // and pathspecs (`commit -m "--out"`) are not options.
+  const outCheckArgs = PASS_THROUGH_COMMANDS.has(command)
+    ? [...args.slice(0, commandIndex), ...withoutGitOptionValues(commandArgs)]
+    : commandArgs;
+  const outOptionError = unsupportedOutOptionMessage(command, outCheckArgs);
+  if (outOptionError) {
+    if (format === 'json') {
+      console.log(JSON.stringify({ schemaVersion: '1.0', command, error: outOptionError }, null, 2));
+    } else {
+      console.error(outOptionError);
+    }
     exitAfterFlush(ExitCode.Failure);
     return;
   }

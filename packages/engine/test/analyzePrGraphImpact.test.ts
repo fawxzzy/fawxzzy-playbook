@@ -20,7 +20,7 @@ const indexOf = (modules: Array<{ name: string; dependencies: string[] }>): Repo
   modules,
   database: 'none',
   rules: ['PB001']
-});
+} as RepositoryIndex);
 
 const graphOf = (modules: Array<{ name: string; dependencies: string[] }>) =>
   generateRepositoryGraph(indexOf(modules), new Date('2026-01-01T00:00:00.000Z'));

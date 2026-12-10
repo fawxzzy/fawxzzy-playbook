@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { assessImportance, assessRelation, bucketCompactionCandidates, canonicalizeCandidate } from '../src/compaction/index.js';
 import type { BucketTarget, CompactionCandidate } from '../src/compaction/index.js';
 
-const makeCandidate = (input: Partial<CompactionCandidate> & { subjectRef: string; trigger: string; mechanism: string }): CompactionCandidate =>
+const makeCandidate = (
+  input: Partial<Omit<CompactionCandidate, 'related'>> & { subjectRef: string; trigger: string; mechanism: string; related?: Partial<CompactionCandidate['related']> }
+): CompactionCandidate =>
   canonicalizeCandidate({
     sourceKind: input.sourceKind ?? 'verify',
     sourceRef: input.sourceRef ?? '.playbook/verify.json',

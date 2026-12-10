@@ -26,6 +26,32 @@ describe('runFailure', () => {
     expect(JSON.parse(String(log.mock.calls[0][0])).suggestions[0].category).toBe('test.timeout');
   });
 
+  it('reads the subcommand past option values given before it', async () => {
+    const cwd = makeRepo();
+    fs.mkdirSync(path.join(cwd, '.playbook', 'failures'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, '.playbook/failures/sample.json'), JSON.stringify({ failures: [{ id: 'a', message: 'Test timed out in 5000ms' }] }));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    // `--input <path>` before `ingest` used to make the path the subcommand ("unknown subcommand").
+    const args = ['--input', '.playbook/failures/sample.json', 'ingest'];
+    expect(await runFailure(cwd, args, { format: 'json', quiet: false, input: '.playbook/failures/sample.json' })).toBe(ExitCode.Success);
+  });
+
+  it('classify and check write --out in text mode too', async () => {
+    const cwd = makeRepo();
+    fs.mkdirSync(path.join(cwd, '.playbook', 'failures'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, '.playbook/failures/sample.json'), JSON.stringify({ failures: [{ id: 'a', message: 'Test timed out in 5000ms' }] }));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    expect(await runFailure(cwd, ['classify'], { format: 'text', quiet: false, input: '.playbook/failures/sample.json', outFile: 'out/classify.json' })).toBe(ExitCode.Success);
+    const classify = JSON.parse(fs.readFileSync(path.join(cwd, 'out/classify.json'), 'utf8'));
+    expect(classify.data.command).toBe('failure-classify');
+
+    await runFailure(cwd, ['check'], { format: 'text', quiet: false, outFile: 'out/check.json' });
+    const check = JSON.parse(fs.readFileSync(path.join(cwd, 'out/check.json'), 'utf8'));
+    expect(typeof check.data.ok).toBe('boolean');
+  });
+
   it('fails deterministically on missing input and missing artifact', async () => {
     const cwd = makeRepo();
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

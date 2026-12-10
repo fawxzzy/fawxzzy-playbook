@@ -21,6 +21,7 @@ import type {
 } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../../lib/cliContract.js';
 import { firstPositionalArg, withoutFirstPositional } from '../../lib/positionalArgs.js';
+import { unsupportedSubcommandOutMessage } from '../../lib/outOption.js';
 
 type ChangelogCommandOptions = {
   format: 'text' | 'json';
@@ -518,13 +519,16 @@ const runAppend = (
   return ExitCode.Success;
 };
 
+// Changelog options whose next argument is a value: `changelog --base main generate` names `generate`.
+const CHANGELOG_VALUE_OPTIONS = ['--base', '--config', '--date', '--file', '--head', '--low-confidence-threshold', '--version'];
+
 export const runChangelog = async (
   cwd: string,
   args: string[],
   options: ChangelogCommandOptions
 ): Promise<number> => {
   const help = parseFlag(args, '--help') || parseFlag(args, '-h');
-  const subcommand = firstPositionalArg(args) as
+  const subcommand = firstPositionalArg(args, CHANGELOG_VALUE_OPTIONS) as
     | ChangelogSubcommand
     | undefined;
 
@@ -546,10 +550,15 @@ export const runChangelog = async (
   }
 
   // Options may come before or after the subcommand (`changelog --out x.md generate`); only the subcommand itself is removed.
-  const subcommandArgs = withoutFirstPositional(args);
+  const subcommandArgs = withoutFirstPositional(args, CHANGELOG_VALUE_OPTIONS);
   const shared = parseSharedOptions(subcommandArgs, options.format);
   if (typeof shared === 'string') {
     return emitCommandError(options, subcommand, shared);
+  }
+
+  // Only `generate` writes `--out`; `validate` prints a report and `append` writes `--file`.
+  if (subcommand !== 'generate' && shared.outFile) {
+    return emitCommandError(options, subcommand, unsupportedSubcommandOutMessage('changelog', subcommand));
   }
 
   const configDiagnostics = validateOverrides(buildConfigOverrides(shared));

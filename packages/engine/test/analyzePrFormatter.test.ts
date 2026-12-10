@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatAnalyzePrGithubReview } from '../src/formatters/githubReviewFormatter.js';
 import type { AnalyzePullRequestResult } from '../src/pr/analyzePr.js';
 
-const baseAnalysis: AnalyzePullRequestResult = {
+const baseAnalysis = {
   schemaVersion: '1.0',
   command: 'analyze-pr',
   baseRef: 'main',
@@ -33,7 +33,7 @@ const baseAnalysis: AnalyzePullRequestResult = {
   reviewGuidance: [],
   preventionGuidance: [],
   context: { sources: [{ type: 'git-diff', baseRef: 'main' }] }
-};
+} as unknown as AnalyzePullRequestResult;
 
 describe('formatAnalyzePrGithubReview', () => {
   it('emits only findings with file/line as review annotations', () => {

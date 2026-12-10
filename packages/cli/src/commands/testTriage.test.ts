@@ -31,6 +31,29 @@ describe('runTestTriage', () => {
     spy.mockRestore();
   });
 
+  it('writes --out as an artifact envelope in json and text mode (the playbook-ci test-triage step)', async () => {
+    const repo = createRepo();
+    fs.writeFileSync(path.join(repo, 'failure.log'), [
+      '@fawxzzy/playbook test: FAIL  packages/cli/src/commands/schema.test.ts',
+      '  × renders schema snapshot',
+      '    Snapshot `renders schema snapshot 1` mismatch'
+    ].join('\n'));
+
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const jsonExit = await runTestTriage(repo, { format: 'json', quiet: false, input: 'failure.log', outFile: '.playbook/test-triage.json' });
+    const printed = JSON.parse(String(spy.mock.calls.at(-1)?.[0]));
+    const textExit = await runTestTriage(repo, { format: 'text', quiet: true, input: 'failure.log', outFile: '.playbook/test-triage-text.json' });
+    spy.mockRestore();
+
+    expect(jsonExit).toBe(ExitCode.Success);
+    expect(textExit).toBe(ExitCode.Success);
+    for (const file of ['.playbook/test-triage.json', '.playbook/test-triage-text.json']) {
+      const envelope = JSON.parse(fs.readFileSync(path.join(repo, file), 'utf8'));
+      expect(Object.keys(envelope).sort()).toEqual(['artifact', 'checksum', 'data', 'generated_at', 'version']);
+      expect(envelope.data).toEqual(printed);
+    }
+  });
+
   it('accepts stdin when --input is omitted', async () => {
     const repo = createRepo();
     const stdin = new PassThrough();

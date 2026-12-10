@@ -2,6 +2,7 @@ import { exportPatternTransferPackage, findCanonicalPatternKnowledge, importPatt
 import { emitJsonOutput } from '../lib/jsonArtifact.js';
 import { ExitCode } from '../lib/cliContract.js';
 import { positionalArgs, withoutFirstPositional } from '../lib/positionalArgs.js';
+import { PATTERNS_VALUE_OPTIONS } from './patterns/valueOptions.js';
 import { findPatternNode, findRelatedPatterns, readContractPatternGraph, patternKnowledgeStoreExists, PATTERN_KNOWLEDGE_STORE_RELATIVE_PATH, readPatternKnowledgeGraph, summarizePatternLayers } from './patterns/graph.js';
 import { runPatternsOutcomes } from './patterns/outcomes.js';
 import { runPatternsDoctrineCandidates } from './patterns/doctrineCandidates.js';
@@ -16,12 +17,6 @@ const readOptionValue = (args, flag) => {
     const index = args.indexOf(flag);
     return index >= 0 ? args[index + 1] : undefined;
 };
-// patterns options (all subcommands) whose next argument is a value: never the subcommand or an id.
-const PATTERNS_VALUE_OPTIONS = [
-    '--limit', '--pattern', '--target-repo', '--risk-class', '--sanitization-status', '--target-tag', '--file', '--repo', '--repo-tag',
-    '--id', '--decision', '--intent', '--constraint', '--resolution', '--min-confidence', '--left', '--right', '--from', '--regime',
-    '--primitive', '--proposal', '--target'
-];
 const emitError = (cwd, options, message) => {
     if (options.format === 'json') {
         emitJsonOutput({ cwd, command: 'patterns', payload: { schemaVersion: '1.0', command: 'patterns', error: message }, outFile: options.outFile });
@@ -155,6 +150,11 @@ export const runPatterns = async (cwd, commandArgs, options) => {
                 printHelp();
             }
             return ExitCode.Success;
+        }
+        // Patterns subcommands write `--out` from their JSON output only; in text mode it would be dropped silently.
+        if (options.outFile && options.format !== 'json') {
+            console.error('playbook patterns: --out writes the JSON result; add --json.');
+            return ExitCode.Failure;
         }
         if (subcommand === 'promote') {
             return runPromote(cwd, commandArgs, options);

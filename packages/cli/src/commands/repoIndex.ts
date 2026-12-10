@@ -15,7 +15,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput, writeJsonArtifactAbsolute } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeJsonArtifactAbsolute, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 
 type IndexOptions = {
   format: 'text' | 'json';
@@ -106,6 +106,8 @@ export const runIndex = async (cwd: string, options: IndexOptions): Promise<numb
     emitJsonOutput({ cwd, command: 'index', payload: result, outFile: options.outFile });
     return ExitCode.Success;
   }
+
+  writeRequestedJsonArtifact({ cwd, command: 'index', payload: result, outFile: options.outFile });
 
   if (!options.quiet) {
     console.log('Repository Intelligence');
