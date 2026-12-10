@@ -4,6 +4,11 @@
 
 ### WHAT
 
+- `test-triage --out <path>` writes the triage result as an artifact envelope in JSON and text mode, and `test-triage` is in `OUT_OPTION_COMMANDS`. Playbook CI's failure-summary step (`.github/actions/playbook-ci/action.yml`) runs `test-triage --json --out .playbook/test-triage.json` and now exits 0 with the file written.
+- `--out` is refused (exit 1, message names the subcommand) by the subcommands that write no artifact: `session show|pin|resume|clear|cleanup` and `changelog validate|append`; `learn doctrine` uses the same message. `commit --out` (before or after `commit`, `=` form too) now exits 1 before release sync or staging instead of being filtered out; `commit` left `OUT_OPTION_COMMANDS`. `orchestrate` reads its documented `--out-dir` (`--out` still works as the directory).
+- `packages/cli/src/lib/outOption.test.ts` scans `.github/`, `templates/`, `scripts/` and `package.json` for `playbook <command> ... --out` (shell and argument-array forms) and fails when the command is not in `OUT_OPTION_COMMANDS`.
+- The CI readers of `--out` artifacts unwrap the envelope through one helper, `.github/scripts/artifact-envelope.cjs` (same shape test as the engine): the CI summary (verify, release plan, test-triage, remediation policy, remediation-status), the remediation PR comment (test-autofix, remediation-status), the remediation policy's test-triage read, the release and merge-guard summaries, remediation-history hydration, and the failure-layer line in `action.yml`.
+- `pnpm test` also runs the `.github/scripts/*.test.cjs` suites (`scripts/run-tests.mjs`).
 - `--out` in text mode writes the same JSON artifact envelope as `--json --out` for `query`, `index`, `ai`, `plan`, `verify`, `failure classify`/`failure check` and `remediation-status` (which now reads `--out`); `--out` given to a command that writes no JSON artifact (`rules`, `doctor`, `learn doctrine`, `patterns` in text mode, and every command outside `OUT_OPTION_COMMANDS` in `packages/cli/src/lib/outOption.ts`) exits 1 with an error naming the option. The CI summary renderer reads an enveloped `remediation-status.json`.
 - Value options given before a subcommand are skipped when the subcommand is read: `graph --depth 1 impact <module>`, `graph --limit 1 risks`, and the same for `agent`, `ai`, `changelog`, `failure`, `knowledge`, `learn`, `patterns` (including `patterns candidates` and `patterns outcomes`), `receipt`, `release` and `session`.
 - `verify --policy` warns `verify.policy.rules.no-hook` when `verify.policy.rules` lists a registered rule id that no rule exposes as a policy hook, and names the ids that do gate.
@@ -115,6 +120,9 @@
 
 ### WHY
 
+- `test-triage` was not in the `--out` allowlist, so the CI step that writes `.playbook/test-triage.json` exited 1 on every red test run and, under `bash -e`, the later steps in it never ran; the remediation policy then always saw failure layer `unknown`.
+- test-autofix and remediation-status already wrote enveloped files, but most CI readers parsed them raw, so the PR comment and failure-layer line read `undefined` fields; one shared unwrap keeps the readers in step with the writer.
+- Several allowlisted commands still dropped `--out` on some subcommands (exit 0, no file), so the "never ignored" promise in the docs was not true; the `.github/scripts` tests ran nowhere, so a reader regression could not fail CI.
 - Text-mode `--out` was dropped without a word on most commands, so a caller asking for an artifact got exit 0 and no file; an option that cannot be honoured is now an error.
 - Subcommand lookup skipped only the values of `--format` and `--out`, so a value option placed before the subcommand (`graph --depth 1 impact x`) made its value the subcommand.
 - A registered rule id with no policy hook passed config validation but gated nothing, so `verify --policy` looked stricter than it was.

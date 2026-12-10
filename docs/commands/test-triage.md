@@ -7,6 +7,7 @@ Parse captured Vitest, pnpm recursive failure output, GitHub Actions annotation 
 ```bash
 pnpm playbook test-triage --input .playbook/ci-failure.log
 pnpm playbook test-triage --input .playbook/ci-failure.log --json
+pnpm playbook test-triage --input .playbook/ci-failure.log --json --out .playbook/test-triage.json
 cat .playbook/ci-failure.log | pnpm playbook test-triage --json
 pnpm playbook schema test-triage --json
 ```
@@ -19,6 +20,7 @@ pnpm playbook schema test-triage --json
 - A deterministic normalized summary is emitted alongside the raw log.
 - Default output is copy-paste-ready markdown for CI step summaries, PR comments, or AI remediation prompts.
 - `--json` emits the stable machine-readable contract.
+- `--out <path>` also writes that contract as an artifact envelope (the result is under `data`), in JSON or text mode. Playbook CI writes `.playbook/test-triage.json` this way; readers unwrap it with `.github/scripts/artifact-envelope.cjs`.
 
 Rule: Any Playbook-managed CI/test failure must emit both raw output and a deterministic normalized summary.
 

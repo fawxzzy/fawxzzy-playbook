@@ -28,7 +28,7 @@ Structured domains such as `risk`, `impact`, `docs-coverage`, `rule-owners`, and
 - `--ci`: deterministic CI mode with minimized output (quiet unless errors)
 - `--format <text|json>`: explicit output format (`verify` also accepts `sarif`)
 - `--json`: alias for `--format=json`
-- `--out <path>`: write the JSON result as an artifact in any output format (raw SARIF for `verify --format sarif`); an error (exit 1) for a command that writes no JSON artifact, never ignored
+- `--out <path>`: write the JSON result as an artifact in any output format (raw SARIF for `verify --format sarif`); an error (exit 1) for a command or subcommand that writes no JSON artifact (`rules`, `commit`, `session show`, `changelog validate`), never ignored
 - `--quiet`: suppress success output in text mode
 - `--explain`: include rationale/remediation context in text mode where supported
 - `--policy`: enable policy enforcement mode for `verify`

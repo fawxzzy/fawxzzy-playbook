@@ -34,6 +34,7 @@ Running `session` with no subcommand, or an unknown one, exits with a failure an
 
 ## Notable flags
 - `--json` / `--format json`: machine-readable output.
+- `--out <file>`: only `import` and `merge` write it; `show`, `pin`, `resume`, `clear` and `cleanup` exit 1 when given `--out`.
 - `--quiet`: suppress text output.
 
 ## Verification evidence

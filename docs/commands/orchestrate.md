@@ -33,7 +33,7 @@ pnpm playbook orchestrate \
 - `--goal <string>` (required when `--tasks-file` is not set)
 - `--tasks-file <path>` (optional, compiles a multi-task workset into lane plans)
 - `--lanes <number>` (optional, default `3`)
-- `--out <dir>` (optional, default `.playbook/orchestrator`)
+- `--out-dir <dir>` (optional, default `.playbook/orchestrator`); `--out <dir>` is the older spelling and still works
 - `--format <md|json|both>` (optional, default `both`)
 
 Notes:
