@@ -18,7 +18,8 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.mjs';
 
 export const DEFAULT_ALLOWLIST = 'scripts/check-doc-links.allowlist.txt';
 
@@ -279,6 +280,6 @@ const main = () => {
   return failed ? 1 : 0;
 };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   process.exit(main());
 }

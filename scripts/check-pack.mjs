@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 // npm is a .cmd shim on Windows: spawning it directly is ENOENT, so go through cmd (fixed literal args).
 const [packCommand, packArgs] =
@@ -8,7 +9,8 @@ const [packCommand, packArgs] =
 
 const result = spawnSync(packCommand, packArgs, {
   cwd: 'packages/cli',
-  encoding: 'utf8'
+  encoding: 'utf8',
+  maxBuffer: SUBPROCESS_MAX_BUFFER
 });
 
 const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;

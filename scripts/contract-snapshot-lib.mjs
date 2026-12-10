@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(scriptDir, '..');
@@ -244,7 +245,8 @@ export function createContractFixtureRepo() {
 export function runCli(args, fixtureRepo) {
   const result = spawnSync(process.execPath, [cliEntry, ...args], {
     cwd: fixtureRepo,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    maxBuffer: SUBPROCESS_MAX_BUFFER
   });
 
   return {

@@ -9,6 +9,8 @@ const createRepo = (name: string): string => fs.mkdtempSync(path.join(os.tmpdir(
 const readCycleArtifact = (repo: string): {
   cycle_version: number;
   repo: string;
+  cycle_id: string;
+  started_at: string;
   steps: Array<{ name: string; status: string; duration_ms: number }>;
   result: string;
   failed_step?: string;

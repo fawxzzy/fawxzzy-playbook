@@ -78,6 +78,26 @@ describe('runCommit', () => {
     expect(withoutGitOptionValues(commitArgs)).toEqual(flagArgs);
   });
 
+  // git accepts any unambiguous prefix of a long option (`--mess` is `--message`); only full names were recognised,
+  // so `--mess "--json"` turned on JSON mode and git lost its message.
+  it.each([
+    [['--mess', '--json'], ['--mess', '--json'], []],
+    [['--mess=--json'], ['--mess=--json'], []],
+    [['--auth', '--ci <a@b.c>', '--json'], ['--auth', '--ci <a@b.c>'], ['--json']],
+    [['--fix', '--explain', '-m', 'x'], ['--fix', '--explain', '-m', 'x'], []],
+    [['--pathspec-from', '--out'], ['--pathspec-from', '--out'], []],
+    // Ambiguous between a value option and a flag (`--date` / `--dry-run`): git rejects the command, so the next argument stays git's.
+    [['--d', '--json'], ['--d', '--json'], []],
+    // Exact flag names and prefixes of flags only take no value, so a Playbook flag after them is still Playbook's.
+    [['--amend', '--json', '-m', 'x'], ['--amend', '-m', 'x'], ['--amend', '--json']],
+    [['--no-mess', '--json'], ['--no-mess'], ['--no-mess', '--json']],
+    [['--al', '--ci'], ['--al'], ['--al', '--ci']]
+  ])('reads abbreviated git long option %j the way git does', async (commitArgs, gitArgs, flagArgs) => {
+    const { toGitCommitArgs, withoutGitOptionValues } = await import('./commit.js');
+    expect(toGitCommitArgs(commitArgs)).toEqual(gitArgs);
+    expect(withoutGitOptionValues(commitArgs)).toEqual(flagArgs);
+  });
+
   it('passes a short-cluster message that looks like a Playbook flag to git (runner)', async () => {
     const { runCommit } = await import('./commit.js');
     spawnSyncMock.mockReset();

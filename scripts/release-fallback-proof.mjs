@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, statSync,
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMainModule } from './is-main-module.mjs';
 import { createSpawnPlan } from './windows-spawn.mjs';
 
 const DEFAULT_OWNER = 'fawxzzy';
@@ -405,9 +405,7 @@ const main = async () => {
   if (!ok) process.exit(1);
 };
 
-const isDirectExecution = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-
-if (isDirectExecution) {
+if (isMainModule(import.meta.url)) {
   main().catch((error) => {
     console.error(error.message);
     process.exit(1);

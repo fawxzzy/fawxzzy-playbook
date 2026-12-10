@@ -303,7 +303,7 @@ describe('apply change-scope binding (real engine)', () => {
       await expect(fromPlanCommand('json')).rejects.toThrow(/Cannot apply remediation: nothing to do/);
 
       expect(logSpy).not.toHaveBeenCalled();
-      expect(errSpy.mock.calls.some((call) => String(call[0]).startsWith('playbook apply:'))).toBe(false);
+      expect(errSpy.mock.calls.some((call: unknown[]) => String(call[0]).startsWith('playbook apply:'))).toBe(false);
     });
 
     it('does not turn a release-boundary failure after writes into a clean envelope', async () => {

@@ -142,7 +142,7 @@ const MANAGED_IGNORE_HEADER = [
 ] as const;
 
 // Stands in for the backslash of a `\*` / `\?` escape while the other backslashes become `/`.
-const ESCAPE_MARK = '';
+const ESCAPE_MARK = '\uE000';
 
 // Exported so the indexer's built-in ignore defaults share one normaliser; the caller strips the leading `!` of a
 // negation first. gitignore rules kept:
@@ -162,7 +162,7 @@ export const normalizePlaybookIgnorePattern = (value: string): string => {
     return normalized;
   }
 
-  const hasWildcard = /(^|[^])\*/.test(normalized);
+  const hasWildcard = /(^|[^\uE000])\*/.test(normalized);
   const restoreEscapes = (pattern: string): string => pattern.split(ESCAPE_MARK).join('\\');
 
   if (normalized.endsWith('/')) {

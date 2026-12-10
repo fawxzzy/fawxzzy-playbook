@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createSpawnPlan } from './windows-spawn.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const IS_WINDOWS = process.platform === 'win32';
 const COMSPEC = process.env.ComSpec || 'cmd.exe';
@@ -36,7 +37,7 @@ const runExecFileSync = (command, args, options = {}) => {
     // It resolves the shim from the env the child gets (run/runLogged merge options.env over process.env).
     const plan = createSpawnPlan(command, args, { comspec: COMSPEC, env: options.env ?? process.env });
     try {
-      return execFileSync(plan.file, plan.args, { ...options, ...plan.options });
+      return execFileSync(plan.file, plan.args, { maxBuffer: SUBPROCESS_MAX_BUFFER, ...options, ...plan.options });
     } catch (error) {
       // The error's first line would show the escaped cmd.exe line; name the command that was asked for instead.
       if (error instanceof Error) {
@@ -46,7 +47,7 @@ const runExecFileSync = (command, args, options = {}) => {
     }
   }
 
-  return execFileSync(command, args, options);
+  return execFileSync(command, args, { maxBuffer: SUBPROCESS_MAX_BUFFER, ...options });
 };
 
 export const run = (command, args, options = {}) => {

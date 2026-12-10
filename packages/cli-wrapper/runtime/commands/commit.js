@@ -15,6 +15,18 @@ const PLAYBOOK_GLOBAL_FLAGS = new Set(['--json', '--ci', '--explain']);
 const PLAYBOOK_GLOBAL_VALUE_OPTIONS = new Set(['--format', '--out']);
 // git commit long options that take a required value (`--opt value` or `--opt=value`).
 const GIT_LONG_VALUE_OPTIONS = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--author', '--date', '--template', '--cleanup', '--fixup', '--squash', '--trailer', '--pathspec-from-file']);
+// git commit long options that take no value or only an attached one (`--untracked-files=no`, `--gpg-sign=key`); each also has a `--no-` form.
+const GIT_LONG_OTHER_OPTIONS = ['--all', '--patch', '--interactive', '--include', '--only', '--amend', '--reset-author', '--short', '--branch', '--porcelain', '--long', '--null', '--ahead-behind', '--signoff', '--edit', '--verify', '--allow-empty', '--allow-empty-message', '--post-rewrite', '--dry-run', '--status', '--verbose', '--quiet', '--untracked-files', '--gpg-sign', '--pathspec-file-nul'];
+const GIT_LONG_OPTION_NAMES = [...GIT_LONG_VALUE_OPTIONS, ...GIT_LONG_OTHER_OPTIONS].flatMap((name) => [name, `--no-${name.slice(2)}`]);
+/**
+ * git accepts any unambiguous prefix of a long option (`--mess` is `--message`). A prefix shared with a value option counts
+ * as one: git either reads it so or rejects the whole command as ambiguous, and in neither case is the next argument Playbook's.
+ */
+const isGitLongValueOption = (name) => {
+    if (GIT_LONG_OPTION_NAMES.includes(name))
+        return GIT_LONG_VALUE_OPTIONS.has(name);
+    return name.length > 2 && [...GIT_LONG_VALUE_OPTIONS].some((option) => option.startsWith(name));
+};
 // git commit short options with a required value: the rest of the cluster (`-m"x"`, `-am--json`) or else the next argument.
 const GIT_SHORT_VALUE_LETTERS = new Set(['m', 'F', 'C', 'c', 't']);
 // Short options whose value is optional and only ever attached (`-uno`, `-Skeyid`): the rest of the cluster is that value.
@@ -35,7 +47,7 @@ const classifyGitCommitArgs = (commitArgs) => {
         }
         if (arg.startsWith('--')) {
             const name = arg.includes('=') ? arg.slice(0, arg.indexOf('=')) : arg;
-            if (!GIT_LONG_VALUE_OPTIONS.has(name))
+            if (!isGitLongValueOption(name))
                 continue;
             roles[index] = 'value-option';
             if (name === arg && index + 1 < commitArgs.length) {

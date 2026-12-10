@@ -8,7 +8,7 @@ const cp = require('node:child_process');
 const { buildReleasePrepSummary, diffPackageManifest, renderPullRequestBody } = require('./prepare-release-pr.cjs');
 
 function git(cwd, args) {
-  return cp.execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return cp.execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
 function setupRepo() {

@@ -4,6 +4,11 @@
 
 ### WHAT
 
+- `playbook commit` reads abbreviated git long options the way git does: `--mess "--json"` (git's `--message`) keeps `--json` as the message and does not turn on Playbook JSON mode; a prefix that could name a value option (`--d` for `--date` / `--dry-run`) keeps its next argument for git, which rejects it as ambiguous.
+- Repo scripts decide whether they were started directly through one shared helper, `scripts/is-main-module.mjs`, which compares real paths (check-cli-wrapper-runtime, check-doc-links, demo-refresh, demo-validate, export-project-board-owner, pack-release-fallback-asset, pack-smoke, release-fallback-proof, sync-pr-metadata, validate-doctrine-registry).
+- `emitJsonOutput` (`packages/cli/src/lib/jsonArtifact.ts`) attempts every `--out` write; a failure is still printed once per target path and still makes the run exit 1.
+- Source files write private-use, zero-width, bidi control, byte order mark and line/paragraph separator characters as `\uXXXX` escapes (`ESCAPE_MARK` in `playbookIgnore.ts`, two test files); `test/scripts/no-invisible-source-characters.test.mjs` keeps them out. No behaviour change.
+- Dev scripts that capture child output (check-tests, cli-smoke, contract-snapshot-lib, demo-repo-utils, managed-docs-pipeline, smoke-test, check-pack, check-cli-wrapper-runtime, docs-merge.test, assert-install-env, dev/dump-run-cycle, exec-runner, pack-release-fallback-asset) allow 64 MiB of it, from one shared `scripts/subprocess-max-buffer.mjs` that mirrors core's `SUBPROCESS_MAX_BUFFER`; the workflow scripts `.github/scripts/prepare-release-pr.cjs` and `hydrate-remediation-history.cjs` use the same value; `test/scripts/subprocess-max-buffer.test.mjs` fails on any captured exec call in `scripts/` or `.github/scripts/` without `maxBuffer`, and on a private cap below the shared one.
 - Retired or superseded patterns stay out of the legacy `patterns-promoted.json` fallback (promoted-pattern reads, convergence, `--with-memory` hits); re-running an approval whose canonical entry is gone fails with a message naming the candidate, the knowledge store and how to re-queue, and a retired or superseded entry is not re-promoted.
 - `playbook commit` reads git's arguments the way git does: a short cluster such as `-am "--json"`, `--opt=value` and everything after `--` reach git unchanged and are never read as Playbook flags; a global `--out` before `commit` is not appended to git's arguments.
 - `patterns list` also lists legacy-only promoted patterns (`legacyPromotedPatterns`) with the deprecation note.
@@ -105,6 +110,11 @@
 
 ### WHY
 
+- Only full git option names were recognised, so `commit --mess "--json"` switched Playbook to JSON mode while git took `--mess` as `--message` and failed for want of a value.
+- Node resolves symlinks in the main module path but `process.argv[1]` keeps the typed path, so a script run through a junction or a symlinked checkout skipped its main block and exited 0 having done nothing.
+- One failed `--out` write set a module-level flag that skipped every later `--out` write in the same process (any path) until `main.ts` read it, so in-process callers silently lost their artifacts.
+- Those characters render as nothing (or reorder text) in a diff, so a reviewer could not see `ESCAPE_MARK`'s value or the test inputs.
+- Those scripts used Node's 1 MiB default (pack-release-fallback-asset a private 10 MiB), so a larger capture failed with ENOBUFS and a truncated stdout, the same failure the 64 MiB cap already fixed in the packages.
 - The fallback was deduped only against active canonical entries, so retiring a pattern brought its legacy copy back, and a rerun said only "unknown candidate id".
 - Only a standalone `-m` was recognised, so `commit -am "--json"` switched Playbook to JSON mode and git lost its message.
 - A repo promoted by v0.79.0 (legacy file only) printed "No promoted patterns yet".

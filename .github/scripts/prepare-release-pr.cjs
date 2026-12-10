@@ -2,6 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
 
+// Captured child output above Node's 1 MiB default fails with ENOBUFS. Mirrors scripts/subprocess-max-buffer.mjs; keep the two equal.
+const SUBPROCESS_MAX_BUFFER = 64 * 1024 * 1024;
+
 const CHANGELOG_PATH = 'docs/CHANGELOG.md';
 const RELEASE_NOTES_START = '<!-- PLAYBOOK:CHANGELOG_RELEASE_NOTES_START -->';
 const RELEASE_NOTES_END = '<!-- PLAYBOOK:CHANGELOG_RELEASE_NOTES_END -->';
@@ -11,6 +14,7 @@ function runGit(args, options = {}) {
     cwd: options.cwd || process.cwd(),
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
   }).trim();
 }
 
@@ -19,6 +23,7 @@ function getChangedPaths(cwd = process.cwd()) {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
   });
   return output
     .split(/\r?\n/)
@@ -33,6 +38,7 @@ function readJsonAtRevision(repoRoot, revision, filePath) {
     cwd: repoRoot,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
   });
   return JSON.parse(raw);
 }
@@ -113,6 +119,7 @@ function validateChangelogChange(repoRoot, filePath) {
     cwd: repoRoot,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
   });
   const after = fs.readFileSync(path.join(repoRoot, filePath), 'utf8');
   const beforeSections = extractManagedBlock(before);

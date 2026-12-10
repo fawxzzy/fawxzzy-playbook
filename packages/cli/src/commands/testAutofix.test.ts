@@ -81,7 +81,7 @@ describe('runTestAutofix', () => {
     expect(payload.retry_policy_decision).toBe('no_history');
     expect(payload.history_summary.matching_run_ids).toEqual([]);
     expect(payload.source_apply.path).toBe('.playbook/test-autofix-apply.json');
-    expect(payload.executed_verification_commands.map((entry) => entry.command)).toEqual([
+    expect(payload.executed_verification_commands.map((entry: { command: string }) => entry.command)).toEqual([
       'pnpm --filter @fawxzzy/playbook exec vitest run packages/cli/src/commands/schema.test.ts',
       'pnpm --filter @fawxzzy/playbook test',
       'pnpm -r test'
@@ -199,7 +199,7 @@ describe('runTestAutofix', () => {
     expect(payload.history_summary.provenance_run_ids).toEqual(['test-autofix-run-0001']);
 
     const history = readHistoryArtifact(repo);
-    expect(history.runs.map((entry) => entry.run_id)).toEqual(['test-autofix-run-0001', 'test-autofix-run-0002']);
+    expect(history.runs.map((entry: { run_id: string }) => entry.run_id)).toEqual(['test-autofix-run-0001', 'test-autofix-run-0002']);
     expect(history.runs[0]?.source_provenance).toEqual({ source_id: 'ci-run-1', artifact_path: '.playbook/prior/run-1.json', original_run_id: 'test-autofix-run-0001' });
     expect(history.runs[1]?.source_provenance?.original_run_id).toBe('test-autofix-run-0002');
   });

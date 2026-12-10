@@ -1018,7 +1018,7 @@ describe('runPatterns', () => {
     );
 
     const legacyView = queryPromotedPatterns(repo);
-    expect(legacyView.promotedPatterns.map((entry) => entry.id)).toEqual(['MODULE_TEST_ABSENCE']);
+    expect(legacyView.promotedPatterns.map((entry: { id: string }) => entry.id)).toEqual(['MODULE_TEST_ABSENCE']);
     expect(legacyView.deprecation).toContain('.playbook/patterns-promoted.json');
 
     const rerun = await runPatterns(repo, ['promote', '--id', 'candidate-module_test_absence', '--decision', 'approve'], { format: 'json', quiet: false });

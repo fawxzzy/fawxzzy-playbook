@@ -9,6 +9,7 @@ import {
   writeManagedDocsArtifacts
 } from './managed-docs-lib.mjs';
 import { withOverlayWorkspace } from './staged-artifact-workflow.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const args = new Set(process.argv.slice(2));
 const checkMode = args.has('--check');
@@ -17,6 +18,7 @@ const runCommand = (cwd, command, commandArgs) => {
   const result = spawnSync(command, commandArgs, {
     cwd,
     encoding: 'utf8',
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
     stdio: 'pipe',
     env: process.env
   });

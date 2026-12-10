@@ -108,19 +108,22 @@ export const writeRequestedJsonArtifact = (options: { cwd: string; command: stri
   }
 };
 
-let jsonOutputWriteFailure: string | undefined;
+// Failed --out targets (absolute path -> message) not yet taken by main.ts. They only decide whether a failure is
+// printed again; they never gate a write, so a failure in one call cannot skip a later call's write.
+const jsonOutputWriteFailures = new Map<string, string>();
 
-/** The `--out` write failure emitJsonOutput already reported on stderr, if any; reading it clears it. main.ts exits non-zero on it. */
+/** The first `--out` write failure emitJsonOutput already reported on stderr, if any; reading it clears all. main.ts exits non-zero on it. */
 export const takeJsonOutputWriteFailure = (): string | undefined => {
-  const failure = jsonOutputWriteFailure;
-  jsonOutputWriteFailure = undefined;
+  const [failure] = jsonOutputWriteFailures.values();
+  jsonOutputWriteFailures.clear();
   return failure;
 };
 
 /**
  * JSON mode: print the payload on stdout, then write it to `--out` when given. stdout comes first so a failed
- * write never loses the result. A write failure is reported once on stderr and recorded instead of thrown: a
- * throw sent callers into their catch block, which wrote the error payload to the same path a second time.
+ * write never loses the result. A write failure is recorded instead of thrown (a throw sent callers into their
+ * catch block, which wrote the error payload to the same path a second time) and reported on stderr once per
+ * target path; every call still attempts its own write.
  */
 export const emitJsonOutput = (options: {
   cwd: string;
@@ -130,14 +133,17 @@ export const emitJsonOutput = (options: {
 }): void => {
   console.log(JSON.stringify(options.payload, null, 2));
 
-  if (!options.outFile || jsonOutputWriteFailure) {
+  if (!options.outFile) {
     return;
   }
 
   try {
     writeJsonArtifact(options.cwd, options.outFile, options.payload, options.command);
   } catch (error) {
-    jsonOutputWriteFailure = error instanceof Error ? error.message : String(error);
-    console.error(jsonOutputWriteFailure);
+    const targetPath = toAbsoluteOutputPath(options.cwd, options.outFile);
+    if (jsonOutputWriteFailures.has(targetPath)) return;
+    const message = error instanceof Error ? error.message : String(error);
+    jsonOutputWriteFailures.set(targetPath, message);
+    console.error(message);
   }
 };

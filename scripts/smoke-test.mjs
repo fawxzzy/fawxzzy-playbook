@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PNPM_BIN, run } from './exec-runner.mjs';
+import { SUBPROCESS_MAX_BUFFER } from './subprocess-max-buffer.mjs';
 
 const repoRoot = path.resolve('.');
 const nodeBin = process.execPath;
@@ -56,6 +57,7 @@ run(nodeBin, [cliPath, '--help']);
 const runWithStatus = (command, args, options = {}) => {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
     ...options,
     env: { ...process.env, ...(options.env ?? {}) }
   });

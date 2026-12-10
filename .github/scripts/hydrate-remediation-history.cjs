@@ -4,6 +4,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
+// Captured child output above Node's 1 MiB default fails with ENOBUFS. Mirrors scripts/subprocess-max-buffer.mjs; keep the two equal.
+const SUBPROCESS_MAX_BUFFER = 64 * 1024 * 1024;
+
 const DEFAULT_HISTORY_PATH = '.playbook/test-autofix-history.json';
 
 function parseArgs(argv) {
@@ -72,7 +75,7 @@ function extractHistoryFromZip(zipPath, outputDir) {
     '        dst.write(src.read())',
     '    print(target)',
   ].join('\n');
-  return execFileSync('python3', ['-c', extractionScript, zipPath, outputDir], { encoding: 'utf8' }).trim();
+  return execFileSync('python3', ['-c', extractionScript, zipPath, outputDir], { encoding: 'utf8', maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
 }
 
 async function downloadArtifactZip(url, token, destination) {

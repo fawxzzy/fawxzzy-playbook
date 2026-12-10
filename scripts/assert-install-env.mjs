@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
+import { SUBPROCESS_MAX_BUFFER } from "./subprocess-max-buffer.mjs";
 
 const EXPECTED_REGISTRY = "https://registry.npmjs.org/";
 
 function runConfig(command, args) {
   try {
-    return execFileSync(command, args, { encoding: "utf8" }).trim();
+    return execFileSync(command, args, { encoding: "utf8", maxBuffer: SUBPROCESS_MAX_BUFFER }).trim();
   } catch {
     return "<unavailable>";
   }
