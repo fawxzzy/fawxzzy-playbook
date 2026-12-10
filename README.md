@@ -256,6 +256,8 @@ When `--repo` is set, runtime artifacts are written into the target repository u
 
 For machine-consumed JSON artifacts, use CLI-owned output flags (for example `--json --out ...`). Shell redirection is not a supported canonical artifact-generation path.
 
+`--out <path>` writes the command's JSON result as an artifact envelope (`artifact`, `version`, `generated_at`, `checksum`, `data`) in any output format, text mode included; `verify --format sarif --out` writes raw SARIF. The commands that write it: `ai`, `ask`, `changelog`, `contracts`, `deps`, `diagram`, `explain`, `failure`, `graph`, `index`, `learn`, `orchestrate`, `patterns` (JSON mode only), `plan`, `query`, `release`, `remediation-status`, `session`, `test-autofix`, `test-fix-plan` and `verify`. `--out` on any other command (for example `rules`, `doctor`, `learn doctrine`) exits 1 with an error naming the option instead of being ignored (`commit` keeps filtering Playbook flags out of the git arguments).
+
 ### External Repo Pilot
 
 Canonical command:

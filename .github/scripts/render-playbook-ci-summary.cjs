@@ -127,9 +127,17 @@ function buildReleaseSummary(plan) {
   };
 }
 
+// `playbook <command> --out` writes an envelope ({ artifact, version, checksum, data }); read the document inside it.
+function unwrapArtifactEnvelope(payload) {
+  if (payload && typeof payload === 'object' && typeof payload.artifact === 'string' && payload.data && typeof payload.data === 'object') {
+    return payload.data;
+  }
+  return payload;
+}
+
 function buildRemediationSummary(policy, failureSummary, remediationStatus) {
   if (!failureSummary) return null;
-  const latestRun = remediationStatus?.latest_run ?? {};
+  const latestRun = unwrapArtifactEnvelope(remediationStatus)?.latest_run ?? {};
   const recentStatus = latestRun.final_status ?? latestRun.status ?? policy?.status ?? 'not_run';
   const retryDecision = latestRun.retry_policy_decision ?? 'not_run';
   const preferredRepairClass = latestRun.preferred_repair_class ?? '(none)';

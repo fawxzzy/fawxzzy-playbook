@@ -22,7 +22,14 @@ const printText = (result) => {
 const IMPACT_VALUE_FLAGS = ['--depth', '--direction', '--limit', '--format', '--out'];
 // Global options whose next argument is a value, not the subcommand.
 const GLOBAL_VALUE_FLAGS = new Set(GLOBAL_VALUE_OPTIONS);
-const subcommandIndex = (args) => firstPositionalIndex(args);
+// Graph options whose next argument is a value: `graph --limit 5 risks` names `risks`, not `5`.
+const GRAPH_VALUE_FLAGS = ['--depth', '--direction', '--limit'];
+const subcommandIndex = (args) => firstPositionalIndex(args, GRAPH_VALUE_FLAGS);
+/** Every argument except the subcommand, so options given before it count (`graph --depth 1 impact auth`). */
+const subcommandOptions = (args) => {
+    const index = subcommandIndex(args);
+    return index >= 0 ? [...args.slice(0, index), ...args.slice(index + 1)] : [...args];
+};
 const readFlagValue = (args, flag) => {
     const inline = args.find((arg) => arg.startsWith(`${flag}=`));
     if (inline)
@@ -46,7 +53,7 @@ const parseIntegerFlag = (args, flag) => {
     return Number(raw);
 };
 const parseImpactArgs = (args) => {
-    const rest = args.slice(subcommandIndex(args) + 1);
+    const rest = subcommandOptions(args);
     const positionals = [];
     for (let index = 0; index < rest.length; index += 1) {
         const arg = rest[index];
@@ -126,7 +133,7 @@ const runGraphImpact = async (cwd, args, options) => {
 };
 /** `graph boundaries` and `graph risks` take no target; the only option is `--limit N`. */
 const parseReportLimit = (subcommand, args) => {
-    const rest = args.slice(subcommandIndex(args) + 1);
+    const rest = subcommandOptions(args);
     const positionals = [];
     let limit;
     for (let index = 0; index < rest.length; index += 1) {

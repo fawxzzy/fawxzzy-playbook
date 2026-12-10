@@ -8,7 +8,7 @@ import { runKnowledgePortability, parsePortabilityView } from './portability.js'
 import { runKnowledgeProvenance } from './provenance.js';
 import { runKnowledgeQuery } from './query.js';
 import { runKnowledgeReview } from './review.js';
-import { printKnowledgeHelp, printKnowledgePortabilityHelp } from './shared.js';
+import { KNOWLEDGE_VALUE_OPTIONS, printKnowledgeHelp, printKnowledgePortabilityHelp } from './shared.js';
 import { runKnowledgeStale } from './stale.js';
 import { runKnowledgeSupersession } from './supersession.js';
 import { runKnowledgeTimeline } from './timeline.js';
@@ -241,7 +241,8 @@ const renderText = (subcommand, payload) => {
     return `Found ${knowledge?.length ?? 0} knowledge records.`;
 };
 export const runKnowledge = async (cwd, args, options) => {
-    const subcommand = firstPositionalArg(args);
+    // `knowledge --limit 5 list` names `list`, not `5`.
+    const subcommand = firstPositionalArg(args, KNOWLEDGE_VALUE_OPTIONS);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         if (subcommand === 'portability') {
             printKnowledgePortabilityHelp();

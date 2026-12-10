@@ -54,7 +54,8 @@ const safeControlPlaneState = (cwd) => {
     }
 };
 export const runAgent = async (cwd, args, options) => {
-    const subcommand = firstPositionalArg(args);
+    // `agent --run-id r1 replay` names `replay`, not the run id.
+    const subcommand = firstPositionalArg(args, ['--run-id', '--from-plan']);
     if (!subcommand || args.includes('--help') || args.includes('-h')) {
         printAgentHelp();
         return subcommand ? ExitCode.Success : ExitCode.Failure;

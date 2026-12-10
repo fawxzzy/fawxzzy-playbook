@@ -136,6 +136,7 @@ const commandRunners = {
             quiet,
             latestResultPath: parseOptionValue(commandArgs, '--latest-result'),
             historyPath: parseOptionValue(commandArgs, '--history'),
+            outFile: parseOptionValue(commandArgs, '--out'),
             help: parseFlag(commandArgs, '--help') || parseFlag(commandArgs, '-h')
         });
     },
@@ -506,7 +507,9 @@ const commandRunners = {
     learn: async ({ cwd, commandArgs, format, quiet }) => {
         const { runLearnDraft } = await import("./learnDraft.js");
         const { runLearnDoctrine } = await import("./learnDoctrine.js");
-        const subcommand = firstPositionalArg(commandArgs);
+        // `learn --base main draft` names `draft`, not the base ref.
+        const learnValueOptions = ["--base", "--input", "--summary"];
+        const subcommand = firstPositionalArg(commandArgs, learnValueOptions);
         if (subcommand !== "draft" && subcommand !== "doctrine") {
             const message = 'playbook learn: unsupported subcommand. Use "playbook learn draft" or "playbook learn doctrine".';
             if (format === "json") {
@@ -517,8 +520,19 @@ const commandRunners = {
             }
             return ExitCode.Failure;
         }
-        const subcommandArgs = withoutFirstPositional(commandArgs);
+        const subcommandArgs = withoutFirstPositional(commandArgs, learnValueOptions);
         if (subcommand === "doctrine") {
+            // `learn doctrine` is report-only and writes no artifact; refuse `--out` rather than drop it.
+            if (subcommandArgs.includes("--out")) {
+                const message = "playbook learn doctrine: --out is not supported (report-only, writes no artifact).";
+                if (format === "json") {
+                    console.log(JSON.stringify({ schemaVersion: "1.0", command: "learn", error: message }, null, 2));
+                }
+                else {
+                    console.error(message);
+                }
+                return ExitCode.Failure;
+            }
             return runLearnDoctrine(cwd, subcommandArgs, {
                 format,
                 quiet,

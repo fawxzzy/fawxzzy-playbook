@@ -720,6 +720,8 @@ Operator-friendly wrapper output is acceptable on stdout, but it must never leak
 Rule — CI Summary Artifacts Are Pure JSON Contracts
 Artifacts consumed by CI summary/reporting (for example `.playbook/verify.json`, `.playbook/release-plan.json`, `.playbook/test-triage.json`, `.playbook/remediation-status.json`) must be written through dedicated JSON-only paths such as `--out` or direct file writes, never via redirected wrapper stdout.
 
+`--out <path>` writes the command's JSON result as an artifact envelope (`artifact`, `version`, `generated_at`, `checksum`, `data`) in any output format, text mode included; `verify --format sarif --out` writes raw SARIF. The commands that write it: `ai`, `ask`, `changelog`, `contracts`, `deps`, `diagram`, `explain`, `failure`, `graph`, `index`, `learn`, `orchestrate`, `patterns` (JSON mode only), `plan`, `query`, `release`, `remediation-status`, `session`, `test-autofix`, `test-fix-plan` and `verify`. `--out` on any other command (for example `rules`, `doctor`, `learn doctrine`) exits 1 with an error naming the option instead of being ignored (`commit` keeps filtering Playbook flags out of the git arguments).
+
 Human-facing text surfaces should prefer compact briefs that answer decision/status, affected surfaces, blockers, and next action, while `.playbook/*` artifacts and `--json` preserve machine detail for automation.
 
 Failure Mode — Opaque JSON Parse Crash

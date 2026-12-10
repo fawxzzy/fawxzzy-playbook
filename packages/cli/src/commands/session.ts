@@ -65,9 +65,14 @@ const toTimeMs = (value: string | null | undefined): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+// Session options whose next argument is a value: `session --name x pin` names `pin`.
+const SESSION_VALUE_OPTIONS = [
+  '--artifact', '--in', '--json-report', '--kind', '--max-count', '--max-days', '--max-entry-length', '--name', '--report', '--sessions-dir'
+];
+
 export const runSession = async (cwd: string, args: string[], options: SessionOptions): Promise<number> => {
-  const subcommand = firstPositionalArg(args);
-  const rest = withoutFirstPositional(args);
+  const subcommand = firstPositionalArg(args, SESSION_VALUE_OPTIONS);
+  const rest = withoutFirstPositional(args, SESSION_VALUE_OPTIONS);
 
   if (!subcommand) {
     emitResult({

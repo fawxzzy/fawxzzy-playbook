@@ -76,4 +76,20 @@ describe('runSession pin', () => {
       fs.rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  it('reads the subcommand past option values given before it', async () => {
+    const { runSession } = await import('./session.js');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playbook-cli-session-pin-'));
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      // `--kind plan` before `pin` used to make `plan` the subcommand.
+      const exitCode = await runSession(repo, ['--kind', 'plan', 'pin', '.playbook/plan.json'], { format: 'json', quiet: false });
+      expect(exitCode).toBe(0);
+      const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+      expect(payload.summary).toBe('Pinned artifact: .playbook/plan.json');
+    } finally {
+      logSpy.mockRestore();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });

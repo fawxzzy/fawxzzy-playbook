@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as engineRuntime from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { printCommandHelp } from '../lib/commandSurface.js';
 import { firstPositionalArg } from '../lib/positionalArgs.js';
 
@@ -80,7 +80,7 @@ const printHelp = (): void => {
 };
 
 export const runFailure = async (cwd: string, args: string[], options: FailureOptions): Promise<number> => {
-  const subcommand = firstPositionalArg(args);
+  const subcommand = firstPositionalArg(args, ['--input', '--failure']);
   if (options.help || !subcommand) {
     printHelp();
     return options.help ? ExitCode.Success : ExitCode.Failure;
@@ -157,10 +157,13 @@ export const runFailure = async (cwd: string, args: string[], options: FailureOp
         reports: files.map((file) => ({ path: file.path, status: file.report.closure.status }))
       };
       if (options.format === 'json') {
-        console.log(JSON.stringify(summary, null, 2));
-      } else if (!options.quiet) {
-        console.log(`Failure reports: ${files.length} written under ${REPORT_DIR}`);
-        for (const entry of summary.reports) console.log(`  ${entry.path} (${entry.status})`);
+        emitJsonOutput({ cwd, command: 'failure-classify', payload: summary, outFile: options.outFile });
+      } else {
+        writeRequestedJsonArtifact({ cwd, command: 'failure-classify', payload: summary, outFile: options.outFile });
+        if (!options.quiet) {
+          console.log(`Failure reports: ${files.length} written under ${REPORT_DIR}`);
+          for (const entry of summary.reports) console.log(`  ${entry.path} (${entry.status})`);
+        }
       }
       return ExitCode.Success;
     }
@@ -195,8 +198,11 @@ export const runFailure = async (cwd: string, args: string[], options: FailureOp
       });
       const artifact = engine.evaluateFailureClosure(files);
       if (options.format === 'json') {
-        console.log(JSON.stringify(artifact, null, 2));
-      } else if (!options.quiet) {
+        emitJsonOutput({ cwd, command: 'failure-check', payload: artifact, outFile: options.outFile });
+      } else {
+        writeRequestedJsonArtifact({ cwd, command: 'failure-check', payload: artifact, outFile: options.outFile });
+      }
+      if (options.format !== 'json' && !options.quiet) {
         console.log(artifact.ok ? `Failure closure: ok (${artifact.checked} report(s), ${artifact.closed} closed).` : `Failure closure: ${artifact.violations.length} unresolved of ${artifact.checked} report(s).`);
         for (const violation of artifact.violations) console.log(`  ${violation.path} ${violation.failureId}: ${violation.reason}`);
       }

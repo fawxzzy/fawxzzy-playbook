@@ -1,6 +1,6 @@
 import { buildChangeScopeBundleFromAiProposal, generateAiProposal, writeChangeScopeArtifact } from '@zachariahredfield/playbook-engine';
 import { ExitCode } from '../lib/cliContract.js';
-import { emitJsonOutput } from '../lib/jsonArtifact.js';
+import { emitJsonOutput, writeRequestedJsonArtifact } from '../lib/jsonArtifact.js';
 import { firstPositionalArg } from '../lib/positionalArgs.js';
 const printAiHelp = () => {
     console.log(`Usage: playbook ai <subcommand> [options]
@@ -17,7 +17,7 @@ Options (ai propose):
   --json                      Print machine-readable JSON output
   --help                      Show help`);
 };
-const parseSubcommand = (args) => firstPositionalArg(args) ?? null;
+const parseSubcommand = (args) => firstPositionalArg(args, ['--include', '--target']) ?? null;
 const parseOptionValues = (args, optionName) => {
     const values = [];
     for (let index = 0; index < args.length; index += 1) {
@@ -112,6 +112,7 @@ export const runAi = async (cwd, args, options) => {
             });
             return ExitCode.Success;
         }
+        writeRequestedJsonArtifact({ cwd, command: 'ai propose', payload, outFile: options.outFile });
         if (!options.quiet) {
             renderTextSummary(payload);
         }

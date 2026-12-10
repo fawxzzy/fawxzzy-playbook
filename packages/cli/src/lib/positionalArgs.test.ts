@@ -22,3 +22,13 @@ describe('positionalArgs', () => {
     expect(firstPositionalArg(['--format'])).toBeUndefined();
   });
 });
+
+describe('subcommand value options given before the subcommand', () => {
+  it('reads the subcommand past each command value option list', async () => {
+    const { PATTERNS_VALUE_OPTIONS } = await import('../commands/patterns/valueOptions.js');
+    const { KNOWLEDGE_VALUE_OPTIONS } = await import('../commands/knowledge/shared.js');
+    expect(firstPositionalArg(['--limit', '5', 'list'], PATTERNS_VALUE_OPTIONS)).toBe('list');
+    expect(positionalArgs(['outcomes', '--repo', 'r', 'p1'], PATTERNS_VALUE_OPTIONS)).toEqual(['outcomes', 'p1']);
+    expect(firstPositionalArg(['--limit', '5', 'list'], KNOWLEDGE_VALUE_OPTIONS)).toBe('list');
+  });
+});

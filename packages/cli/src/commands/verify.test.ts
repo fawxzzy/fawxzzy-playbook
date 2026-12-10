@@ -273,6 +273,25 @@ describe('runVerify policy mode', () => {
     const exitCode = await runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true });
 
     expect(exitCode).toBe(ExitCode.Success);
+    // release.version-governance is registered but no guidance rule hooks it, so listing it gates nothing: warned, not rejected.
+    const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+    expect(payload.findings).toEqual([
+      expect.objectContaining({
+        id: 'verify.warning.verify.policy.rules.no-hook',
+        message: 'playbook.config.json: verify.policy.rules lists rule id(s) with no policy hook, which gate nothing: release.version-governance. Policy ids that gate: notes.empty, requireNotesOnChanges.'
+      })
+    ]);
+    logSpy.mockRestore();
+  });
+
+  it('adds no policy warning when every listed id has a policy hook', async () => {
+    const { runVerify } = await import('./verify.js');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    verifyRepo.mockReturnValue({ ok: true, summary: { failures: 0, warnings: 0 }, failures: [], warnings: [] });
+    loadConfig.mockReturnValue({ config: { verify: { policy: { rules: ['requireNotesOnChanges', 'notes.empty'] } } } });
+
+    expect(await runVerify('/repo', { format: 'json', ci: true, quiet: true, explain: false, policy: true })).toBe(ExitCode.Success);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).findings).toEqual([]);
     logSpy.mockRestore();
   });
 

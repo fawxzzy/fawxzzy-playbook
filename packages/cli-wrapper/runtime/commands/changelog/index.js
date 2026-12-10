@@ -343,9 +343,11 @@ const runAppend = (cwd, shared, args, _options, resolvedConfig) => {
     }
     return ExitCode.Success;
 };
+// Changelog options whose next argument is a value: `changelog --base main generate` names `generate`.
+const CHANGELOG_VALUE_OPTIONS = ['--base', '--config', '--date', '--file', '--head', '--low-confidence-threshold', '--version'];
 export const runChangelog = async (cwd, args, options) => {
     const help = parseFlag(args, '--help') || parseFlag(args, '-h');
-    const subcommand = firstPositionalArg(args);
+    const subcommand = firstPositionalArg(args, CHANGELOG_VALUE_OPTIONS);
     if (!subcommand || help) {
         printHelp();
         return subcommand || help ? ExitCode.Success : ExitCode.Failure;
@@ -356,7 +358,7 @@ export const runChangelog = async (cwd, args, options) => {
         return emitCommandError(options, subcommand, 'playbook changelog: unsupported subcommand. Use "generate", "validate", or "append".');
     }
     // Options may come before or after the subcommand (`changelog --out x.md generate`); only the subcommand itself is removed.
-    const subcommandArgs = withoutFirstPositional(args);
+    const subcommandArgs = withoutFirstPositional(args, CHANGELOG_VALUE_OPTIONS);
     const shared = parseSharedOptions(subcommandArgs, options.format);
     if (typeof shared === 'string') {
         return emitCommandError(options, subcommand, shared);
