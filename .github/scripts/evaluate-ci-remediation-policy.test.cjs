@@ -161,3 +161,35 @@ test('blocks mutation when test-triage classifies infra failure', () => {
   assert.equal(artifact.triage.failure_layer, 'infra_failure');
   assert.match(artifact.reasons.join('\n'), /infra failure classified by test-triage/);
 });
+
+test('reads the failure layer from the test-triage --out artifact envelope', () => {
+  const cwd = createRepo();
+  fs.mkdirSync(path.join(cwd, '.playbook'), { recursive: true });
+  // The shape `playbook test-triage --json --out .playbook/test-triage.json` writes.
+  fs.writeFileSync(path.join(cwd, '.playbook', 'test-triage.json'), JSON.stringify({
+    artifact: 'playbook.artifact',
+    version: 1,
+    generated_at: '2026-12-10T00:00:00.000Z',
+    checksum: 'x',
+    data: { failureLayer: 'governance_failure', automationEligibility: 'blocked_governance_failure' }
+  }), 'utf8');
+
+  const artifact = evaluateCiRemediationPolicy({
+    cwd,
+    testExitCode: 1,
+    enabled: true,
+    requireCleanWorktree: true,
+    trustedEvents: 'workflow_dispatch',
+    trustedBranches: 'refs/heads/main',
+    protectedBranches: '',
+    eventName: 'workflow_dispatch',
+    ref: 'refs/heads/main',
+    sha: 'abc123',
+    runAttempt: 1,
+    maxAutofixAttemptsPerSha: 1,
+    repository: 'owner/repo',
+  });
+
+  assert.equal(artifact.triage.failure_layer, 'governance_failure');
+  assert.equal(artifact.mutation_allowed, false);
+});

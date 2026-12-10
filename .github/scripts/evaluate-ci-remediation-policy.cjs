@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 const cp = require('node:child_process');
 
 function toBoolean(value, fallback = false) {
@@ -27,11 +28,12 @@ function readGitHubEvent(eventPath) {
   return JSON.parse(fs.readFileSync(eventPath, 'utf8'));
 }
 
+// Written by `playbook test-triage --json --out` (or test-autofix): the triage result is the envelope's `data`.
 function readTriageArtifact(cwd) {
   const triagePath = path.join(cwd, '.playbook', 'test-triage.json');
   if (!fs.existsSync(triagePath)) return null;
   try {
-    return JSON.parse(fs.readFileSync(triagePath, 'utf8'));
+    return unwrapArtifactEnvelope(JSON.parse(fs.readFileSync(triagePath, 'utf8')));
   } catch {
     return null;
   }

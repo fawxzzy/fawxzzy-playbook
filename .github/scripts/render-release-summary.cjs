@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 
 const DEFAULT_COMMENT_MARKER = '<!-- playbook:release-summary -->';
 
@@ -37,6 +38,8 @@ function formatAffected(plan, affectedPackages, affectedGroups) {
 }
 
 function buildReleaseSummary(plan) {
+  // `playbook release plan --json --out` wraps the plan in an artifact envelope.
+  plan = unwrapArtifactEnvelope(plan);
   if (!plan || typeof plan !== 'object') return null;
 
   const packages = Array.isArray(plan.packages) ? plan.packages : [];

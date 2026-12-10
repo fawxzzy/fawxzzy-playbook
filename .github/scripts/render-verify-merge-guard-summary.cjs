@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 
 const DEFAULT_COMMENT_MARKER = '<!-- playbook:merge-guard-summary -->';
 const PROTECTED_DOC_RULE_PREFIX = 'protected-doc.';
@@ -10,6 +11,7 @@ function readJsonIfExists(filePath) {
 }
 
 function normalizeVerifyPayload(payload) {
+  payload = unwrapArtifactEnvelope(payload);
   if (!payload || typeof payload !== 'object') return null;
   if (payload.artifact === 'playbook.findings' && payload.data && typeof payload.data === 'object') {
     return payload.data;

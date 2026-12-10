@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 
 const DEFAULT_COMMENT_MARKER = '<!-- playbook:ci-summary -->';
 const PROTECTED_DOC_RULE_PREFIX = 'protected-doc.';
@@ -20,6 +21,7 @@ function readJsonIfExists(filePath) {
 }
 
 function normalizeVerifyPayload(payload) {
+  payload = unwrapArtifactEnvelope(payload);
   if (!payload || typeof payload !== 'object') return null;
   if (payload.artifact === 'playbook.findings' && payload.data && typeof payload.data === 'object') {
     return payload.data;
@@ -108,6 +110,7 @@ function formatAffected(plan, affectedPackages, affectedGroups) {
 }
 
 function buildReleaseSummary(plan) {
+  plan = unwrapArtifactEnvelope(plan);
   if (!plan || typeof plan !== 'object') return null;
   const packages = Array.isArray(plan.packages) ? plan.packages : [];
   const versionGroups = Array.isArray(plan.versionGroups) ? plan.versionGroups : [];
@@ -127,17 +130,12 @@ function buildReleaseSummary(plan) {
   };
 }
 
-// `playbook <command> --out` writes an envelope ({ artifact, version, checksum, data }); read the document inside it.
-function unwrapArtifactEnvelope(payload) {
-  if (payload && typeof payload === 'object' && typeof payload.artifact === 'string' && payload.data && typeof payload.data === 'object') {
-    return payload.data;
-  }
-  return payload;
-}
-
 function buildRemediationSummary(policy, failureSummary, remediationStatus) {
+  policy = unwrapArtifactEnvelope(policy);
+  failureSummary = unwrapArtifactEnvelope(failureSummary);
+  remediationStatus = unwrapArtifactEnvelope(remediationStatus);
   if (!failureSummary) return null;
-  const latestRun = unwrapArtifactEnvelope(remediationStatus)?.latest_run ?? {};
+  const latestRun = remediationStatus?.latest_run ?? {};
   const recentStatus = latestRun.final_status ?? latestRun.status ?? policy?.status ?? 'not_run';
   const retryDecision = latestRun.retry_policy_decision ?? 'not_run';
   const preferredRepairClass = latestRun.preferred_repair_class ?? '(none)';
@@ -167,6 +165,7 @@ function buildRemediationSummary(policy, failureSummary, remediationStatus) {
 }
 
 function buildSummary({ verify, verifyArtifactPath, releasePlan, releaseArtifactPath, remediationPolicy, remediationPolicyArtifactPath, failureSummary, failureSummaryArtifactPath, remediationStatus, remediationStatusArtifactPath }) {
+  // Each build* step unwraps its input: any of them may be a `playbook <command> --out` envelope.
   verify = normalizeVerifyPayload(verify);
   const verifySummary = buildVerifySummary(verify);
   if (!verifySummary) return null;

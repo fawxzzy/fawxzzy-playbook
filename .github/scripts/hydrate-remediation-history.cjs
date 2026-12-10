@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 const { execFileSync } = require('node:child_process');
 
 // Captured child output above Node's 1 MiB default fails with ENOBUFS. Mirrors scripts/subprocess-max-buffer.mjs; keep the two equal.
@@ -34,8 +35,7 @@ function parseArgs(argv) {
 }
 
 function readWrappedJson(filePath) {
-  const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  return parsed && typeof parsed === 'object' && parsed.data ? parsed.data : parsed;
+  return unwrapArtifactEnvelope(JSON.parse(fs.readFileSync(filePath, 'utf8')));
 }
 
 async function listArtifacts({ repo, token, artifactName, currentRunId, limit }) {

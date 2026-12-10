@@ -59,16 +59,21 @@ const runSteps = (steps) => {
   return { status: 0 };
 };
 
-const runRootScriptTests = () => {
-  const scriptTestsDir = path.join(process.cwd(), 'test', 'scripts');
-  if (!fs.existsSync(scriptTestsDir)) {
-    return { status: 0 };
-  }
+// Root script tests plus the CI helper tests next to .github/scripts (those ran nowhere before 2026-12-10).
+const ROOT_SCRIPT_TEST_DIRS = [
+  { dir: ['test', 'scripts'], suffix: '.test.mjs' },
+  { dir: ['.github', 'scripts'], suffix: '.test.cjs' },
+];
 
-  const scriptTests = fs.readdirSync(scriptTestsDir)
-    .filter((entry) => entry.endsWith('.test.mjs'))
-    .sort()
-    .map((entry) => path.join('test', 'scripts', entry));
+const runRootScriptTests = () => {
+  const scriptTests = ROOT_SCRIPT_TEST_DIRS.flatMap(({ dir, suffix }) => {
+    const absoluteDir = path.join(process.cwd(), ...dir);
+    if (!fs.existsSync(absoluteDir)) return [];
+    return fs.readdirSync(absoluteDir)
+      .filter((entry) => entry.endsWith(suffix))
+      .sort()
+      .map((entry) => path.join(...dir, entry));
+  });
 
   if (scriptTests.length === 0) {
     return { status: 0 };

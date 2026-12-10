@@ -111,3 +111,23 @@ test('renderRemediationComment shows retry override provenance when CI transport
   assert.match(body, /Attempt budget \| 2\/1/);
   assert.match(body, /explicit retry override accepted/);
 });
+
+test('renderRemediationComment reads test-autofix and remediation-status from --out artifact envelopes', () => {
+  const envelope = (data) => ({ artifact: 'playbook.artifact', version: 1, generated_at: '2026-12-10T00:00:00.000Z', checksum: 'x', data });
+  const body = renderRemediationComment({
+    policy: { status: 'allowed', mutation_allowed: true, reasons: [], artifact_paths: {} },
+    autofix: envelope({ final_status: 'fixed', mode: 'apply', applied_task_ids: ['task-1'], stop_reasons: [] }),
+    remediationStatus: envelope({
+      latest_run: { retry_policy_decision: 'allow', preferred_repair_class: 'snapshot_refresh' },
+      blocked_signatures: ['sig-blocked'],
+      review_required_signatures: ['sig-review'],
+    }),
+  });
+
+  assert.match(body, /\| Final status \| fixed \|/);
+  assert.match(body, /\| Retry policy decision \| allow \|/);
+  assert.match(body, /\| Preferred repair class \| snapshot_refresh \|/);
+  assert.match(body, /### Applied task ids\n- task-1/);
+  assert.match(body, /### Blocked findings\n- sig-blocked/);
+  assert.match(body, /### Review-required findings\n- sig-review/);
+});

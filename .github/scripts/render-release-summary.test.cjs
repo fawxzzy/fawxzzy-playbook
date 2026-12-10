@@ -63,3 +63,15 @@ test('renderMarkdown keeps the release summary compact and artifact-backed', () 
   assert.match(markdown, /Affected packages \/ version group \| lockstep \(@scope\/alpha, @scope\/beta\)/);
   assert.match(markdown, /Artifact: `\.playbook\/release-plan\.json`\./);
 });
+
+test('buildReleaseSummary reads the plan from the release plan --out artifact envelope', () => {
+  const plan = {
+    summary: { recommendedBump: 'patch', reasons: ['fix'] },
+    packages: [{ name: '@scope/alpha', currentVersion: '1.2.3', recommendedBump: 'patch' }],
+    versionGroups: [],
+  };
+  const enveloped = buildReleaseSummary({ artifact: 'playbook.artifact', version: 1, generated_at: '2026-12-10T00:00:00.000Z', checksum: 'x', data: plan });
+
+  assert.deepEqual(enveloped, buildReleaseSummary(plan));
+  assert.equal(enveloped.recommendedBump, 'patch');
+});

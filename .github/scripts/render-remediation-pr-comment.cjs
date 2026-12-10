@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { unwrapArtifactEnvelope } = require('./artifact-envelope.cjs');
 
 const DEFAULT_MARKER = '<!-- playbook:ci-remediation-comment -->';
 
@@ -27,6 +28,10 @@ function summarizeConfidenceReasoning(values) {
 }
 
 function renderRemediationComment({ policy, autofix, remediationStatus, marker = DEFAULT_MARKER }) {
+  // test-autofix and remediation-status come from `playbook <command> --json --out`, which wraps the result in an envelope.
+  policy = unwrapArtifactEnvelope(policy);
+  autofix = unwrapArtifactEnvelope(autofix);
+  remediationStatus = unwrapArtifactEnvelope(remediationStatus);
   const effectiveStatus = policy?.status === 'blocked_by_policy'
     ? 'blocked_by_policy'
     : autofix?.final_status ?? 'not_run';

@@ -127,6 +127,7 @@ test('buildSummary reads remediation-status from the --out artifact envelope', (
     remediationStatus: {
       artifact: 'playbook.artifact',
       version: 1,
+      generated_at: '2026-12-10T00:00:00.000Z',
       checksum: 'x',
       data: { latest_run: { final_status: 'fixed', retry_policy_decision: 'allow', preferred_repair_class: 'snapshot_refresh' } }
     },
